@@ -86,7 +86,7 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   }
   const importId='regression_stream_import';
   setRegression({id:importId,import:true,importActive:true,replies:[]});
-  await navigate('/projects');await waitFor('All projects');await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).click()`);await waitFor('Paste a Google Drive video link');
+  await navigate('/projects');await waitFor('All projects');await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).click()`);await waitFor('Google Drive link');
   await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import video')).click()`);
   await waitFor('Waiting to import');
@@ -103,7 +103,7 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   checks.push('import committed terminal state enables generation without creating it automatically');
   const supersededId='regression_superseded_import';
   setRegression({id:supersededId,import:true,replies:['lost','superseded']});
-  await navigate('/projects');await waitFor('All projects');await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).click()`);await waitFor('Paste a Google Drive video link');
+  await navigate('/projects');await waitFor('All projects');await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).click()`);await waitFor('Google Drive link');
   await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import video')).click()`);await waitFor('Check import status');
   const pendingBefore=await evaluate(`Object.fromEntries(Object.keys(sessionStorage).filter(key=>key.startsWith('riflo:import:')).map(key=>[key,sessionStorage.getItem(key)]))`);

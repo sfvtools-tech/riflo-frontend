@@ -56,37 +56,26 @@ export function useReadyMotion(ready: boolean) {
   return ref;
 }
 
-/** Keep the import disclosure in normal flow while its content changes size. */
+/** Content that changes height re-enters with the shared fade and rise; layout itself never animates. */
 export function useHeightMotion(ready = true) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = ref.current;
     const content = element?.firstElementChild;
     if (!element || !(content instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
-    const media = matchMedia("(prefers-reduced-motion: reduce)");
-    let height = content.getBoundingClientRect().height;
-    let width = content.getBoundingClientRect().width;
-    let animation: Animation | undefined;
-    const stop = () => { animation?.cancel(); animation = undefined; };
-    const changed = () => { if (media.matches) stop(); };
+    let { height, width } = content.getBoundingClientRect();
+    let stop: (() => void) | undefined;
     const observer = new ResizeObserver(() => {
       const next = content.getBoundingClientRect();
-      const from = animation?.playState === "running" ? element.getBoundingClientRect().height : height;
-      const resized = next.width !== width;
-      width = next.width;
-      if (next.height === height && !resized) return;
-      height = next.height;
-      stop();
-      if (media.matches || resized || Math.abs(from - height) < 1 || typeof element.animate !== "function") return;
-      const tokens = getComputedStyle(document.documentElement);
-      animation = element.animate([
-        { height: `${from}px`, overflow: "clip" },
-        { height: `${height}px`, overflow: "clip" },
-      ], { duration: parseFloat(tokens.getPropertyValue("--motion-content")), easing: tokens.getPropertyValue("--ease").trim() });
+      // A width change is a reflow of the page, not new content.
+      const still = next.width !== width || Math.abs(next.height - height) < 1;
+      ({ height, width } = next);
+      if (still) return;
+      stop?.();
+      stop = enter(element, "content");
     });
     observer.observe(content);
-    media.addEventListener("change", changed);
-    return () => { observer.disconnect(); media.removeEventListener("change", changed); stop(); };
+    return () => { observer.disconnect(); stop?.(); };
   }, [ready]);
   return ref;
 }

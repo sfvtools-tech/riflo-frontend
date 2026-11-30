@@ -104,7 +104,7 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     {loading ? (
       <div role="status" aria-label="Loading generation defaults">
         {formats.map(([format, name]) => <details key={format} className="creation-disclosure border-0 border-t border-solid border-border" inert aria-hidden="true">
-          <summary>{name}<ChevronDown size={16} aria-hidden="true" /></summary>
+          <summary>{name}<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
         </details>)}
         <div className="mt-5 flex justify-end" aria-hidden="true">
           <Button disabled>Save defaults</Button>
@@ -116,7 +116,7 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
           Customization is not available yet. Saved defaults will apply when it becomes available.
         </p>}
         {formats.map(([format, name]) => <details key={format} className="creation-disclosure border-0 border-t border-solid border-border">
-          <summary>{name}<ChevronDown size={16} aria-hidden="true" /></summary>
+          <summary>{name}<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
           <div className="pb-3 pt-2">
             <FormatFields
               format={format}
@@ -143,7 +143,7 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     {error && <div role="alert" className="mt-4 text-sm text-destructive">
       <p>{error}</p>
       {!options && !loading && <Button variant="outline" onClick={() => setRetry(v => v + 1)}>
-        Retry defaults
+        Try again
       </Button>}
     </div>}
   </section>;

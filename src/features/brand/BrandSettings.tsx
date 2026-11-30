@@ -28,7 +28,7 @@ export function LanguageFields({ language, spelling, options, onChange, prefix, 
         {inheritValue && <NativeSelectOption value={inheritValue}>Use saved preference</NativeSelectOption>}
         <NativeSelectOption value="">No preference</NativeSelectOption><NativeSelectOption value="US English">US English — color</NativeSelectOption><NativeSelectOption value="UK English">UK English — colour</NativeSelectOption>
         {spelling && spelling !== inheritValue && !["US English", "UK English"].includes(spelling) && <NativeSelectOption value={spelling}>{spelling} (saved preference)</NativeSelectOption>}
-      </NativeSelect>{!compact && <FieldDescription id={`${prefix}-spelling-hint`}>Applies when the written output is in English.</FieldDescription>}
+      </NativeSelect>{!compact && <FieldDescription id={`${prefix}-spelling-hint`}>Applies when the written output is in English</FieldDescription>}
     </Field>}
   </div>;
 }
@@ -45,7 +45,7 @@ function BrandSettingsSkeleton() {
     <div className="brand-form-body brand-loading" aria-hidden="true" inert>
       <section className="brand-section">
         <h3>{shimmer("Writing preferences")}</h3>
-        {field("Who is your content for?", <Textarea rows={1} disabled />)}
+        {field("Audience", <Textarea rows={1} disabled />)}
         <div className="brand-style-field">
           {field("Writing style", <Textarea rows={1} disabled />)}
           <div className="brand-voice-suggestions"><span>{shimmer("Try:")}</span>{["Clear & direct", "Warm", "Professional"].map(label => <span key={label}>{shimmer(<Button variant="link" className="px-0 text-[13px]" disabled>{label}</Button>)}</span>)}</div>
@@ -63,7 +63,7 @@ function BrandSettingsSkeleton() {
       <section className="brand-section">
         <h3>{shimmer("Brand context")}</h3>
         {field("Brand or creator name", <Input disabled />)}
-        {field("What do you do?", <Textarea rows={2} disabled />)}
+        {field("What you do", <Textarea rows={2} disabled />)}
       </section>
       <footer className="brand-save-row">
         {shimmer(<Button disabled>Save changes</Button>, "brand-save-button")}
@@ -167,12 +167,12 @@ export function BrandSettings({ api, active = true }: { api?: StudioApi; active?
         {!options?.available && <p className="inline-notice">{options ? "Active account access is needed to save changes. Your saved preferences are still available." : "Saving is unavailable until brand settings can be checked."} <a className="text-link" href="/usage">View access details</a></p>}
         <section className="brand-section" aria-labelledby="brand-writing-heading">
           <h3 id="brand-writing-heading">Writing preferences</h3>
-          {field("audience", "Who is your content for?")}
+          {field("audience", "Audience")}
           <div className="brand-style-field">
           {field("voice", "Writing style")}
           <div className="brand-voice-suggestions" aria-label="Writing style suggestions"><span>Try:</span>{[{ label: "Clear & direct", value: "Clear and direct" }, { label: "Warm", value: "Warm and conversational" }, { label: "Professional", value: "Professional and measured" }].map(({ label, value }) => {
             const added = (draft.voice ?? "").includes(value);
-            return <Button variant="link" className="px-0 text-[13px]" type="button" key={value} data-added={added || undefined} disabled={busy || !options?.available || added || ((draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value).length > (maximum("voice") ?? 0))} onClick={() => set("voice", draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value)}>{added && <Icon name="check" size={14} />}{label}{added && <span className="sr-only"> added</span>}</Button>;
+            return <Button variant="link" className="px-0 text-[13px]" type="button" key={value} data-added={added || undefined} disabled={busy || !options?.available || added || ((draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value).length > (maximum("voice") ?? 0))} onClick={() => set("voice", draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value)}>{added && <Icon name="check" size={16} />}{label}{added && <span className="sr-only"> added</span>}</Button>;
           })}</div>
           </div>
           <LanguageFields language={draft.language ?? ""} spelling={draft.spelling ?? ""} options={options} prefix="brand" compact disabled={busy || !options?.available } onChange={set} />
@@ -184,7 +184,7 @@ export function BrandSettings({ api, active = true }: { api?: StudioApi; active?
         </section>
         <section className="brand-section" aria-labelledby="brand-context-heading">
           <h3 id="brand-context-heading">Brand context</h3>
-          {field("name", "Brand or creator name")}{field("description", "What do you do?", undefined, 2)}
+          {field("name", "Brand or creator name")}{field("description", "What you do", undefined, 2)}
         </section>
         <footer className="brand-save-row">
           {saveError ? <span id="brand-save-error" role="alert" className="brand-save-error">{saveError}</span> : <span role="status" className="brand-save-notice">{busy ? "" : refreshState === "checking" ? "Checking saved preferences…" : notice || (dirty ? "Unsaved changes" : "")}</span>}

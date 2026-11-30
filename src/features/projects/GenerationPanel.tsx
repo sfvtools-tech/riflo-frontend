@@ -1,4 +1,5 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleAlert, RotateCcw } from "lucide-react";
+import { Sheets } from "../../shared/ui/Sheets";
 import { CreationOptions, CreationControlsSummary, type SourceDraft } from './GenerationControls';
 import { buildControls, resolvedFields, threadMaximum, type GenerationDefaults, type GenerationControls } from './generation-controls';
 import { retentionRefreshDelay } from "./retention";
@@ -303,7 +304,7 @@ export function GenerationPanel({
   const reset = !temporary && generationWasReset(batch);
   const resetMessage = canGenerate && formats.some(([key]) => availableFor(key))
     ? "Previous generation was reset. You can create again."
-    : "Previous generation was reset.";
+    : "Previous generation was reset";
   const checking = !availability;
   const access = availability && accessMessage(availability.access, availability.lifecycle);
   const exhausted = formats.filter(([key]) => availability?.outputs[key].reason === "allowance_exceeded");
@@ -320,11 +321,11 @@ export function GenerationPanel({
   const restriction = !temporary && checked ? access ? {
     ...access, href: "/usage", action: "View access details",
   } : exhausted.length ? {
-    title: "Allowance limit reached.", detail: sharedMessage, href: "/usage", action: "View usage",
+    title: "Allowance limit reached", detail: sharedMessage, href: "/usage", action: "View usage",
   } : sourceBlocked ? {
-    title: "The stored video copy has expired.", detail: "Import the original into a new project to create the affected formats. Your saved content is still available.", href: "/projects", action: "Import a video",
+    title: "The stored video copy has expired", detail: "Import the original into a new project to create the affected formats. Your saved content is still available.", href: "/projects", action: "Import a video",
   } : excluded ? {
-    title: "Some formats aren’t included in your access.", detail: "You can create the available formats and open any saved content.", href: "/usage", action: "View access details",
+    title: "Some formats aren’t included in your access", detail: "You can create the available formats and open any saved content.", href: "/usage", action: "View access details",
   } : null : null;
   function viewSaved(feature: Format) {
     setViewRequest(current => ({ feature, sequence: (current?.sequence ?? 0) + 1 }));
@@ -353,17 +354,17 @@ export function GenerationPanel({
   };
   function formatReason(key: Format) {
     const reason = availability?.outputs[key].reason;
-    return availabilityError ? "Availability could not be checked."
+    return availabilityError ? "Availability could not be checked"
       : threadUnavailable(key) ? "Threads are unavailable for this account. Choose Single post."
       : maximumFor(key) === null ? "Choose maximum posts and numbering before generating."
       : access ? access.label
-      : !temporary && availability?.credits && costFor(key) > availability.credits.remaining ? "Not enough creation credits."
+      : !temporary && availability?.credits && costFor(key) > availability.credits.remaining ? "Not enough creation credits"
       : reason && !["available", "generation_in_progress"].includes(reason) ? availabilityMessages[reason]
       : "";
   }
   function costLabel(key: Format) {
     if (availabilityError) return "Cost unavailable";
-    if (!availability) return "Loading formats and costs…";
+    if (!availability) return "Loading cost…";
     if (!availability.credits) return "Cost unavailable";
     if (maximumFor(key) === null) return "Choose thread options to see cost";
     const cost = costFor(key);
@@ -375,7 +376,7 @@ export function GenerationPanel({
       <a className="text-link" href={restriction.href}>{restriction.action}</a>
     </div> : sharedMessage && <p className="generation-shared" role="status">{sharedMessage}</p>}
     {availabilityError && <div className="generation-restriction" role="status">
-      <strong>Availability couldn’t be checked.</strong><p>Retry to see the available formats and costs.</p>
+      <strong>Availability couldn’t be checked</strong><p>Retry to see the available formats and costs.</p>
       <Button variant="outline" size="sm" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>
     </div>}
     {!selectedFormat ? <div className="generation-format-grid">
@@ -385,7 +386,7 @@ export function GenerationPanel({
         <span className="generation-format-tile-copy"><strong>{formatNames[key]}</strong>
           <span>{descriptions[key]}</span><small>{costLabel(key)}</small>
           {formatReason(key) && <small>{formatReason(key)}</small>}
-        </span><ChevronRight size={16} className="generation-format-chevron" aria-hidden="true" />
+        </span><ChevronRight size={16} strokeWidth={1.5} className="generation-format-chevron" aria-hidden="true" />
       </button>)}
     </div> : <>
       {availability?.controls?.available && availability.controls.defaultsStatus === "unavailable" && <p role="status" className="state-warning">Saved defaults could not be loaded. Built-in defaults and your explicit choices will be used.</p>}
@@ -411,7 +412,7 @@ export function GenerationPanel({
         {selectedFormat === "x_posts" && availability?.controls?.available && resolvedFields(selectedFormat, availability.controls, controlEdits).mode === "thread" && <small>Reserved up to the maximum. Charged for posts delivered.</small>}
       </div>
       <Button disabled={!canGenerate || temporary || !availableFor(selectedFormat)} onClick={() => void start(selectedFormat)}>
-        Generate {selectedFormat === "x_posts" && availability?.controls?.available && resolvedFields(selectedFormat, availability.controls, controlEdits).mode === "thread" ? "thread" : formatNames[selectedFormat]}
+        Create {selectedFormat === "x_posts" && availability?.controls?.available && resolvedFields(selectedFormat, availability.controls, controlEdits).mode === "thread" ? "thread" : formatNames[selectedFormat]}
       </Button>
     </> : undefined}>{choices}</CreateContentChooser>;
   return (
@@ -441,8 +442,8 @@ export function GenerationPanel({
         <Button variant="outline" size="sm" className="button button-small" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>
       </div>}
       {!["queued", "importing"].includes(project.status) && (transcriptRecovery || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !submissionError || availability?.transcription?.reason === "transcription_not_retryable") && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${availability?.transcription?.status === "failed" && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (active || availability?.transcription?.status === "processing")}>
-        {transcriptRequest && !busy ? <span className="generation-feedback-symbol" aria-hidden="true">!</span> : !transcriptRequest && (active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
-        <div className="generation-feedback-copy"><p>{transcriptRequest ? busy ? "Starting transcript retry…" : "We couldn’t confirm whether the transcript retry started." : active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed." : availability?.transcription?.status === "failed" ? "The transcript could not be prepared." : "Transcript ready."}</p>
+        {transcriptRequest && !busy ? <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" /> : !transcriptRequest && (active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
+        <div className="generation-feedback-copy"><p>{transcriptRequest ? busy ? "Starting transcript retry…" : "We couldn’t confirm whether the transcript retry started" : active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "The transcript could not be prepared" : "Transcript ready"}</p>
           <small>{transcriptRequest && !busy ? "Check this request again safely; it won’t start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? { preparing_audio: "Preparing audio for transcription.", transcribing: "Transcribing your video." }[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "This page updates automatically when your transcript is ready." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Retry uses the imported video, with no extra source allowance or content outputs." : "Choose a format in Create content when you’re ready."}</small>
           {submissionError && <small className="state-error">{submissionError}</small>}
           {availability?.transcription?.reason === "transcription_not_retryable" && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
@@ -452,13 +453,15 @@ export function GenerationPanel({
         {availability?.transcription?.reason === "transcription_not_retryable" && <Button asChild size="sm" variant="outline"><a href="/projects">Choose another source</a></Button>}
       </div>}
       {generationFeedback && <div className={`generation-status generation-feedback${outputs.length === 0 ? " project-first-generation" : ""}${request && !busy ? " generation-feedback-warning" : reset ? " generation-feedback-reset" : batch?.status === "failed" && !temporary ? " generation-feedback-error" : ""}`} role="status" tabIndex={-1} aria-live="polite">
-        <span className={temporary && !(request && !busy) ? "generation-spinner" : "generation-feedback-symbol"} aria-hidden="true">{reset ? "↺" : request && !busy || batch?.status === "failed" && !temporary ? "!" : ""}</span>
-        <div className="generation-feedback-copy"><p>{request ? busy ? `Starting ${activeFormats || "your content"}…` : "We couldn’t confirm whether it started."
+        {temporary && !(request && !busy) ? <span className="generation-spinner" aria-hidden="true" />
+          : reset ? <RotateCcw className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" />
+          : <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" />}
+        <div className="generation-feedback-copy"><p>{request ? busy ? `Starting ${activeFormats || "your content"}…` : "We couldn’t confirm whether it started"
           : active ? generationHeadline(batch!, latestFormats)
-          : busy || availability?.activeBatch || confirmingGeneration ? "Generating content…" : reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish." : generationFailureMessage(batch)}</p>
-          <small>{request && !busy ? "Retrying this request won’t create a duplicate."
-            : active ? batch?.status === "queued" ? "Waiting to start" : batch?.status === "transcribing" ? "Preparing transcript" : outputs.length ? "You can keep reading your saved content." : "Your first output will appear here when it is ready. This page updates automatically."
-            : busy || availability?.activeBatch || confirmingGeneration ? "Checking its progress." : reset ? "Your video and saved content are unchanged." : outputs.length ? "Your saved content is still available. You can choose a format to try a new request." : "Choose a format in Create content to try again."}</small>
+          : busy || availability?.activeBatch || confirmingGeneration ? "Generating content…" : reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : generationFailureMessage(batch)}</p>
+          <small>{request && !busy ? "Retrying this request won’t create a duplicate"
+            : active ? batch?.status === "queued" ? "Waiting to start" : batch?.status === "transcribing" ? "Preparing transcript" : outputs.length ? "You can keep reading your saved content" : "Your first output will appear here when it is ready. This page updates automatically."
+            : busy || availability?.activeBatch || confirmingGeneration ? "Checking its progress" : reset ? "Your video and saved content are unchanged" : outputs.length ? "Your saved content is still available. You can choose a format to try a new request." : "Choose a format in Create content to try again"}</small>
           {error && temporary && observationRetrying && <small className="state-warning">Progress or results could not be updated. Reconnecting to check progress.</small>}
           {request && !busy && <small>{selectedSummary}{submissionError ? ` · ${submissionError}` : ""}</small>}
         </div>
@@ -474,6 +477,7 @@ export function GenerationPanel({
       </section>}
       {empty && <section className="workspace-empty" aria-labelledby="saved-content-heading">
         <div className="workspace-empty-paper">
+          <Sheets compact />
           <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>No content yet</h2>
             <p>Turn your video into posts, articles, and more.<br />Choose a format to create your first output.</p></div>
           <div ref={setEmptyCreateMount} />

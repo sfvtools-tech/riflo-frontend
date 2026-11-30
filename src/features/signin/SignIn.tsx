@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Brand } from "../../shared/ui/Brand";
+import { Sheets } from "../../shared/ui/Sheets";
 
 import { useSession } from "../../shared/auth/session";
 
@@ -22,6 +23,7 @@ export function SignIn() {
             <br />
             Start from what you said.
           </p>
+          <Sheets />
         </div>
       </section>
       <section className="signin-form">
@@ -29,7 +31,7 @@ export function SignIn() {
           <h2>Sign in to Riflo</h2>
           <Button
             variant="outline"
-            className="google-button mt-6 w-full gap-2.5 aria-disabled:cursor-progress"
+            className="google-button mt-6 w-full gap-2aria-disabled:cursor-progress"
             type="button"
             aria-busy={session.busy}
             aria-disabled={session.busy}

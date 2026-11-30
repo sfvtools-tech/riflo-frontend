@@ -113,7 +113,7 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     <section className="generation-format-settings" aria-labelledby={`format-settings-${format}`}>
     <div className="generation-settings-heading">
       <h3 id={`format-settings-${format}`}>Format settings</h3>
-      <Button className="generation-reset h-auto px-0 text-[13px] font-normal text-muted-foreground hover:bg-transparent hover:text-foreground" type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => {
+      <Button className="generation-reset h-auto px-0 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground" type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => {
         const next = { ...value };
         delete next[format];
         onChange(next);
@@ -130,14 +130,14 @@ export function CreationOptions({format, options, value, onChange, source, onSou
       disabled={disabled}
     />
     <details className="creation-disclosure generation-defaults-note text-xs text-muted-foreground">
-      <summary><span>About these defaults</span><ChevronDown size={16} aria-hidden="true" /></summary>
+      <summary><span>About these defaults</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
       <p className="mb-3 leading-relaxed">
         {Object.entries(resolved)
           .filter(([key]) => !['maxPosts', 'numbering'].includes(key) || resolved.mode === 'thread')
           .map(([key, v]) => `${labels[key]}: ${key === 'duration' && typeof v === 'number' ? `About ${v} seconds` : controlLabel(v)} (${Object.hasOwn(value[format] ?? {}, key) ? 'this creation' : Object.hasOwn(options.defaults[format] ?? {}, key) ? 'saved' : 'default'})`)
           .join(' · ')}
       </p>
-      <a className="text-primary underline underline-offset-4" href="/settings">Manage Generation defaults</a>
+      <a className="text-primary underline underline-offset-4" href="/settings">Manage generation defaults</a>
     </details>
     </section>
     <Field>
@@ -154,8 +154,8 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     </Field>
     <details key={format} className="creation-disclosure border-b border-border" open={source.start || source.end ? true : undefined}>
       <summary>
-        <span>Use part of the source<small>{source.start || source.end ? `${source.start || '…'}–${source.end || '…'} seconds` : 'Full source'}</small></span>
-        <ChevronDown size={16} aria-hidden="true" />
+        <span>Use part of the source<small className="tabular-nums">{source.start || source.end ? `${source.start || '…'}–${source.end || '…'} seconds` : 'Full source'}</small></span>
+        <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
       </summary>
       <fieldset disabled={disabled} className="grid min-w-0 gap-3 border-0 p-0 pt-3">
         <legend className="sr-only">Source window (optional)</legend>
@@ -190,7 +190,7 @@ export function CreationControlsSummary({ controls, selection, pending = false }
 }) {
   const snapshot = 'version' in controls ? controls : null;
   return <section className="my-5 border-y border-border py-4 text-sm" aria-label={pending ? 'Pending creation settings' : 'Accepted creation settings'}>
-    <h3 className="mb-2 font-sans text-sm font-semibold tracking-normal">
+    <h3 className="mb-2 font-sans text-sm font-medium tracking-normal">
       {pending ? 'Pending request settings' : 'Latest creation settings'}
     </h3>
     {snapshot?.status === 'unavailable' && <p role="status" className="mb-2 text-destructive">

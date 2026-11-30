@@ -43,13 +43,13 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
   await evaluate(`document.querySelector('.settings-nav a[href="/settings"]').click()`);
   assert.equal(await evaluate('window.__confirmCalls.length'),1,'Same-page link does not prompt');
   await evaluate(`window.confirm=message=>{window.__confirmCalls.push(message);return true};document.querySelector('.settings-nav a[href="/settings/brand"]').click()`);
-  await waitFor('Who is your content for?');
+  await waitFor('Brand or creator name');
   assert.equal(await evaluate('location.pathname'),'/settings/brand','Confirmed internal link navigates');
   assert.equal(await evaluate(`document.querySelector('.sidebar')===window.__settingsSidebar`),true,'Navigation used the existing studio shell');
   await evaluate(`document.querySelector('.settings-nav a[href="/settings"]').click()`);
   await waitUntil(`document.getElementById('defaults-blogs-length')?.value === 'short'`,'Re-entry reads saved values');
   await evaluate(`window.confirm=()=>{throw Error('Clean defaults must not prompt')};document.querySelector('.settings-nav a[href="/settings/brand"]').click()`);
-  await waitFor('Who is your content for?');
+  await waitFor('Brand or creator name');
   assert.equal(await evaluate('location.pathname'),'/settings/brand','Clean defaults do not block navigation');
   assert.equal(commands.filter(call=>call==='PUT /v1/generation-defaults').length,0,'Navigation never saves implicitly');
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'generation-defaults-navigation.json'),JSON.stringify({cancelPreservesDraft:true,confirmNavigates:true,samePageDoesNotPrompt:true,cleanNavigation:true,persistentShell:true,implicitWrites:0,missingThreadPlaceholders:missingFields},null,2));

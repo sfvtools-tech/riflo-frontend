@@ -9,7 +9,7 @@ import { readProject, sourceLabel, videoDuration, videoSize, type Project } from
 import { readAvailability, type Availability } from "./generation-response";
 
 // Label and value rows shared by the source and storage sections.
-const details = "grid grid-cols-[160px_minmax(0,1fr)] items-center gap-x-6 gap-y-4 text-sm leading-5";
+const details = "grid grid-cols-[160px_minmax(0,1fr)] items-center gap-x-6 gap-y-4 text-sm leading-5 tabular-nums";
 
 export function ProjectSettings({ api }: { api: StudioApi }) {
   const id = window.location.pathname.split("/")[2];
@@ -35,12 +35,12 @@ export function ProjectSettings({ api }: { api: StudioApi }) {
     return () => controller.abort();
   }, [api, path, attempt]);
   return <div className="project-settings-page max-w-3xl">
-    <a className="back-link" href={missing ? "/projects" : `/projects/${id}`}><ChevronLeft size={16} aria-hidden="true" /><span className="truncate">{missing ? "All projects" : project?.source.name ?? "Project"}</span></a>
+    <a className="back-link" href={missing ? "/projects" : `/projects/${id}`}><ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" /><span className="truncate">{missing ? "All projects" : project?.source.name ?? "Project"}</span></a>
     <header className="mb-6">
-      <h1 className="!font-sans !text-[26px] !leading-8 !font-semibold !tracking-[-0.6px]">Project settings</h1>
+      <h1>Project settings</h1>
     </header>
     {missing ? <section role="status"><h2 className="font-sans text-xl font-medium tracking-normal">This project is no longer available</h2><p className="mt-3 text-sm text-muted-foreground">It may have been deleted, or you may not have access to it.</p></section>
-      : error ? <section role="alert"><h2 className="font-sans text-xl font-medium tracking-normal">Could not load project settings</h2><p className="my-4 text-sm text-muted-foreground">{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></section>
+      : error ? <section role="alert"><h2 className="font-sans text-xl font-medium tracking-normal">Could not load project settings</h2><p className="mt-3 mb-4 text-sm text-muted-foreground">{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></section>
       : !project ? <div role="status" className="py-8 text-sm text-muted-foreground">Loading project settings…</div>
       : <>
         <section aria-labelledby="project-source-heading">
@@ -49,7 +49,7 @@ export function ProjectSettings({ api }: { api: StudioApi }) {
             <dt className="text-muted-foreground">Source</dt><dd className="m-0">{sourceLabel(project.source)}</dd>
             {project.source.durationSeconds !== null && <><dt className="text-muted-foreground">Duration</dt><dd className="m-0">{videoDuration(project.source.durationSeconds)}</dd></>}
             {project.source.bytes !== null && <><dt className="text-muted-foreground">File size</dt><dd className="m-0">{videoSize(project.source.bytes)}</dd></>}
-            {project.sourceUrl && <><dt className="text-muted-foreground">Original video</dt><dd className="m-0"><a className="text-link inline-flex min-h-11 items-center gap-2" href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={14} /></a></dd></>}
+            {project.sourceUrl && <><dt className="text-muted-foreground">Original video</dt><dd className="m-0"><a className="text-link -my-3 inline-flex items-center gap-2 py-3" href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={16} /></a></dd></>}
           </dl>
         </section>
         <section className="mt-8 border-0 border-t border-solid border-border pt-8" aria-labelledby="project-retention-heading">

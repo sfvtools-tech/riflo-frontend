@@ -14,7 +14,7 @@ export async function checkUsage({command,evaluate,navigate,waitFor,waitUntil,ca
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.skeleton'),'::after').animationName`),'none');
   await command('Emulation.setEmulatedMedia',{features:[]});
   await releaseReads();await waitFor('Current period');await ready();
-  await waitFor('2m 5.25s');await waitFor('56m 54.75s');
+  await waitFor('2m 5s');await waitFor('56m 55s');
   await screenshot('loaded');
   for(const theme of ['light','dark']) {
     await evaluate(`document.documentElement.dataset.theme='${theme}';document.querySelector('.usage-page .page-heading button').focus()`);

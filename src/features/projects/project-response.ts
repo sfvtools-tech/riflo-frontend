@@ -167,7 +167,7 @@ export const projectLabels: Record<string, string> = {
 };
 export function videoDuration(seconds: number | null) {
   return seconds === null
-    ? "Duration checked during import"
+    ? "—"
     : `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
 

@@ -8,7 +8,7 @@ export async function checkThreads({command,evaluate,navigate,waitFor,waitUntil,
   await evaluate(`navigator.clipboard.writeText=async text=>{window.__copied=text}`);
   const click = text => evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.trim()===${JSON.stringify(text)}).click()`);
   await click('Copy thread');
-  await waitFor('Copied to clipboard.');
+  await waitFor('Copied');
   assert.equal(await evaluate('window.__copied'),outputs[0].text);
   await evaluate(`document.querySelector('[aria-label="Copy post 6"]').click()`);
   await waitUntil(`window.__copied===${JSON.stringify('6/6 '+outputs[0].data.posts[5])}`,'Individual post copy uses delivered count');

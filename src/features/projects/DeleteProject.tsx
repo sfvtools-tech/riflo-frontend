@@ -59,7 +59,7 @@ export function DeleteProject({ api, project }: { api: StudioApi; project: Proje
       dialog.current?.showModal();
       cancel.current?.focus();
     }}>Delete project</Button>}
-    <dialog ref={dialog} tabIndex={-1} aria-labelledby="delete-project-title" aria-describedby="delete-project-description" className="project-delete-dialog m-auto w-[calc(100%_-_2rem)] max-w-md rounded-xl bg-background p-6 text-foreground"
+    <dialog ref={dialog} tabIndex={-1} aria-labelledby="delete-project-title" aria-describedby="delete-project-description" className="project-delete-dialog m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl bg-background p-6 text-foreground"
       onCancel={event => { if (operation.current) event.preventDefault(); }}
       onClose={() => { setSelected(null); trigger.current?.focus(); }}>
       <h2 id="delete-project-title" className="text-2xl">Delete this project?</h2>

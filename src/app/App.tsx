@@ -152,7 +152,7 @@ function Studio({
               <strong title={identity}>{identity}</strong>
               <span>Google account</span>
             </div>
-            <a className="settings-trigger" href="/settings" aria-label="Settings" title="Settings" aria-current={["settings", "brand"].includes(route) ? "page" : undefined}><Icon name="settings" size={18} /></a>
+            <a className="settings-trigger" href="/settings" aria-label="Settings" title="Settings" aria-current={["settings", "brand"].includes(route) ? "page" : undefined}><Icon name="settings" /></a>
           </div>
         </aside>
         <div className="workspace-body">

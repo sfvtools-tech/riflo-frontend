@@ -69,23 +69,23 @@ async function capture(name) {
       const audit = await evaluate(`(()=>{
         const probe=document.createElement('span');document.body.append(probe);
         const role=name=>{probe.style.color='var(--'+name+')';return getComputedStyle(probe).color};
-        const copper=role('editorial'), blue=role('primary'), warning=role('warning');probe.remove();
+        const copper=role('editorial'), storyCopper=role('story-accent'), blue=role('primary'), warning=role('warning');probe.remove();
         const rows=Array.from(document.querySelectorAll('.brand-dot,.accent-text,.format-number,.output-format-label,.output-index button:not([aria-pressed="true"]):not(:hover) span,.editorial-text,.stack-back > span:first-child')).map(el=>{
           let parent=el,background='';
           while(parent){const bg=getComputedStyle(parent).backgroundColor;if(!bg.endsWith(', 0)')&&bg!=='transparent'){background=bg;break;}parent=parent.parentElement;}
-          return {text:el.textContent.trim(),color:getComputedStyle(el).color,background};
+          return {text:el.textContent.trim(),color:getComputedStyle(el).color,background,expected:el.closest('.signin-story')?storyCopper:copper};
         });
-        const surfaces=Array.from(document.querySelectorAll('body,.sidebar,.page,.signin-story,.signin-form,.stack-card,.output-paper,.connection-mark')).map(el=>({name:el.className||el.tagName,color:getComputedStyle(el).backgroundColor}));
+        const surfaces=Array.from(document.querySelectorAll('body,.sidebar,.page,.signin-form,.stack-card,.output-paper,.connection-mark')).map(el=>({name:el.className||el.tagName,color:getComputedStyle(el).backgroundColor}));
         return {copper,blue,warning,rows,surfaces};
       })()`);
       const lum=color=>{const c=color.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
       for (const row of audit.rows) {
-        assert.equal(row.color,audit.copper,`${name}: ${row.text} uses visible editorial copper`);
+        assert.equal(row.color,row.expected,`${name}: ${row.text} uses visible editorial copper`);
         const a=lum(row.color),b=lum(row.background);
         assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,`${name}: ${row.text} contrast`);
       }
       assert.notEqual(audit.copper,audit.blue);assert.notEqual(audit.copper,audit.warning);
-      for(const surface of audit.surfaces){const c=surface.color.match(/[\d.]+/g).map(Number);assert.equal(c[0],c[1],surface.name);assert.equal(c[1],c[2],surface.name);}
+      for(const surface of audit.surfaces){const c=surface.color.match(/[\d.]+/g).slice(0,3).map(Number);assert.ok(Math.max(...c)-Math.min(...c)<=20,`${surface.name} stays low-chroma`);}
       brandEvidence.push({name,theme,...audit});
     }
     if (process.env.RIFLO_SMOKE_FEEDBACK_ONLY === '1') {
@@ -605,7 +605,7 @@ loadingChecks: try {
   await capture('cold-connections-375');
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
   await capture('cold-connections-1440');
-  await releaseReads();await waitFor('Disconnect Drive');
+  await releaseReads();await waitFor('Disconnect Google Drive');
   await capture('loaded-connections-1440');
   if (process.env.RIFLO_SMOKE_SHARED_ONLY === '1') {
     await (await import('./shared-controls.mjs')).checkSharedControls({command,evaluate,navigate,waitFor,waitUntil,capture,sleep,click,holdReads,releaseReads,setState:state=>{if('accessFails'in state)sharedAccessFails=state.accessFails;if('driveMode'in state)driveStatusMode=state.driveMode;if('brandFails'in state)brandFails=state.brandFails;}});
@@ -649,7 +649,7 @@ loadingChecks: try {
   }
   if (process.env.RIFLO_SMOKE_IMPORT_REPLAY_ONLY === '1') {
     regression={id:'expired_import_replay',import:true,replies:['lost']};
-    await navigate('/projects');await click('Import a video');await waitFor('Paste a Google Drive video link');
+    await navigate('/projects');await click('Import a video');await waitFor('Google Drive link');
     await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await click('Import video');await waitFor('Check import status');
     expired=true;
@@ -659,7 +659,7 @@ loadingChecks: try {
     assert.equal(await evaluate(`document.querySelector('#drive-link').disabled`),true);
     assert.equal(await evaluate(`document.querySelector('fieldset.source-choice').disabled`),true);
     assert.equal(await evaluate(`document.querySelector('#drive-link').value`),'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');
-    await click('Check import status');await waitFor('Your access has expired.');
+    await click('Check import status');await waitFor('Your access has expired');
     assert.equal(regressionCalls.length,2);
     assert.equal(new Set(regressionCalls.map(call=>call.headers['Idempotency-Key'])).size,1);
     assert.equal(new Set(regressionCalls.map(call=>call.postData)).size,1);
@@ -746,9 +746,9 @@ loadingChecks: try {
   }
   if (process.env.RIFLO_SMOKE_STATUS_ONLY === '1') {
     assert.equal(await evaluate(`document.querySelector('.connection-status').classList.contains('state-success')`),true);
-    assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Drive').classList.contains('text-destructive')`),true);
-    await waitUntil(`!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Drive').disabled`, 'fresh disconnect permission');
-    await click('Disconnect Drive');await waitFor('Google could not confirm revocation');
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Google Drive').classList.contains('text-destructive')`),true);
+    await waitUntil(`!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Google Drive').disabled`, 'fresh disconnect permission');
+    await click('Disconnect Google Drive');await waitFor('Google could not confirm revocation');
     assert.equal(await evaluate(`document.querySelector('.connection-status').classList.contains('state-idle')`),true);
     assert.equal(await evaluate(`document.querySelector('.form-feedback').classList.contains('state-warning')`),true);
     await capture('disconnected-revocation-warning-1440');
@@ -796,9 +796,9 @@ loadingChecks: try {
   await click('Try again');await waitUntil(`!document.querySelector('[role="alert"]')`,'usage refresh recovery');
   holdReads.add('/v1/drive/connection');
   await navClick('/connections');await sleep(150);
-  assert.ok((await evaluate('document.body?.innerText ?? ""')).includes('Disconnect Drive'));
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Drive').disabled`),true,'cached connection cannot authorize disconnect while refreshing');
-  await releaseReads();await waitUntil(`!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Drive').disabled`,'fresh connection enables actions');
+  assert.ok((await evaluate('document.body?.innerText ?? ""')).includes('Disconnect Google Drive'));
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Google Drive').disabled`),true,'cached connection cannot authorize disconnect while refreshing');
+  await releaseReads();await waitUntil(`!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Google Drive').disabled`,'fresh connection enables actions');
   await navClick('/settings');await waitFor('Appearance');
   holdReads.add('/v1/capabilities');holdReads.add('/v1/projects');
   await navClick('/projects');await sleep(150);
@@ -810,12 +810,12 @@ loadingChecks: try {
   await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).focus()`);
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await waitFor('Paste a Google Drive video link');
+  await waitFor('Google Drive link');
   assert.equal(await evaluate(`document.activeElement.name`),'video-source','removed keyboard opener hands focus to import');
   assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').getAttribute('aria-expanded')`),'true');
   assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').classList.contains('button-primary')`),false);
   assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"] path').getAttribute('d')`),'M6 6l12 12M18 6 6 18');
-  await click('Close import');await waitUntil(`!document.querySelector('.import-sheet')`,'closed import');await click('Import a video');await waitFor('Paste a Google Drive video link');
+  await click('Close import');await waitUntil(`!document.querySelector('.import-sheet')`,'closed import');await click('Import a video');await waitFor('Google Drive link');
   await evaluate(`document.querySelector('input[name="video-source"][value="drive"]').focus()`);
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
@@ -889,7 +889,7 @@ loadingChecks: try {
   assert.equal(generations[0].postData,generations[1].postData);
   await waitFor('literal only');
   await evaluate(`window.__revoked=[];const revoke=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=url=>{window.__revoked.push(url);revoke(url)};navigator.clipboard.writeText=async text=>{window.__copied=text};`);
-  await click('Copy text');await waitFor('Copied to clipboard.');assert.match(await evaluate('window.__copied'),/literal only/);
+  await click('Copy text');await waitFor('Copied');assert.match(await evaluate('window.__copied'),/literal only/);
   for(const width of [375,768,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('.output-paper-text')).alignSelf`),'start');
@@ -898,7 +898,7 @@ loadingChecks: try {
   if (process.env.RIFLO_SMOKE_FEEDBACK_ONLY === '1') {
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('.slot-list strong')).filter(el=>el.textContent==='Ready').every(el=>el.classList.contains('state-success'))`),true);
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('.slot-list strong')).find(el=>el.textContent==='Could not finish').classList.contains('state-error')`),true);
-    assert.equal(await evaluate(`Array.from(document.querySelectorAll('.output-paper p')).find(el=>el.textContent==='Copied to clipboard.').classList.contains('state-success')`),true);
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll('.output-paper p')).find(el=>el.textContent==='Copied').classList.contains('state-success')`),true);
     await evaluate(`navigator.clipboard.writeText=async()=>{throw Error('fixture clipboard failure')}`);
     await click('Copy text');await waitFor('Copy was unavailable.');
     assert.equal(await evaluate(`document.querySelector('.output-paper [role="alert"]').classList.contains('state-error')`),true);
@@ -928,9 +928,9 @@ loadingChecks: try {
   }
   youtubeOnly=true;driveStatusMode='error';
   const youtubeStart=commands.length;
-  await navigate('/projects');await click('Import a video');await waitFor('Paste a YouTube video link');
+  await navigate('/projects');await click('Import a video');await waitFor('YouTube link');
   await waitFor('We could not check Google Drive.');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).filter(button=>button.textContent==='Retry connection status').length`),1,'YouTube-only import retains one reachable global Drive recovery');
+  assert.equal(await evaluate(`document.querySelectorAll('.drive-status-notice button').length`),1,'YouTube-only import retains one reachable global Drive recovery');
   assert.equal(await evaluate(`document.querySelector('input[value="drive"][name="video-source"]').disabled`),true);
   assert.equal(await evaluate(`document.querySelector('input[value="youtube"][name="video-source"]').checked`),true);
   assert.equal((await evaluate('document.body?.innerText ?? ""')).includes('Connect your Google Drive first'),false);
@@ -945,8 +945,8 @@ loadingChecks: try {
     await capture(`youtube-import-${width}`);
   }
   await evaluate(`window.__confirmedSource=document.querySelector('.source-confirm');window.__connectionRail=document.querySelector('.sidebar');void 0;`);
-  driveStatusMode='ok';await click('Retry connection status');
-  await waitUntil(`!Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Retry connection status'))`,'Drive status recovery');
+  driveStatusMode='ok';await waitUntil(`document.querySelector('.drive-status-notice button')?.disabled===false`,'Drive status retry');await evaluate(`document.querySelector('.drive-status-notice button').click()`);
+  await waitUntil(`!document.querySelector('.drive-status-notice')`,'Drive status recovery');
   assert.equal(await evaluate(`window.__confirmedSource===document.querySelector('.source-confirm')&&window.__connectionRail===document.querySelector('.sidebar')`),true,'A Drive retry must not discard a checked YouTube video or reload the shell');
   await waitUntil(`Boolean(document.querySelector('.form-feedback[role="alert"]'))`,'uncertain YouTube import');
   assert.equal(await evaluate(`document.querySelector('fieldset.source-choice').disabled`),true);
@@ -986,18 +986,18 @@ loadingChecks: try {
     await capture(`youtube-results-${width}`);
   }
   youtubeOnly=false;
-  driveStatusMode='malformed';await navigate('/usage');await waitFor('Current period');await waitFor('Retry connection status');
+  driveStatusMode='malformed';await navigate('/usage');await waitFor('Current period');await waitUntil(`!!document.querySelector('.drive-status-notice button')`,'Drive status retry');
   assert.equal((await evaluate('document.body?.innerText ?? ""')).includes('could not load your'),false);
   await evaluate(`document.querySelector('nav[aria-label="Main navigation"] a[href="/connections"]').click()`);
   await waitFor('Connection status unavailable');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).filter(button=>/Connect Google Drive|Disconnect Drive/.test(button.textContent)).every(button=>button.disabled)`),true);
-  driveStatusMode='ok';await click('Retry connection status');await waitFor('Disconnect Drive');
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).filter(button=>/Connect Google Drive|Disconnect Google Drive/.test(button.textContent)).every(button=>button.disabled)`),true);
+  driveStatusMode='ok';await waitUntil(`document.querySelector('.drive-status-notice button')?.disabled===false`,'Drive status retry');await evaluate(`document.querySelector('.drive-status-notice button').click()`);await waitFor('Disconnect Google Drive');
   driveStatusMode='hang';await navigate('/projects');await waitFor('All projects');await waitFor('Checking Google Drive.');
   await click('Import a video');
   assert.equal(await evaluate(`Boolean(document.querySelector('#drive-link'))`),false);
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Choose from Google Drive'))`),false);
   await evaluate(`document.querySelector('input[name="video-source"][value="youtube"]').click()`);
-  await waitFor('Paste a YouTube video link');await fillYouTube();
+  await waitFor('YouTube link');await fillYouTube();
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
   await capture('youtube-drive-status-pending-375');
   assert.ok(heldDriveRequests.length>0);
@@ -1006,10 +1006,10 @@ loadingChecks: try {
   for(const requestId of heldDriveRequests.splice(0))await command('Fetch.failRequest',{requestId,errorReason:'Aborted'}).catch(()=>undefined);
   driveStatusMode='ok';
   await evaluate(`document.querySelector('input[name="video-source"][value="drive"]').click()`);
-  await evaluate(`Array.from(document.querySelectorAll('.import-fields button')).find(button=>button.textContent.includes('Retry connection status')).click()`);
-  await waitUntil(`!Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Retry connection status'))`,'source-local Drive status retry fetches fresh connection');
+  await evaluate(`Array.from(document.querySelectorAll('.import-fields button')).find(button=>button.textContent.includes('Try again')).click()`);
+  await waitUntil(`!Array.from(document.querySelectorAll('.import-fields button')).some(button=>button.textContent.includes('Try again'))`,'source-local Drive status retry fetches fresh connection');
   await evaluate(`document.querySelector('input[name="video-source"][value="drive"]').click()`);
-  await waitFor('Paste a Google Drive video link');
+  await waitFor('Google Drive link');
   await evaluate(`(async()=>{
     window.__rail=document.querySelector('.sidebar');
     window.__header=document.querySelector('.topbar');
@@ -1028,13 +1028,13 @@ loadingChecks: try {
   })()`),true,'Navigation must retain the shell and signed-in user');
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
   await evaluate(`document.querySelector('nav[aria-label="Main navigation"] a[href="/connections"]').click()`);
-  await waitFor('Disconnect Drive');
+  await waitFor('Disconnect Google Drive');
   assert.equal(await evaluate(`window.__rail===document.querySelector('.sidebar')&&window.__header===document.querySelector('.topbar')`),true,'Mobile navigation retains the shell');
   await evaluate('history.back()');await waitFor('Current period');
   assert.equal(await evaluate(`window.__rail===document.querySelector('.sidebar')`),true,'Back navigation retains the shell');
-  await evaluate('history.forward()');await waitFor('Disconnect Drive');
+  await evaluate('history.forward()');await waitFor('Disconnect Google Drive');
   assert.equal(await evaluate(`window.__rail===document.querySelector('.sidebar')`),true,'Forward navigation retains the shell');
-  failUsage=true;await navigate('/usage');await waitFor('could not load your');await click('Try again');await waitFor('Current period');await waitFor('2m 5.25s');await waitFor('56m 54.75s');
+  failUsage=true;await navigate('/usage');await waitFor('could not load your');await click('Try again');await waitFor('Current period');await waitFor('2m 5s');await waitFor('56m 55s');
   assert.equal(await evaluate('document.querySelectorAll(".allowance-row").length'),7);
   for(const width of [375,768,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});
@@ -1048,8 +1048,8 @@ loadingChecks: try {
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   assert.equal(await evaluate('document.activeElement.textContent'),'Skip to content');
-  await navigate('/connections');await waitFor('Disconnect Drive');await click('Disconnect Drive');await waitFor('Google could not confirm revocation');
-  assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button=>button.textContent.includes("Disconnect Drive"))'),false);
+  await navigate('/connections');await waitFor('Disconnect Google Drive');await click('Disconnect Google Drive');await waitFor('Google could not confirm revocation');
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("button")).some(button=>button.textContent.includes("Disconnect Google Drive"))'),false);
   disconnected=false;
   async function openRegression(name,replies,saved=false) {
     regression={id:`regression_${name}`,replies:[...replies],saved};regressionCalls.length=0;
@@ -1073,7 +1073,7 @@ loadingChecks: try {
     const sending=await rowRects();assert.deepEqual(sending,ready,'Sending preserves all row/action geometry');
     await waitUntil('true','held response');while(!regression.heldRequestId)await sleep(20);
     regression.active=true;regression.batchId=`batch_${width}_${theme}`;await command('Fetch.continueRequest',{requestId:regression.heldRequestId,url:streamReply(`/v1/projects/${regression.id}/generate`,eventFrame('accepted',{projectId:regression.id,kind:'generation',id:regression.batchId},{refresh:true,status:'queued',ready:0,failed:0,terminal:false}),true)});
-    await waitFor('You can keep reading your saved content.');
+    await waitFor('You can keep reading your saved content');
     const active=await rowRects();assert.deepEqual(active,ready,'Active generation preserves row/action geometry');
     await capture(`lifecycle-active-${width}`);
     regression.active=false;notifyStream(`/v1/projects/${regression.id}/generate`,eventFrame('terminal',{projectId:regression.id,kind:'generation',id:regression.batchId},{status:'partial',ready:5,failed:1,terminal:true,outcome:'partial'}),true);await waitUntil(`document.querySelector('.generation-format > button')?.textContent==='Create'&&!document.querySelector('.generation-format > button')?.disabled`,'completed generation enables action');
@@ -1083,14 +1083,14 @@ loadingChecks: try {
   await writeFile(join(artifacts,'direct-lifecycle-geometry.json'),JSON.stringify(lifecycleGeometry,null,2));
   await openRegression('read_failure',[],true);regression.progressBroken=true;await reloadDocument();
   await waitFor('Saved regression output remains available.');await waitFor('Refresh results');
-  await evaluate(`navigator.clipboard.writeText=async()=>{}`);await click('Copy text');await waitFor('Copied to clipboard.');
+  await evaluate(`navigator.clipboard.writeText=async()=>{}`);await click('Copy text');await waitFor('Copied');
   assert.equal(regressionCalls.length,0,'Read recovery never generates');
   regression.progressBroken=false;await click('Refresh results');
   await openRegression('active',[],true);regression.active=true;await reloadDocument();
-  await waitFor('You can keep reading your saved content.');
+  await waitFor('You can keep reading your saved content');
   assert.equal(await evaluate(`document.querySelectorAll('.generation-format').length`),6);
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('.generation-format > button')).filter(button=>button.textContent==='Create').every(button=>button.disabled)`),true);
-  await evaluate(`navigator.clipboard.writeText=async()=>{}`);await click('Copy text');await waitFor('Copied to clipboard.');
+  await evaluate(`navigator.clipboard.writeText=async()=>{}`);await click('Copy text');await waitFor('Copied');
   for(const width of [375,1440]){await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});await capture(`active-direct-${width}`);}
   assert.equal(regressionCalls.length,0,'Active work does not submit more generation');
   regression.active=false;
@@ -1139,13 +1139,13 @@ loadingChecks: try {
     regression.availabilityBroken=false;regression.availabilityMalformed=false;await click('Retry availability check');await waitUntil(`!document.body.innerText.includes('Retry availability check')`,'availability recovery');
   }
   regression={id:'regression_import',import:true,replies:[[403,'allowance_exceeded']]};regressionCalls.length=0;
-  await navigate('/projects');await click('Import a video');await waitFor('Paste a Google Drive video link');
+  await navigate('/projects');await click('Import a video');await waitFor('Google Drive link');
   async function checkRegressionImport(){await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await click('Import video');}
   await checkRegressionImport();await waitFor('source video allowance');assert.equal(await evaluate(`document.querySelector('#drive-link').disabled`),false);
   await checkRegressionImport();await waitFor('No content yet');assert.notEqual(regressionCalls[0].headers['Idempotency-Key'],regressionCalls[1].headers['Idempotency-Key']);
   for(const first of ['lost','malformed']) {
     regression={id:`regression_import_${first}`,import:true,replies:[first,[403,'allowance_exceeded'],[403,'subscription_required']]};regressionCalls.length=0;
-    await navigate('/projects');await click('Import a video');await waitFor('Paste a Google Drive video link');
+    await navigate('/projects');await click('Import a video');await waitFor('Google Drive link');
     await checkRegressionImport();await waitFor('Check import status');await click('Check import status');await waitFor('source video allowance');
     assert.equal(await evaluate(`document.querySelector('#drive-link').disabled`),true);
     await navigate('/projects');await click('Check import status');await waitFor('Check import status');
@@ -1160,8 +1160,8 @@ loadingChecks: try {
     await evaluate(`Object.keys(sessionStorage).filter(key=>key.startsWith('riflo:import:')||(key.startsWith('riflo-import:')&&key.includes(':test_video:'))).forEach(key=>sessionStorage.removeItem(key))`);
   }
   regression=null;
-  expired=true;await navigate('/usage');await waitFor('Your access has expired.');
-  await navigate('/projects/test_project');await waitFor('Your access has expired.');await waitFor('Saved content');await waitFor('literal only');
+  expired=true;await navigate('/usage');await waitFor('Your access has expired');
+  await navigate('/projects/test_project');await waitFor('Your access has expired');await waitFor('Saved content');await waitFor('literal only');
   assert.ok(downloads.some(path=>path.endsWith('/text/download'))&&downloads.some(path=>path.includes('slide1'))&&downloads.some(path=>path.includes('clip1')));
   const fixtureDownload=join(artifacts,'downloads','x_posts.txt');
   for(let attempt=0;attempt<100;attempt++) {

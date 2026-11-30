@@ -12,11 +12,11 @@ export async function checkProjects({command,evaluate,navigate,reloadDocument,wa
     setState({imported:true});await navigate('/projects');
   setState({driveMode:'error',youtubeOnly:true});await reloadDocument();await waitFor('A conversation worth keeping');
   assert.equal(await evaluate(`!!document.querySelector('.library-row')`),true,'cold project list renders while Drive returns 503 and is unconfigured');
-  await click('Import a video');await waitFor('Paste a YouTube video link');
+  await click('Import a video');await waitFor('YouTube link');
   assert.equal(await evaluate(`document.querySelector('input[value=drive]').disabled`),true,'only unavailable source is disabled');
-  setState({accessFails:true});await reloadDocument();await waitFor('Retry access check');await waitFor('A conversation worth keeping');
+  setState({accessFails:true});await reloadDocument();await waitFor('New work is paused until account access can be checked.');await waitFor('A conversation worth keeping');
   assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true,'missing capabilities disable new work, not saved projects');
-  setState({listMode:'error'});await reloadDocument();await waitFor('Refresh projects');
+  setState({listMode:'error'});await reloadDocument();await waitUntil(`!!document.querySelector('.library-error button')`,'project list retry');
   assert.equal(await evaluate(`!!document.querySelector('.library-error[role=alert]')`),true,'genuine list failure remains visible with Drive and capabilities unavailable');
   setState({accessFails:false,driveMode:'ok',youtubeOnly:false,listMode:'ok'});await reloadDocument();await waitFor('A conversation worth keeping');
   evidence.push('cold Drive 503/unconfigured leaves projects readable and YouTube import available; cold access failure preserves projects with imports disabled; genuine projects failure stays visible');
@@ -29,10 +29,10 @@ export async function checkProjects({command,evaluate,navigate,reloadDocument,wa
   }
   await command('Page.bringToFront');await command('Emulation.setFocusEmulationEnabled',{enabled:true});
   holdReads.add('/v1/projects');await navigate('/projects');await waitUntil(`!!document.querySelector('[aria-label="Loading projects"]')`,'cold project list');await shots('loading');await releaseReads();await waitFor('No projects yet');await shots('empty');
-  await evaluate(`document.querySelector('[aria-controls="project-import"]').focus()`);await key('Enter','Enter',13);await waitFor('Paste a Google Drive video link');
-  assert.equal(await evaluate(`document.activeElement.name`),'video-source');await key('ArrowRight','ArrowRight',39);await waitFor('Paste a YouTube video link');assert.equal(await evaluate(`document.querySelector('input[value=youtube]').checked`),true);
+  await evaluate(`document.querySelector('[aria-controls="project-import"]').focus()`);await key('Enter','Enter',13);await waitFor('Google Drive link');
+  assert.equal(await evaluate(`document.activeElement.name`),'video-source');await key('ArrowRight','ArrowRight',39);await waitFor('YouTube link');assert.equal(await evaluate(`document.querySelector('input[value=youtube]').checked`),true);
   await key('Escape','Escape',27);assert.equal(await evaluate(`document.activeElement.getAttribute('aria-controls')`),'project-import');assert.equal(await evaluate(`!!document.querySelector('#project-import')`),false);
-  await key('Enter','Enter',13);await waitFor('Paste a Google Drive video link');
+  await key('Enter','Enter',13);await waitFor('Google Drive link');
   await fill('https://example.com/not-drive');await click('Import video');await waitUntil(`document.querySelector('.link-field input')?.getAttribute('aria-invalid')==='true'`,'invalid Drive link');
   assert.equal(await evaluate(`document.querySelector('.link-field input').labels.length`),1);
   assert.equal(await evaluate(`document.querySelector('.link-field input').getAttribute('aria-describedby').split(' ').every(id=>!!document.getElementById(id))`),true);await shots('invalid');
@@ -53,7 +53,7 @@ export async function checkProjects({command,evaluate,navigate,reloadDocument,wa
   const beforeClearFailure=regressionCalls.length;
   setRegression({id:'projects_clear_failure',import:true,replies:[[403,'allowance_exceeded']]});
   await evaluate(`window.__clearUnhandled=[];window.__clearUnhandledListener=event=>window.__clearUnhandled.push(String(event.reason));window.addEventListener('unhandledrejection',window.__clearUnhandledListener);window.__originalRemoveItem=Storage.prototype.removeItem;Storage.prototype.removeItem=function(key){if(key.startsWith('riflo:import:'))throw new DOMException('Local fixture blocked','SecurityError');return window.__originalRemoveItem.call(this,key)}`);
-  await click('Import video');await waitFor('We couldn’t clear the saved request in this browser.');await sleep(100);
+  await click('Import video');await waitFor('We could not clear the saved request in this browser.');await sleep(100);
   assert.deepEqual(await evaluate(`window.__clearUnhandled`),[],'failed persistence cleanup does not reject the event handler');
   assert.equal(regressionCalls.length,beforeClearFailure+1);
   const uncleared=await evaluate(`JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(key=>key.startsWith('riflo:import:'))))`);
@@ -126,12 +126,12 @@ export async function checkProjects({command,evaluate,navigate,reloadDocument,wa
   evidence.push('YouTube exact raw URL and UUID survive malformed response/reload/later provider rejection');
   setRegression(null);setState({imported:true});await navigate('/projects');await waitFor('A conversation worth keeping');assert.equal(await evaluate(`document.querySelector('.library-row').getAttribute('href')`),'/projects/test_project');await shots('loaded');
   await checkAvailability();
-  setState({listMode:'error'});await navigate('/projects');await waitFor('Refresh projects');await shots('error');setState({listMode:'ok'});await click('Refresh projects');await waitFor('A conversation worth keeping');
-  setState({driveMode:'error'});await navigate('/projects');await click('Import a video');await waitFor('Google Drive status is unavailable');await shots('drive-unavailable');setState({driveMode:'ok'});await click('Retry connection status');await waitFor('Paste a Google Drive video link');
+  setState({listMode:'error'});await navigate('/projects');await waitUntil(`!!document.querySelector('.library-error button')`,'project list retry');await shots('error');setState({listMode:'ok'});await evaluate(`document.querySelector('.library-error button').click()`);await waitFor('A conversation worth keeping');
+  setState({driveMode:'error'});await navigate('/projects');await click('Import a video');await waitFor('Google Drive status is unavailable');await shots('drive-unavailable');setState({driveMode:'ok'});await waitUntil(`Array.from(document.querySelectorAll('.import-fields button')).some(b=>!b.disabled&&b.textContent.includes('Try again'))`,'source-local Drive retry');await evaluate(`Array.from(document.querySelectorAll('.import-fields button')).find(b=>b.textContent.includes('Try again')).click()`);await waitFor('Google Drive link');
   await evaluate(`document.querySelector('input[value=youtube]').click()`);await fill('https://youtu.be/abcdefghijk');await click('Import video');await waitUntil(`!!document.querySelector('.form-feedback[role=alert]')`,'denied YouTube source');assert.equal(await evaluate(`document.querySelector('.form-feedback').textContent.includes('private fixture')`),false);await shots('youtube-denied');await click('Import video');await waitFor('Your selection is saved while we confirm');await shots('youtube-uncertain');
   const youtubeSaved=await evaluate(`JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(key=>key.startsWith('riflo:import:'))))`);assert.deepEqual(youtubeSaved.input,{source:'youtube',url:'https://youtu.be/abcdefghijk'});assert.equal(youtubeSaved.submittedURL,'https://youtu.be/abcdefghijk');
   await evaluate(`Object.keys(sessionStorage).filter(key=>key.startsWith('riflo:import:')).forEach(key=>sessionStorage.removeItem(key))`);
-  setState({youtubeOnly:true});await navigate('/projects');await click('Import a video');await waitFor('Paste a YouTube video link');assert.equal(await evaluate(`document.querySelector('input[value=drive]').disabled`),true);await shots('youtube-only');
+  setState({youtubeOnly:true});await navigate('/projects');await click('Import a video');await waitFor('YouTube link');assert.equal(await evaluate(`document.querySelector('input[value=drive]').disabled`),true);await shots('youtube-only');
   setState({expired:true});await navigate('/projects');await waitFor('Active account access is needed');assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true);await shots('expired');
   const eligible={trial:{state:'eligible',startsAt:null,expiresAt:null},paid:{state:'none',plan:null,startsAt:null,expiresAt:null,cancelAtPeriodEnd:false,nextPlan:null},nextChangeAt:null};
   setState({lifecycleCapabilities:{lifecycle:eligible,subscription:{active:false,reason:'trial_eligible',expiresAt:null},intake:{available:false,reason:'trial_activation_disabled'}}});
@@ -141,7 +141,7 @@ export async function checkProjects({command,evaluate,navigate,reloadDocument,wa
   setState({lifecycleCapabilities:{lifecycle:eligible,subscription:{active:false,reason:'trial_eligible',expiresAt:null},intake:{available:true,reason:'trial_eligible'}}});
   const beforePreparation=commands.length;
   await navigate('/projects');await waitUntil(`document.querySelector('[aria-controls="project-import"]')?.disabled===false`,'eligible account can prepare import');
-  await click('Import a video');await waitFor('Paste a YouTube video link');await fill('https://youtu.be/abcdefghijk');
+  await click('Import a video');await waitFor('YouTube link');await fill('https://youtu.be/abcdefghijk');
   assert.equal(await evaluate(`document.querySelector('.link-field > button').disabled`),false,'eligible draft can be submitted');
   assert.deepEqual(commands.slice(beforePreparation).filter(call=>call.startsWith('POST ')),[],'browsing and drafting send no import or activation command');
   assert.equal(eligible.trial.startsAt,null);

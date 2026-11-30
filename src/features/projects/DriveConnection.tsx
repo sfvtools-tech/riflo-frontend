@@ -240,10 +240,10 @@ export function DriveConnectionView({
             {!connected && !active && <p className="mt-5 text-sm leading-5 text-[var(--warning)]">New connections need active account access. You can still disconnect an existing connection.</p>}
             {!configured && <p className="mt-5 text-sm leading-5 text-[var(--warning)]">Google Drive is awaiting setup by the Riflo team. Your sign-in still works.</p>}
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              {connected ? <Button variant="destructive-subtle" disabled={busy || checking || unverified} onClick={onDisconnect}>{busy ? "Disconnecting…" : "Disconnect Drive"}</Button> : <Button disabled={busy || checking || unverified || !active || !configured} onClick={onConnect}>{busy ? "Waiting for Google…" : "Connect Google Drive"}</Button>}
+              {connected ? <Button variant="destructive-subtle" disabled={busy || checking || unverified} onClick={onDisconnect}>{busy ? "Disconnecting…" : "Disconnect Google Drive"}</Button> : <Button disabled={busy || checking || unverified || !active || !configured} onClick={onConnect}>{busy ? "Waiting for Google…" : "Connect Google Drive"}</Button>}
               {!statusFailed && <Button variant="ghost" disabled={busy || checking} onClick={onRefresh}>{checking ? "Checking connection…" : "Refresh connection"}</Button>}
             </div>
-            <p role="status" className={`form-feedback mt-4 max-w-xl text-sm leading-5${messageTone ? ` state-${messageTone}` : ""}`}>{message}{revocationFailed && <> <a className="text-link inline-flex min-h-11 items-center gap-2" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={14} /></a></>}</p>
+            <p role="status" className={`form-feedback mt-4 max-w-xl text-sm leading-5${messageTone ? ` state-${messageTone}` : ""}`}>{message}{revocationFailed && <> <a className="text-link inline-flex min-h-11 items-center gap-2" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={16} /></a></>}</p>
           </div>
         </div>
       </section>
