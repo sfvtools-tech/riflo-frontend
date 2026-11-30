@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { errorMessage, type StudioApi } from '../../shared/api/client';
 import { formats } from '../projects/generation-response';
@@ -14,11 +15,11 @@ function readSettings(value: unknown) {
   };
 }
 
-export function GenerationDefaultsSection({ api, preview }: { api?: StudioApi; preview: boolean }) {
+export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
   const [draft, setDraft] = useState<GenerationDefaults>({});
   const [saved, setSaved] = useState<GenerationDefaults>({});
   const [options, setOptions] = useState<ControlsOptions | null>(null);
-  const [loading, setLoading] = useState(!preview);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -26,7 +27,7 @@ export function GenerationDefaultsSection({ api, preview }: { api?: StudioApi; p
   const operation = useRef<AbortController | null>(null);
   const saving = useRef(false);
   useEffect(() => {
-    if (!api || preview) return;
+    if (!api) return;
     const controller = new AbortController();
     operation.current = controller;
     setLoading(true);
@@ -49,7 +50,7 @@ export function GenerationDefaultsSection({ api, preview }: { api?: StudioApi; p
       controller.abort();
       operation.current?.abort();
     };
-  }, [api, preview, retry]);
+  }, [api, retry]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useEffect(() => {
     if (!dirty) return;
@@ -97,19 +98,16 @@ export function GenerationDefaultsSection({ api, preview }: { api?: StudioApi; p
     <div className="settings-section-heading">
       <h2 id="generation-defaults-heading">Generation defaults</h2>
     </div>
-    <p className="mb-5 text-sm text-muted-foreground">
+    <p className="mt-1 mb-5 text-sm leading-5 text-muted-foreground">
       Save choices for each format. You can change them for an individual creation.
     </p>
-    {preview ? (
-      <p className="text-sm text-muted-foreground">Defaults are available in your signed-in studio.</p>
-    ) : loading ? (
+    {loading ? (
       <div role="status" aria-label="Loading generation defaults">
-        {formats.map(([format, name]) => <details key={format} className="border-t border-border py-3" inert aria-hidden="true">
-          <summary className="min-h-11 text-sm font-medium">{name}</summary>
+        {formats.map(([format, name]) => <details key={format} className="creation-disclosure border-0 border-t border-solid border-border" inert aria-hidden="true">
+          <summary>{name}<ChevronDown size={16} aria-hidden="true" /></summary>
         </details>)}
-        <div className="mt-5 flex flex-wrap items-center gap-4" aria-hidden="true">
+        <div className="mt-5 flex justify-end" aria-hidden="true">
           <Button disabled>Save defaults</Button>
-          <Button variant="ghost" disabled>Discard changes</Button>
         </div>
       </div>
     ) : <>
@@ -117,8 +115,8 @@ export function GenerationDefaultsSection({ api, preview }: { api?: StudioApi; p
         {!options.available && <p role="status" className="mb-4 text-sm text-muted-foreground">
           Customization is not available yet. Saved defaults will apply when it becomes available.
         </p>}
-        {formats.map(([format, name]) => <details key={format} className="border-t border-border py-3">
-          <summary className="min-h-11 cursor-pointer text-sm font-medium">{name}</summary>
+        {formats.map(([format, name]) => <details key={format} className="creation-disclosure border-0 border-t border-solid border-border">
+          <summary>{name}<ChevronDown size={16} aria-hidden="true" /></summary>
           <div className="pb-3 pt-2">
             <FormatFields
               format={format}
@@ -131,14 +129,14 @@ export function GenerationDefaultsSection({ api, preview }: { api?: StudioApi; p
             />
           </div>
         </details>)}
-        <div className="mt-5 flex flex-wrap items-center gap-4">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-4">
+          {notice && <span role="status" className="text-sm text-muted-foreground">{notice}</span>}
+          {dirty && <Button variant="ghost" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>
+            Discard changes
+          </Button>}
           <Button disabled={!dirty || busy || !options.available} aria-busy={busy} onClick={() => void save()}>
             {busy ? 'Saving…' : 'Save defaults'}
           </Button>
-          <Button variant="ghost" disabled={!dirty || busy} onClick={() => { setDraft(saved); setNotice(''); }}>
-            Discard changes
-          </Button>
-          {notice && <span role="status" className="text-sm text-muted-foreground">{notice}</span>}
         </div>
       </>}
     </>}

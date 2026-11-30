@@ -347,9 +347,9 @@ export function GenerationPanel({
     </div> : null;
   }
   const descriptions: Record<Format, string> = {
-    x_posts: "A sharp idea. Or a connected thread.", linkedin_posts: "Turn an insight into a conversation.",
-    blogs: "Give your ideas room to unfold.", newsletters: "Bring the highlights to an inbox.",
-    carousels: "Tell your story, slide by slide.", short_videos: "A shareable moment from your source.",
+    x_posts: "One post or a connected thread", linkedin_posts: "A post written for LinkedIn",
+    blogs: "A long-form article", newsletters: "The highlights as an email",
+    carousels: "Slides as images", short_videos: "A clip cut from your video",
   };
   function formatReason(key: Format) {
     const reason = availability?.outputs[key].reason;
@@ -395,7 +395,7 @@ export function GenerationPanel({
         {availability?.credits && costFor(selectedFormat) > availability.credits.remaining && <a className="text-link" href="/usage">View usage</a>}
       </div>}
       {availability?.controls?.available && <CreationOptions format={selectedFormat} options={availability.controls} value={controlEdits} onChange={setControlEdits} source={sourceDrafts[selectedFormat] ?? {focus: "", start: "", end: ""}} onSourceChange={value => setSourceDrafts(current => ({...current, [selectedFormat]: value}))} disabled={temporary} />}
-      {outputs.some(output => output.feature === selectedFormat) && <Button variant="link" onClick={() => { handoffCreationFocus.current = true; viewSaved(selectedFormat); setCreationOpen(false); }}>View saved {formatNames[selectedFormat]}</Button>}
+      {outputs.some(output => output.feature === selectedFormat) && <Button variant="link" className="px-0" onClick={() => { handoffCreationFocus.current = true; viewSaved(selectedFormat); setCreationOpen(false); }}>View saved {formatNames[selectedFormat]}</Button>}
     </>}
     {formats.filter(([format]) => format !== "short_videos" && Object.hasOwn(brandRequests, format)).map(([format]) => <div key={format} hidden={selectedFormat !== format}>
       <WritingPreferences key={preferenceVersion} prefix={`creation-${format}`} options={availability?.preferences ?? null} disabled={temporary} onChange={brandSetters[format]} />
@@ -405,7 +405,6 @@ export function GenerationPanel({
     onCloseAutoFocus={event => { if (handoffCreationFocus.current) { event.preventDefault(); handoffCreationFocus.current = false; } }}
     onOpen={() => { setSelectedFormat(null); setControlError(""); }}
     title={selectedFormat ? formatNames[selectedFormat] : "Create content"}
-    description={selectedFormat ? undefined : "Choose a format to get started."}
     onBack={selectedFormat ? () => { setSelectedFormat(null); setControlError(""); } : undefined}
     footer={selectedFormat ? <>
       <div className="generation-creation-cost" role="status"><strong>{costLabel(selectedFormat)}</strong>
@@ -475,7 +474,7 @@ export function GenerationPanel({
       </section>}
       {empty && <section className="workspace-empty" aria-labelledby="saved-content-heading">
         <div className="workspace-empty-paper">
-          <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>Give this video a new form.</h2>
+          <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>No content yet</h2>
             <p>Turn your video into posts, articles, and more.<br />Choose a format to create your first output.</p></div>
           <div ref={setEmptyCreateMount} />
         </div>

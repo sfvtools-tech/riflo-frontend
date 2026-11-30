@@ -1,4 +1,4 @@
-import { ChevronRight, Download } from "lucide-react";
+import { Check, ChevronRight, Download } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { useContentMotion } from "../../shared/ui/motion";
 import { useEffect, useRef, useState } from "react";
@@ -167,7 +167,7 @@ export function OutputReader({
   return (
     <section className="results-section" aria-label="Generated content">
       {readyOutputs.length > 0 && <div className="generation-status generation-ready" role="status" aria-live="polite">
-        <p><span className="generation-ready-check" aria-hidden="true">✓</span> {readyBatch?.status === "partial" ? "Some new content is ready. Some outputs could not finish." : "Your new content is ready."}</p>
+        <p><Check className="generation-ready-check inline align-[-3px]" size={16} aria-hidden="true" /> {readyBatch?.status === "partial" ? "Some new content is ready. Some outputs could not finish." : "Your new content is ready."}</p>
         <div className="generation-ready-actions">{readyOutputs.map((item, index) => <Button variant="outline" size="sm" key={item.id} className="button button-small" onClick={() => {
           setNotice(null);
           setViewedReadyIds(current => [...current, item.id]);
@@ -177,7 +177,7 @@ export function OutputReader({
       </div>}
       <div className="section-heading">
         <div>
-          <h2 id="saved-content-heading" tabIndex={-1}>Saved content <span>{outputs.length} {outputs.length === 1 ? "output" : "outputs"}</span></h2>
+          <h2 id="saved-content-heading" tabIndex={-1}>Saved content</h2>
         </div>
 
       </div>
@@ -194,7 +194,7 @@ export function OutputReader({
               }}
             >
               {outputThread(item) ? "X thread" : formats.find(([key]) => key === item.feature)?.[1]}
-              <span>{String(outputs.slice(0, i + 1).filter(output => output.feature === item.feature).length).padStart(2, "0")}</span>
+              <span>{outputs.slice(0, i + 1).filter(output => output.feature === item.feature).length}</span>
             </Button>
           ))}
         </nav>
@@ -222,9 +222,6 @@ export function OutputReader({
           {!output.assets?.length ? (
             <>
               {thread ? <div className="output-copy">
-                <p className="mb-6 whitespace-normal text-sm text-muted-foreground">
-                  {output.deliveredPosts} {output.deliveredPosts === 1 ? "post" : "posts"} delivered · {output.credits} {output.credits === 1 ? "credit" : "credits"} used · Requested up to {output.requestedMaxPosts} posts
-                </p>
                 <ol className="m-0 grid list-none gap-6 p-0" aria-label="Thread posts">
                   {thread.posts.map((_, index) => <li key={index} className="border-b border-border pb-6 last:border-0 last:pb-0">
                     <div className="mb-3 flex items-center justify-between gap-3 whitespace-normal">
@@ -251,7 +248,11 @@ export function OutputReader({
           )}
           {notice && <p className={`state-${notice.tone}`} role={notice.tone === "error" ? "alert" : "status"}>{notice.message}</p>}
           <p className="retention-note">
-            {output.retentionMode === "while_paid" ? "Available while your paid access continues." : `Available until ${new Date(output.expiresAt).toLocaleString()}.`}
+            {thread && <span className="block tabular-nums">
+              {output.deliveredPosts} {output.deliveredPosts === 1 ? "post" : "posts"} · {output.credits} {output.credits === 1 ? "credit" : "credits"}
+              {(output.deliveredPosts ?? 0) < (output.requestedMaxPosts ?? 0) && ` · up to ${output.requestedMaxPosts} requested`}
+            </span>}
+            {output.retentionMode === "while_paid" ? "Available while your paid access continues." : `Available until ${new Date(output.expiresAt).toLocaleString()}.`}{" "}
             Review the content before sharing it.
           </p>
         </article>

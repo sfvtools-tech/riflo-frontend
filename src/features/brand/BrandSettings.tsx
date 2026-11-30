@@ -58,7 +58,7 @@ function BrandSettingsSkeleton() {
       <section className="brand-section">
         <h3>{shimmer("Writing references")}</h3>
         {field("Writing sample", <Textarea rows={5} disabled />, "Paste a short example of your writing. Only its style will be used.")}
-        {field("Words or phrases to avoid", <Textarea rows={2} disabled />, "One phrase per line.")}
+        {field("Words or phrases to avoid", <Textarea rows={2} disabled />, "One phrase per line")}
       </section>
       <section className="brand-section">
         <h3>{shimmer("Brand context")}</h3>
@@ -73,7 +73,7 @@ function BrandSettingsSkeleton() {
   </div>;
 }
 
-export function BrandSettings({ api, preview = false, active = true }: { api?: StudioApi; preview?: boolean; active?: boolean }) {
+export function BrandSettings({ api, active = true }: { api?: StudioApi; active?: boolean }) {
   const [initial] = useState(() => {
     const brand = api?.snapshot("/v1/brand", value => ({ profile: readBrand(value) }));
     const capabilities = api?.snapshot("/v1/capabilities", readCapabilities);
@@ -84,9 +84,9 @@ export function BrandSettings({ api, preview = false, active = true }: { api?: S
   const [draft, setDraft] = useState<BrandProfile>(initial?.profile ?? {});
   const [phrases, setPhrases] = useState((initial?.profile.avoidPhrases ?? []).join("\n"));
   const [options, setOptions] = useState<BrandOptions | null>(initial?.options ?? null);
-  const [loading, setLoading] = useState(!preview && !initial);
-  const [loaded, setLoaded] = useState(preview || !!initial);
-  const [refreshState, setRefreshState] = useState<"checking" | "ready" | "failed">(preview ? "ready" : "checking");
+  const [loading, setLoading] = useState(!initial);
+  const [loaded, setLoaded] = useState(!!initial);
+  const [refreshState, setRefreshState] = useState<"checking" | "ready" | "failed">("checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -136,7 +136,7 @@ export function BrandSettings({ api, preview = false, active = true }: { api?: S
   const maximum = (field: string) => typeof options?.limits[field] === "number" ? options.limits[field] as number : undefined;
   function field(key: "name" | "description" | "audience" | "voice" | "writingExample", label: string, hint?: string, rows = 1) {
     const id = `brand-${key}`;
-    const props = { id, value: draft[key] ?? "", maxLength: maximum(key), disabled: busy || !options?.available || preview, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(key, event.target.value), "aria-describedby": hint ? `${id}-hint` : undefined };
+    const props = { id, value: draft[key] ?? "", maxLength: maximum(key), disabled: busy || !options?.available , onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(key, event.target.value), "aria-describedby": hint ? `${id}-hint` : undefined };
     return <Field><FieldLabel htmlFor={id}>{label}</FieldLabel>{key === "name" ? <Input {...props} /> : <Textarea {...props} rows={rows} />}{hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}</Field>;
   }
   async function submit(event: FormEvent) {
@@ -159,13 +159,12 @@ export function BrandSettings({ api, preview = false, active = true }: { api?: S
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
   return <div className="brand-settings">
-    <header className="settings-content-heading"><h2>Brand</h2></header>
+    <h2 className="sr-only">Brand</h2>
     {loading ? <BrandSettingsSkeleton /> : <>
-      {preview && <p className="inline-notice">Preview only. Brand settings are not saved here.</p>}
       {error && <div className="inline-notice" role="alert"><p>{error}</p>{(!loaded || refreshState === "failed") && <Button variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>Try again</Button>}</div>}
       {loaded && <form onSubmit={event => void submit(event)}>
         <div className="brand-form-body">
-        {!preview && !options?.available && <p className="inline-notice">{options ? "Active account access is needed to save changes. Your saved preferences are still available." : "Saving is unavailable until brand settings can be checked."} <a className="text-link" href="/usage">View access details</a></p>}
+        {!options?.available && <p className="inline-notice">{options ? "Active account access is needed to save changes. Your saved preferences are still available." : "Saving is unavailable until brand settings can be checked."} <a className="text-link" href="/usage">View access details</a></p>}
         <section className="brand-section" aria-labelledby="brand-writing-heading">
           <h3 id="brand-writing-heading">Writing preferences</h3>
           {field("audience", "Who is your content for?")}
@@ -173,15 +172,15 @@ export function BrandSettings({ api, preview = false, active = true }: { api?: S
           {field("voice", "Writing style")}
           <div className="brand-voice-suggestions" aria-label="Writing style suggestions"><span>Try:</span>{[{ label: "Clear & direct", value: "Clear and direct" }, { label: "Warm", value: "Warm and conversational" }, { label: "Professional", value: "Professional and measured" }].map(({ label, value }) => {
             const added = (draft.voice ?? "").includes(value);
-            return <Button variant="link" className="px-0 text-[13px]" type="button" key={value} data-added={added || undefined} disabled={busy || !options?.available || preview || added || ((draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value).length > (maximum("voice") ?? 0))} onClick={() => set("voice", draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value)}>{added && <Icon name="check" size={14} />}{label}{added && <span className="sr-only"> added</span>}</Button>;
+            return <Button variant="link" className="px-0 text-[13px]" type="button" key={value} data-added={added || undefined} disabled={busy || !options?.available || added || ((draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value).length > (maximum("voice") ?? 0))} onClick={() => set("voice", draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value)}>{added && <Icon name="check" size={14} />}{label}{added && <span className="sr-only"> added</span>}</Button>;
           })}</div>
           </div>
-          <LanguageFields language={draft.language ?? ""} spelling={draft.spelling ?? ""} options={options} prefix="brand" compact disabled={busy || !options?.available || preview} onChange={set} />
+          <LanguageFields language={draft.language ?? ""} spelling={draft.spelling ?? ""} options={options} prefix="brand" compact disabled={busy || !options?.available } onChange={set} />
         </section>
         <section className="brand-section" aria-labelledby="brand-references-heading">
           <h3 id="brand-references-heading">Writing references</h3>
           {field("writingExample", "Writing sample", "Paste a short example of your writing. Only its style will be used.", 5)}
-          <Field data-invalid={phraseError ? true : undefined}><FieldLabel htmlFor="brand-avoid">Words or phrases to avoid</FieldLabel><Textarea id="brand-avoid" rows={2} value={phrases} aria-invalid={phraseError ? true : undefined} aria-describedby={`brand-avoid-hint${phraseError ? " brand-avoid-error" : ""}`} disabled={busy || !options?.available || preview} onChange={event => { setPhrases(event.target.value); setNotice(""); setSaveError(""); setPhraseError(""); }} /><FieldDescription id="brand-avoid-hint">One phrase per line.</FieldDescription>{phraseError && <FieldError id="brand-avoid-error">{phraseError}</FieldError>}</Field>
+          <Field data-invalid={phraseError ? true : undefined}><FieldLabel htmlFor="brand-avoid">Words or phrases to avoid</FieldLabel><Textarea id="brand-avoid" rows={2} value={phrases} aria-invalid={phraseError ? true : undefined} aria-describedby={`brand-avoid-hint${phraseError ? " brand-avoid-error" : ""}`} disabled={busy || !options?.available } onChange={event => { setPhrases(event.target.value); setNotice(""); setSaveError(""); setPhraseError(""); }} /><FieldDescription id="brand-avoid-hint">One phrase per line</FieldDescription>{phraseError && <FieldError id="brand-avoid-error">{phraseError}</FieldError>}</Field>
         </section>
         <section className="brand-section" aria-labelledby="brand-context-heading">
           <h3 id="brand-context-heading">Brand context</h3>
@@ -189,8 +188,8 @@ export function BrandSettings({ api, preview = false, active = true }: { api?: S
         </section>
         <footer className="brand-save-row">
           {saveError ? <span id="brand-save-error" role="alert" className="brand-save-error">{saveError}</span> : <span role="status" className="brand-save-notice">{busy ? "" : refreshState === "checking" ? "Checking saved preferences…" : notice || (dirty ? "Unsaved changes" : "")}</span>}
-          <Button className="brand-save-button" type="submit" disabled={busy || !dirty || !options?.available || preview || refreshState !== "ready"}>{busy ? "Saving…" : "Save changes"}</Button>
-          <Button variant="link" className="brand-reset px-0 text-[13px] text-destructive hover:text-destructive focus-visible:border-destructive focus-visible:ring-destructive/50" type="button" disabled={busy || !options?.available || preview} onClick={() => { if (window.confirm("Clear your writing and brand details? This won’t change existing content.")) { setDraft({ ...(draft.colours ? { colours: draft.colours } : {}), ...(draft.fonts ? { fonts: draft.fonts } : {}) }); setPhrases(""); setSaveError(""); setPhraseError(""); setNotice("Preferences cleared. Save changes to apply."); } }}>Clear preferences</Button>
+          <Button className="brand-save-button" type="submit" disabled={busy || !dirty || !options?.available || refreshState !== "ready"}>{busy ? "Saving…" : "Save changes"}</Button>
+          <Button variant="link" className="brand-reset px-0 text-[13px] text-destructive hover:text-destructive focus-visible:border-destructive focus-visible:ring-destructive/50" type="button" disabled={busy || !options?.available } onClick={() => { if (window.confirm("Clear your writing and brand details? This won’t change existing content.")) { setDraft({ ...(draft.colours ? { colours: draft.colours } : {}), ...(draft.fonts ? { fonts: draft.fonts } : {}) }); setPhrases(""); setSaveError(""); setPhraseError(""); setNotice("Preferences cleared. Save changes to apply."); } }}>Clear preferences</Button>
         </footer>
         </div>
       </form>}

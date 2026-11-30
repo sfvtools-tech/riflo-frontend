@@ -154,9 +154,9 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
   assert.ok(publicBatchResponses.some(({body})=>body.intent==='transcription_retry'&&body.status==='failed'&&body.slots.length===0&&body.errorCode==='provider_unavailable'));
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'public-generation-responses.json'),JSON.stringify(publicBatchResponses,null,2));
 
-  setFixture(null);await navigate('/usage');await waitFor('CURRENT ACCESS PERIOD');
+  setFixture(null);await navigate('/usage');await waitFor('Current period');
   assert.ok(commands.slice(first).includes('GET /v1/usage'),'usage endpoint remains on Usage');
-  await navigate('/connections');await waitFor('Your source, connected.');assert.ok(commands.slice(first).includes('GET /v1/drive/connection'));
+  await navigate('/connections');await waitFor('Disconnect Drive');assert.ok(commands.slice(first).includes('GET /v1/drive/connection'));
   await navigate('/settings/brand');await waitFor('Who is your content for?');assert.ok(commands.slice(first).includes('GET /v1/brand'));assert.ok(commands.slice(first).includes('GET /v1/capabilities'));
   checks.push('new generation, transcription retry and import retry use UUID v7; exact lost-response and legacy keys survive reload');
   checks.push('other pages retain their account/brand/connection endpoints');

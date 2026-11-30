@@ -9,9 +9,9 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
     holdReads.add('/v1/generation-defaults');await navigate('/settings');
     await waitUntil(`!!document.querySelector('[aria-label="Loading generation defaults"]')`,'six-row defaults loading');
     const loadingSectionHeight=await evaluate(`document.querySelector('[aria-labelledby="generation-defaults-heading"]').getBoundingClientRect().height`);
-    const loading=await evaluate(`Array.from(document.querySelector('[aria-label="Loading generation defaults"]').children).slice(0,6).map(e=>{const label=e.querySelector('.min-h-11'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
+    const loading=await evaluate(`Array.from(document.querySelector('[aria-label="Loading generation defaults"]').children).slice(0,6).map(e=>{const label=e.querySelector('summary'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
     await releaseReads();await waitUntil(`!!document.querySelector('#defaults-blogs-length')`,'defaults rows loaded');
-    const loaded=await evaluate(`Array.from(document.querySelector('[aria-labelledby="generation-defaults-heading"]').querySelectorAll(':scope > details')).map(e=>{const label=e.querySelector('.min-h-11'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
+    const loaded=await evaluate(`Array.from(document.querySelector('[aria-labelledby="generation-defaults-heading"]').querySelectorAll(':scope > details')).map(e=>{const label=e.querySelector('summary'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
     const loadedSectionHeight=await evaluate(`document.querySelector('[aria-labelledby="generation-defaults-heading"]').getBoundingClientRect().height`);
     assert.equal(loadedSectionHeight,loadingSectionHeight,'defaults actions keep total section height');
     assert.equal(loading.length,6);assert.deepEqual(loaded,loading,'defaults loading matches the six closed rows');
@@ -26,12 +26,12 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
   for(const field of missingFields) {
     assert.equal(field.text,'Not set');
     assert.ok(field.textWidth<=field.available,`${field.field} placeholder fits at 375px`);
-    assert.equal(field.hint,'Choose before creating a thread.');
+    assert.equal(field.hint,'Choose before creating a thread');
   }
   await capture('empty-thread-defaults-375');
   await evaluate(`(()=>{const input=document.getElementById('defaults-x_posts-maxPosts');input.value='4';input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await waitUntil(`!document.getElementById('defaults-x_posts-maxPosts-hint')`,'Chosen count removes its missing-value helper');
-  assert.equal(await evaluate(`document.getElementById('defaults-x_posts-numbering-hint').textContent`),'Choose before creating a thread.');
+  assert.equal(await evaluate(`document.getElementById('defaults-x_posts-numbering-hint').textContent`),'Choose before creating a thread');
   await evaluate(`(()=>{const input=document.getElementById('defaults-x_posts-maxPosts');input.value='';input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await waitUntil(`Boolean(document.getElementById('defaults-x_posts-maxPosts-hint'))`,'Clearing count restores helper');
   await evaluate(`window.__settingsSidebar=document.querySelector('.sidebar');window.__confirmCalls=[];window.confirm=message=>{window.__confirmCalls.push(message);return false};document.getElementById('defaults-blogs-length').closest('details').open=true;(()=>{const input=document.getElementById('defaults-blogs-length');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(input,'long');input.dispatchEvent(new Event('change',{bubbles:true}));})()`);

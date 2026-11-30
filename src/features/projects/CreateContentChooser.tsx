@@ -77,7 +77,7 @@ export function CreateContentChooser({ children, footer, title, description, ope
         const tile = (event.target as HTMLElement).closest<HTMLElement>("[data-format]");
         if (tile) lastFormat.current = tile.dataset.format ?? null;
       }}>
-        {onBack && <Button variant="ghost" className="create-content-back" onClick={onBack}><ChevronLeft size={16} aria-hidden="true" /> Change format</Button>}
+        {onBack && <button type="button" className="back-link create-content-back" onClick={onBack}><ChevronLeft size={16} aria-hidden="true" />Change format</button>}
         <h2 ref={heading} tabIndex={-1} id={`${id}-title`}>{title}</h2>
         {description && <p className="create-content-description" id={`${id}-description`}>{description}</p>}
         <div ref={contentMotion}><div>{children}</div></div>

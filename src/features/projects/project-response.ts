@@ -160,8 +160,8 @@ export const importPending = (project: Project) =>
 export const projectLabels: Record<string, string> = {
   queued: "Waiting to import",
   importing: "Importing video",
-  source_ready: "Source ready",
-  source_expired: "Source expired",
+  source_ready: "Ready",
+  source_expired: "Video expired",
   failed: "Import failed",
   deleted: "Project deleted",
 };

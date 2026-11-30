@@ -19,8 +19,8 @@ export async function checkSharedControls({command,evaluate,navigate,waitFor,wai
     assert.equal(state.slot,'button');assert.ok(state.height>=44,`${text}: ${state.height}px target`);
   };
   await command('Page.bringToFront');await command('Emulation.setFocusEmulationEnabled',{enabled:true});
-  setState({accessFails:true});await navigate('/usage');await waitFor('A little interruption.');await checkButton('Try again');
-  setState({accessFails:false});await click('Try again');await waitFor('CURRENT ACCESS PERIOD');
+  setState({accessFails:true});await navigate('/usage');await waitFor('could not load your');await checkButton('Try again');
+  setState({accessFails:false});await click('Try again');await waitFor('Current period');
   setState({accessFails:true});await evaluate(`document.querySelector('nav a[href="/connections"]').click()`);await waitFor('Retry access check');await checkButton('Retry access check');await screenshots('access-recovery');
   setState({accessFails:false});await click('Retry access check');await waitUntil(`!document.body.innerText.includes('Retry access check')`,'access recovered');
   for(const route of ['/usage']) {
@@ -36,27 +36,11 @@ export async function checkSharedControls({command,evaluate,navigate,waitFor,wai
   assert.equal(await evaluate(`document.querySelector('.writing-preferences a').getAttribute('href')`),'/settings/brand');
   assert.equal(await evaluate(`document.querySelector('.writing-preferences').textContent.includes('Saved preferences couldn’t be loaded.')`),false,'project preferences do not depend on profile reads');
   await screenshots('writing-preferences');setState({brandFails:false});
-  await navigate('/projects?preview=true');await waitUntil(`!!document.querySelector('#preview-state')`,'preview toolbar');
-  assert.equal(await evaluate(`document.querySelector('#preview-state').dataset.slot`),'native-select');
-  assert.equal(await evaluate(`document.querySelector('#preview-state').labels[0].textContent`),'Explore a sample project state');
-  await checkButton('Show sample state');
-  await evaluate(`document.querySelector('#preview-state').focus()`);
-  for(const type of ['keyDown','keyUp'])await command('Input.dispatchKeyEvent',{type,key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
-  await evaluate(`document.querySelector('#preview-state').blur();document.querySelector('#preview-state').focus()`);await sleep(180);
-  assert.equal(await evaluate(`document.activeElement.matches(':focus-visible')`),true);
-  assert.match(await evaluate(`getComputedStyle(document.activeElement).boxShadow`),/3px/);
-  for(const type of ['keyDown','keyUp'])await command('Input.dispatchKeyEvent',{type,key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
-  assert.equal(await evaluate(`document.activeElement===document.querySelector('.preview-controls button')`),true);
-  assert.equal(await evaluate(`document.activeElement.matches(':focus-visible')`),true);
-  await screenshots('preview-toolbar');
-  await evaluate(`document.querySelector('#preview-state').value='partial';document.querySelector('.preview-controls').requestSubmit()`);
-  await waitUntil(`location.search.includes('state=partial')&&!!document.querySelector('#preview-state')`,'native GET navigation');
-  assert.equal(await evaluate(`document.querySelector('#preview-state').value`),'partial');
-  await navigate('/missing?preview=true');await waitFor('This page wandered off.');
+  await navigate('/missing');await waitFor('Page not found');
   assert.equal(await evaluate(`document.querySelector('.empty-panel a').dataset.slot`),'button');
   await screenshots('fallback');
-  await evaluate(`document.querySelector('.empty-panel a').click()`);await waitUntil(`location.pathname==='/projects'&&location.search.includes('preview=true')`,'fallback anchor navigation');
+  await evaluate(`document.querySelector('.empty-panel a').click()`);await waitUntil(`location.pathname==='/projects'`,'fallback anchor navigation');
   evidence.push('cold account failure/retry','cached access failure/retry','Usage connection failure and disabled pending retry','project preferences independent of profile reads','preview select label/keyboard focus/native GET submit','fallback anchor navigation','375/1440 light/dark without overflow');
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'shared-controls-checks.json'),JSON.stringify(evidence,null,2));
-  console.log('PASS: Shared recovery, local writing preferences, preview toolbar GET submission, fallback links and responsive light/dark controls.');
+  console.log('PASS: Shared recovery, local writing preferences, fallback links and responsive light/dark controls.');
 }

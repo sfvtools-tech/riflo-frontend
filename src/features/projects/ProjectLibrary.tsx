@@ -11,6 +11,7 @@ import {
   importPending,
   readProjects,
   importProgressView,
+  projectLabels,
   videoDuration,
   sourceLabel,
   type Project,
@@ -82,10 +83,8 @@ export function ProjectLibrary({
     }}>
       <div className="library-heading">
         <div className="library-heading-copy">
-          <h1>{adding ? "Import a video" : "All projects"}
-            {!adding && projects !== null && <span className="library-count">{projects.length}</span>}
-          </h1>
-          <p>{adding ? "Bring your original from Google Drive or YouTube." : "Your videos and everything you create from them."}</p>
+          <h1>{adding ? "Import a video" : "All projects"}</h1>
+          <p>{adding ? "Bring your original from Google Drive or YouTube" : "Your videos and everything you create from them"}</p>
         </div>
         <Button
           ref={importToggle}
@@ -97,7 +96,7 @@ export function ProjectLibrary({
           onClick={event => { setFocusImport(!adding && event.detail === 0); setAdding(!adding); }}
         >
           <Icon name={adding ? "close" : "plus"} />
-          {adding ? "Close import" : hasPendingImport ? "Check import status" : "New project"}
+          {adding ? "Close import" : hasPendingImport ? "Check import status" : "Import a video"}
         </Button>
       </div>
       {capabilities && !canImport && !checkingAccess && (
@@ -135,19 +134,16 @@ export function ProjectLibrary({
         <PageSkeleton kind="projects" contentOnly />
       ) : projects?.length === 0 ? (!adding && (
         <div className="empty-panel">
-          <span className="round-icon">
-            <Icon name="play" size={24} />
-          </span>
-          <h2>Start with something worth sharing.</h2>
+          <h2>No projects yet</h2>
           <p>
-            A recording, a conversation, a good idea spoken out loud. Bring one
-            video from Drive or YouTube and give it room to grow.
+            Import one video from Google Drive or YouTube, then create posts,
+            articles and clips from it.
           </p>
           {canImport && !adding && (
             <Button
               onClick={(event) => { setFocusImport(event.detail === 0); setAdding(true); }}
             >
-              Bring your first video <ChevronRight size={16} aria-hidden="true" />
+              Import a video <ChevronRight size={16} aria-hidden="true" />
             </Button>
           )}
         </div>
@@ -155,29 +151,27 @@ export function ProjectLibrary({
         projects && (
           <section className="project-ledger library-ledger" aria-label="All projects">
             <div className="library-columns" aria-hidden="true">
-              <span>Project</span><span>Status</span><span>Added</span><span />
+              <span>Name</span><span>Source</span><span>Duration</span><span>Added</span>
             </div>
             <ul className="library-list">
-              {projects.map((project) => (
+              {projects.map((project) => {
+                // Only a project that still needs something shows a status.
+                const status = importProgressView(project).label;
+                const failed = project.status === "failed" || project.preparation === "failed";
+                return (
                 <li key={project.id}>
                   <a className="project-row library-row" href={`/projects/${project.id}`}>
-                    <span className="library-identity">
-                      <Icon name="play" size={18} />
-                      <span className="project-row-name">
-                        <strong>{project.source.name}</strong>
-                        <span>{sourceLabel(project.source)} · {videoDuration(project.source.durationSeconds)}</span>
-                      </span>
+                    <span className="library-name">
+                      <strong>{project.source.name}</strong>
+                      {status !== projectLabels.source_ready && <span className={failed ? "library-status state-error" : "library-status"}>{status}</span>}
                     </span>
-                    <span className="library-row-details">
-                      <span className={`status-pill${project.status === "failed" || project.preparation === "failed" ? " state-error" : ""}`}>
-                        <span />{importProgressView(project).label}
-                      </span>
-                      <span className="library-added">{new Date(project.createdAt).toLocaleDateString()}</span>
-                    </span>
-                    <ChevronRight size={16} aria-hidden="true" />
+                    <span>{sourceLabel(project.source)}</span>
+                    <span className="library-figure">{videoDuration(project.source.durationSeconds)}</span>
+                    <span className="library-figure">{new Date(project.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
                   </a>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </section>
         )

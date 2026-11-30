@@ -1,4 +1,3 @@
-import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../../shared/ui/Icon";
@@ -199,7 +198,7 @@ export function DriveConnection({
 
 export function DriveConnectionView({
   connection, active = true, checking = false, unverified = false, statusFailed = false, revocationFailed = false, busy = false, message = "",
-  messageTone = "", preview = false, onConnect, onDisconnect, onRefresh,
+  messageTone = "", onConnect, onDisconnect, onRefresh,
 }: {
   connection: Connection;
   active?: boolean;
@@ -210,43 +209,41 @@ export function DriveConnectionView({
   messageTone?: "success" | "error" | "warning" | "";
   statusFailed?: boolean;
   revocationFailed?: boolean;
-  preview?: boolean;
   onConnect?: () => void;
   onDisconnect?: () => void;
   onRefresh?: () => void;
 }) {
   const { connected, configured } = connection;
-  const tone = busy || checking || unverified ? "warning" : connected ? "success" : configured ? "error" : "warning";
+  const tone = busy || checking || unverified ? "warning" : // Not connected is the normal starting state, so it stays quiet.
+  connected ? "success" : configured ? "idle" : "warning";
   return (
     <>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">YOUR CONNECTIONS</p>
-          <h1>Bring your work along<span className="accent-text">.</span></h1>
-          <p>A connection for the videos you choose. Your other files stay yours.</p>
+          <h1>Connections</h1>
+          <p>Where Riflo imports your videos from</p>
         </div>
       </div>
       <section className="border-0 border-t border-solid border-border py-7 sm:py-9" aria-labelledby="drive-title" aria-busy={busy || checking}>
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-6">
-          <div className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-solid border-border bg-background text-primary" aria-hidden="true">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-solid border-border bg-background text-muted-foreground" aria-hidden="true">
             <svg className="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="m9 3 6 0 8 14-3 5H4l-3-5L9 3Z"/><path d="m9 3 8 14H1M15 3 4 22M7 17h16"/></svg>
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div><p className="eyebrow">GOOGLE DRIVE</p><h2 id="drive-title" className="mt-1 text-2xl sm:text-3xl">{connected ? "Your source, connected." : "A good place to start."}</h2></div>
-              <span className={`connection-status state-${tone} m-0 inline-flex h-fit shrink-0 rounded-md border border-solid border-border px-3 py-1.5 text-xs font-medium`} role="status">
-                {preview ? "Sample: " : ""}{busy ? connected ? "Disconnecting…" : "Waiting for Google…" : checking ? "Checking status…" : unverified ? "Status unavailable" : connected ? "Connected" : configured ? "Not connected" : "Setup pending"}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <h2 id="drive-title" className="font-medium tracking-normal">Google Drive</h2>
+              <span className={`connection-status state-${tone} m-0 inline-flex shrink-0 text-xs leading-4 font-medium`} role="status">
+                {busy ? connected ? "Disconnecting…" : "Waiting for Google…" : checking ? "Checking status…" : unverified ? "Status unavailable" : connected ? "Connected" : configured ? "Not connected" : "Setup pending"}
               </span>
             </div>
-            <p className="mt-4 max-w-xl text-sm leading-6 text-muted-foreground">Choose individual videos from Drive. Signing in to Riflo does not give us permission to browse all your files.</p>
-            {preview && <p className="mt-5 text-sm leading-6 text-muted-foreground">Preview only. No Google account is connected and permissions cannot be changed here.</p>}
-            {!connected && !active && <p className="mt-5 text-sm leading-6 text-[var(--warning)]">New connections need active account access. You can still disconnect an existing connection.</p>}
-            {!configured && <p className="mt-5 text-sm leading-6 text-[var(--warning)]">Google Drive is awaiting setup by the Riflo team. Your sign-in still works.</p>}
+            <p className="mt-4 max-w-xl text-sm leading-5 text-muted-foreground">Choose individual videos from Drive. Signing in to Riflo does not give us permission to browse all your files.</p>
+            {!connected && !active && <p className="mt-5 text-sm leading-5 text-[var(--warning)]">New connections need active account access. You can still disconnect an existing connection.</p>}
+            {!configured && <p className="mt-5 text-sm leading-5 text-[var(--warning)]">Google Drive is awaiting setup by the Riflo team. Your sign-in still works.</p>}
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              {connected ? <Button variant="destructive-subtle" disabled={preview || busy || checking || unverified} onClick={onDisconnect}>{busy ? "Disconnecting…" : "Disconnect Drive"}</Button> : <Button disabled={preview || busy || checking || unverified || !active || !configured} onClick={onConnect}>{busy ? "Waiting for Google…" : "Connect Google Drive"}<ChevronRight size={16} aria-hidden="true" /></Button>}
-              {!preview && !statusFailed && <Button variant="ghost" disabled={busy || checking} onClick={onRefresh}>{checking ? "Checking connection…" : "Refresh connection"}</Button>}
+              {connected ? <Button variant="destructive-subtle" disabled={busy || checking || unverified} onClick={onDisconnect}>{busy ? "Disconnecting…" : "Disconnect Drive"}</Button> : <Button disabled={busy || checking || unverified || !active || !configured} onClick={onConnect}>{busy ? "Waiting for Google…" : "Connect Google Drive"}</Button>}
+              {!statusFailed && <Button variant="ghost" disabled={busy || checking} onClick={onRefresh}>{checking ? "Checking connection…" : "Refresh connection"}</Button>}
             </div>
-            <p role="status" className={`form-feedback mt-4 max-w-xl text-sm leading-6${messageTone ? ` state-${messageTone}` : ""}`}>{message}{revocationFailed && <> <a className="text-link inline-flex min-h-11 items-center gap-2" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={14} /></a></>}</p>
+            <p role="status" className={`form-feedback mt-4 max-w-xl text-sm leading-5${messageTone ? ` state-${messageTone}` : ""}`}>{message}{revocationFailed && <> <a className="text-link inline-flex min-h-11 items-center gap-2" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={14} /></a></>}</p>
           </div>
         </div>
       </section>

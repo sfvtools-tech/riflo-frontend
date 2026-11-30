@@ -212,23 +212,7 @@ export function ImportVideo({
     setQuota(null);
   }
   return (
-    <section id="project-import" className="import-sheet" aria-labelledby="import-title">
-      <div className="import-intro">
-        <h2 id="import-title">Choose your source</h2>
-        <p>Import one video to get started. Generation comes next.</p>
-        {capabilities.operationalLimits && (
-          <p className="source-limits">
-            Up to{" "}
-            {Math.floor(capabilities.operationalLimits.maxSourceSeconds / 60)}{" "}
-            minutes ·{" "}
-            {(
-              capabilities.operationalLimits.maxSourceBytes /
-              1e9
-            ).toLocaleString()}{" "}
-            GB
-          </p>
-        )}
-      </div>
+    <section id="project-import" className="import-sheet" aria-label="Import a video">
       <div className="import-fields">
         {invalidPending && (
           <p className="form-feedback" role="alert">
@@ -245,8 +229,8 @@ export function ImportVideo({
           <legend>Video source</legend>
           {(
             [
-              ["drive", "Google Drive", "A video from your files."],
-              ["youtube", "YouTube", "A link to your original."],
+              ["drive", "Google Drive", "A video from your files"],
+              ["youtube", "YouTube", "A link to your original"],
             ] as const
           ).map(([key, label, description]) => (
             <label
@@ -287,7 +271,7 @@ export function ImportVideo({
           </div>
         ) : source === "drive" && !connection?.connected ? (
           <div className="inline-notice">
-            <strong>Connect your Google Drive first.</strong>
+            <strong>Connect your Google Drive first</strong>
             <p>A shared link alone does not grant access to a private file.</p>
             <a className="text-link" href="/connections">
               Go to connections <ChevronRight size={16} aria-hidden="true" />
@@ -395,6 +379,12 @@ export function ImportVideo({
             {error}
             {quota && typeof quota === "object" && ` This import needs ${allowanceAmount("sourceSeconds", quota.requiredSeconds)}; ${allowanceAmount("sourceSeconds", quota.remainingSeconds)} remain.`}
             {quota && <> <a className="text-link" href="/usage">Check usage</a></>}
+          </p>
+        )}
+        {capabilities.operationalLimits && (
+          <p className="source-limits">
+            Up to {Math.floor(capabilities.operationalLimits.maxSourceSeconds / 60)} minutes ·{" "}
+            {(capabilities.operationalLimits.maxSourceBytes / 1e9).toLocaleString()} GB
           </p>
         )}
       </div>

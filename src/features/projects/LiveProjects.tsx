@@ -96,7 +96,7 @@ function AccountWorkspace({ route, api }: { route: string; api: StudioApi }) {
   if (error && !capabilities && route !== "projects") {
     return (
       <section className="empty-panel" role="alert">
-        <h1>A little interruption.</h1>
+        <h1>Riflo could not load your account</h1>
         <p>{error}</p>
         <Button onClick={() => setRefresh(value => value + 1)}>Try again</Button>
       </section>
@@ -142,7 +142,7 @@ function AccountWorkspace({ route, api }: { route: string; api: StudioApi }) {
             onChange={() => setConnectionRefresh((value) => value + 1)}
           />
         ) : connectionError ? (
-          <><div className="page-heading"><div><p className="eyebrow">YOUR CONNECTIONS</p><h1>Bring your work along<span className="accent-text">.</span></h1><p>A connection for the videos you choose. Your other files stay yours.</p></div></div><section className="border-0 border-t border-solid border-border py-8"><p className="eyebrow">GOOGLE DRIVE</p><h2 className="mt-2 text-2xl">Connection status unavailable.</h2><p className="mt-4 text-sm text-muted-foreground">Retry the connection check above to manage Google Drive.</p></section></>
+          <><div className="page-heading"><div><h1>Connections</h1><p>Riflo only sees the videos you choose. Your other files stay private.</p></div></div><section className="border-0 border-t border-solid border-border py-8"><h2>Google Drive</h2><p className="mt-2 text-sm">Connection status unavailable</p><p className="mt-4 text-sm text-muted-foreground">Retry the connection check above to manage Google Drive.</p></section></>
         ) : (
           <PageSkeleton kind="connections" />
         )
@@ -160,7 +160,7 @@ function AccountWorkspace({ route, api }: { route: string; api: StudioApi }) {
         <UsagePage api={api} capabilities={capabilities} checkingAccess={checkingAccess && !error} onAccessRefresh={() => setRefresh(value => value + 1)} />
       ) : (
         <section className="empty-panel">
-          <h1>This page wandered off.</h1>
+          <h1>Page not found</h1>
           <Button asChild><a href="/projects">Back to projects</a></Button>
         </section>
       )}

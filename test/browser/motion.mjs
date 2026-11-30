@@ -83,17 +83,6 @@ export async function checkMotion({command,evaluate,waitUntil,releaseReads,holdR
   await command('Page.reload');await waitUntil('Boolean(window.__prepaint)','prepaint appearance');evidence.prepaint=await evaluate('window.__prepaint');
   assert.deepEqual(evidence.prepaint,{theme:'light',animated:false,rootEmpty:true});
   await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:probe.identifier});
-  await command('Page.navigate',{url:'http://127.0.0.1:5188/projects/sample?preview=true&state=partial'});
-  await waitUntil(`Boolean(document.querySelector('.output-paper'))`,'sample output');
-  await media('no-preference');await sleep(250);await evaluate('window.__motion=[]');
-  await screenshot('motion-output-before');
-  await evaluate(`document.querySelectorAll('.output-index button')[1].click()`);await sleep(45);await screenshot('motion-output-during');await sleep(220);await screenshot('motion-output-after');
-  evidence.output=await evaluate('window.__motion');
-  assert.equal(evidence.output.length,1,'one output selection entrance');
-  assert.equal(evidence.output[0].duration,180);
-  assert.ok(evidence.output[0].frames.some(frame=>Number(frame.opacity)>.72&&Number(frame.opacity)<1));
-  await media('reduce');await evaluate('window.__motion=[];document.querySelectorAll(".output-index button")[2].click()');await sleep(50);
-  assert.equal(await evaluate('window.__motion.length'),0,'reduced-motion output selection immediate');
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'motion-checks.json'),JSON.stringify(evidence,null,2));
   console.log('PASS: rendered cold/cached handoffs, timed route frames, shell continuity, rapid state cancellation, theme frames/system/prepaint, reduced motion.');
 }

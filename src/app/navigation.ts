@@ -26,10 +26,6 @@ export function useLocation() {
       if (url.origin !== window.location.origin || url.hash || readLocation(url).route === "missing") {
         return;
       }
-      // Entering or leaving preview starts a separate session boundary.
-      if (readLocation(url).preview !== readLocation(new URL(window.location.href)).preview) {
-        return;
-      }
       event.preventDefault();
       if (url.href !== window.location.href) {
         navigate(url.href);

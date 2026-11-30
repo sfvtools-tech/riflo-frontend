@@ -89,6 +89,11 @@ export function allowanceAmount(key: string, value: number): string {
     return value.toLocaleString();
   }
   const rounded = Number(value.toFixed(2));
+  // An hour or more reads in hours and whole minutes; seconds only matter below that.
+  if (rounded >= 3600) {
+    const left = Math.floor(rounded / 60) % 60;
+    return `${Math.floor(rounded / 3600).toLocaleString()}h${left ? ` ${left}m` : ""}`;
+  }
   const minutes = Math.floor(rounded / 60);
   const seconds = Number((rounded % 60).toFixed(2));
   return `${minutes.toLocaleString()}m${seconds ? ` ${seconds}s` : ""}`;

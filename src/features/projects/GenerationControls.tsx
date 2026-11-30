@@ -94,10 +94,10 @@ export function FormatFields({
           Threads are unavailable for this account. Choose Single post.
         </FieldDescription>}
         {missingThreadPreference && <FieldDescription id={`${id}-hint`}>
-          Choose before creating a thread.
+          Choose before creating a thread
         </FieldDescription>}
         {key === 'length' && <FieldDescription>
-          Approximate target; source-supported content can be shorter.
+          Approximate target, results can be shorter
         </FieldDescription>}
       </Field>;
     })}
@@ -113,7 +113,7 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     <section className="generation-format-settings" aria-labelledby={`format-settings-${format}`}>
     <div className="generation-settings-heading">
       <h3 id={`format-settings-${format}`}>Format settings</h3>
-      <Button className="generation-reset" type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => {
+      <Button className="generation-reset h-auto px-0 text-[13px] font-normal text-muted-foreground hover:bg-transparent hover:text-foreground" type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => {
         const next = { ...value };
         delete next[format];
         onChange(next);

@@ -13,8 +13,7 @@ type IconName =
   | "play"
   | "plus"
   | "close"
-  | "check"
-  | "spark";
+  | "check";
 const paths: Record<IconName, string> = {
   message: "M4 4h16v12H9l-5 4zM8 8h8M8 12h5",
   briefcase: "M8 6V3h8v3M3 6h18v14H3zM3 11l9 3 9-3M10 13v3h4v-3",
@@ -31,7 +30,6 @@ const paths: Record<IconName, string> = {
   plus: "M12 5v14M5 12h14",
   close: "M6 6l12 12M18 6 6 18",
   check: "m5 12 4 4L19 6",
-  spark: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z",
 };
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
