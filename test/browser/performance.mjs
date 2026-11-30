@@ -80,7 +80,7 @@ try {
     const files = await readdir(join(root, 'assets'));
     const bundles = await Promise.all(files.filter(name => /\.(js|css)$/.test(name)).map(async name => { const bytes = await readFile(join(root, 'assets', name)); return { name, bytes: bytes.length, gzipBytes: gzipSync(bytes).length }; }));
     const trials = [];
-    for (const route of ['/', '/projects?preview=true', '/projects/sample?preview=true', '/settings?preview=true']) {
+    for (const route of ['/']) {
       for (let trial = 1; trial <= 3; trial++) {
         await command('Network.clearBrowserCache');
         await command('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });

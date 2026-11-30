@@ -68,7 +68,7 @@ try {
     assert.equal(response.status,503);
     assert.equal((await response.json()).error.code,'smoke_fixture_required');
   }
-  await import(process.env.RIFLO_SMOKE_THEME_ONLY === '1' ? './theme-preview.mjs' : './flows.mjs');
+  await import('./flows.mjs');
   assert.equal(canaryHits,0,'No browser target may contact an unapproved server');
   assert.ok(blocked.some(url=>url===`${process.env.RIFLO_SMOKE_CANARY}/fetch-canary`),'Main-page request must reach only the deny proxy');
   assert.ok(blocked.some(url=>url===`${process.env.RIFLO_SMOKE_CANARY}/popup-canary`),'Popup request must reach only the deny proxy');

@@ -106,7 +106,7 @@ window.__startup={};new PerformanceObserver(list=>{(window.__startup.longTasks??
 new MutationObserver(()=>{const s=window.__startup;
 if(!s.shellMs&&document.querySelector('.studio-loading,.signin,#main'))s.shellMs=performance.now();
 if(!s.authMs&&!document.querySelector('.studio-loading')&&document.querySelector('.signin .google-button:not(:disabled),.sidebar'))s.authMs=performance.now();
-const newProject=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('New project')&&!b.disabled);
+const newProject=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Import a video')&&!b.disabled);
 if(newProject&&!s.newProjectActionMs)s.newProjectActionMs=performance.now();
 const ready=location.pathname==='/'?document.querySelector('.signin .google-button:not(:disabled)'):location.pathname==='/projects'?newProject&&document.querySelector('a.project-row[href="/projects/startup_fixture"]'):[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Create content')&&!b.disabled);
 if(!window.__readyAt&&ready){window.__readyAt=performance.now();s.actionMs=window.__readyAt}

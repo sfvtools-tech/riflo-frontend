@@ -11,7 +11,6 @@
 @source "../features/projects/DriveConnection.tsx";
 @source "../features/projects/ProjectLibrary.tsx";
 @source "../features/projects/ImportVideo.tsx";
-@source "../features/projects/Projects.tsx";
 @source "../features/projects/LiveProjects.tsx";
 @source "../features/projects/LiveProjectDetail.tsx";
 @source "../features/projects/DeleteProject.tsx";
@@ -20,7 +19,6 @@
 @source "../features/projects/ImportRetry.tsx";
 @source "../features/projects/OutputReader.tsx";
 @source "../features/projects/CreateContentChooser.tsx";
-@source "../features/projects/PreviewResults.tsx";
 
 @source "../shared/ui/Settings.tsx";
 @source "../shared/ui/Appearance.tsx";

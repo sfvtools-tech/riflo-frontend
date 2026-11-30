@@ -13,7 +13,7 @@ export async function checkProjectSettings({command,evaluate,navigate,reloadDocu
   await waitFor('Delete project');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.project-settings-page')).maxWidth`),'768px','compiled settings width');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.project-settings-page dl')).display`),'grid','compiled metadata layout');
-  await waitFor('Transcript available.');
+  await waitFor('Transcript\nAvailable');
   assert.equal(commands.filter(call=>call==='GET /v1/projects/detail_fixture/generation/availability').length,1,'one canonical availability read');
   assert.equal(commands.filter(call=>call==='GET /v1/projects/detail_fixture').length,1,'one canonical cold project read');
   assert.equal(commands.some(call=>/\/operations\/|\/outputs$|\/generation$|\/v1\/(capabilities|usage|brand|drive\/connection)$/.test(call)),false,'settings avoids unrelated reads and observers');
@@ -52,12 +52,12 @@ export async function checkProjectSettings({command,evaluate,navigate,reloadDocu
   await reloadDocument();await waitFor('Delete project');await capture('project-settings-reduced-motion');
   getFixture().availabilityBroken=true;await reloadDocument();await waitFor('Availability could not be checked.');
   assert.equal(await evaluate(`!!document.querySelector('button[aria-haspopup=dialog]')`),true,'availability failure preserves settings controls');
-  getFixture().availabilityBroken=false;await click('Retry availability');await waitFor('Transcript available.');
+  getFixture().availabilityBroken=false;await click('Retry availability');await waitFor('Transcript\nAvailable');
   getFixture().projectBroken=true;await reloadDocument();await waitUntil(`!!document.querySelector('.project-settings-page [role=alert]')`,'load failure');
   await capture('project-settings-error');
   getFixture().projectBroken=false;
   await evaluate(`document.querySelector('.project-settings-page [role=alert] button').click()`);await waitFor('Delete project');
-  getFixture().deleted=true;await reloadDocument();await waitFor('This project is no longer available.');
+  getFixture().deleted=true;await reloadDocument();await waitFor('This project is no longer available');
   assert.equal(await evaluate(`!!document.querySelector('.project-settings-page button[aria-haspopup=dialog]')`),false,'unavailable project has no deletion');await capture('project-settings-not-found');
   setFixture({mode:'ready',importing:true,empty:true});await navigate('/projects/detail_fixture');await waitFor('Video import');
   await waitUntil(`!!document.querySelector('a[aria-label="Project settings"]')`,'active project gear');

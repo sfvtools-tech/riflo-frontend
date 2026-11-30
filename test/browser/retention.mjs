@@ -12,7 +12,7 @@ export async function checkRetention({evaluate,waitFor,waitUntil,sleep,commands,
   setFixture({mode:'ready',savedOutputs:[saved],retentionAvailability:{transcriptRetentionMode:'while_paid',transcriptExpiresAt:deadline()}});
   await focus();await waitFor('Surviving paid output.');await waitFor('Available while your paid access continues.');
   await evaluate(`document.querySelector('a[aria-label="Project settings"]').click()`);
-  await waitFor('Transcript available while your paid access continues.');
+  await waitFor('Available while your paid access continues');
   await evaluate(`document.querySelector('.project-settings-page .back-link').click()`);await waitFor('Surviving paid output.');
   const before=reads();
   saved.retentionMode='fixed';
@@ -47,7 +47,7 @@ export async function checkRetention({evaluate,waitFor,waitUntil,sleep,commands,
   await focus();await waitFor('Surviving paid output.');
   assert.equal(await evaluate(`document.body.innerText.includes('Restore')`),false);
   assert.equal(await evaluate(`document.querySelector('.generation-format > button')?.disabled`),false,'server permits transcript-based creation after source expiry');
-  await evaluate(`document.querySelector('a[aria-label="Project settings"]').click()`);await waitFor('Transcript available until');await waitFor('eligible formats from your transcript');
+  await evaluate(`document.querySelector('a[aria-label="Project settings"]').click()`);await waitFor('Available until');await waitFor('eligible formats from your transcript');
   assert.equal(await evaluate(`document.querySelector('.project-settings-page a[target="_blank"]').href`),'https://drive.google.com/file/d/test_video/view','original source link remains usable');
   await evaluate(`document.querySelector('.project-settings-page .back-link').click()`);await waitFor('Surviving paid output.');
   assert.deepEqual(commands.filter(call=>['/v1/capabilities','/v1/usage','/v1/brand','/v1/drive/connection'].includes(call.slice(4))),[]);

@@ -13,6 +13,8 @@ import {
   type Usage,
 } from "./usage-response";
 
+// Bar share of an allowance; anything used stays visible as at least a sliver.
+const share = (amount: number, limit: number) => limit > 0 && amount > 0 ? `max(2px, ${Math.min(100, amount / limit * 100)}%)` : "0";
 const date = (value: string | null) => value === null ? "Not started" :
   new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -78,7 +80,6 @@ export function UsageView({
   subscription,
   features,
   onRefresh,
-  preview = false,
   pending = false,
 }: {
   usage: Usage | null;
@@ -87,23 +88,17 @@ export function UsageView({
   subscription?: Capabilities["subscription"];
   features?: Capabilities["features"];
   onRefresh?: () => void;
-  preview?: boolean;
   pending?: boolean;
 }) {
   const motion = useReadyMotion(usage !== null || !active);
   const access = subscription && accessMessage(subscription, usage?.lifecycle);
+  const trialActive = !!usage?.periods?.some(period => period.kind === "trial" && period.active);
   return (
     <div ref={motion} className="usage-page" aria-busy={pending}>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">YOUR ALLOWANCE</p>
-          <h1>
-            Room for good ideas<span className="accent-text">.</span>
-          </h1>
-          <p>
-            A clear view of what you’ve used, what’s in progress, and what’s
-            still yours.
-          </p>
+          <h1>Usage</h1>
+          <p>What you’ve used, what’s in progress and what’s left</p>
         </div>
         {onRefresh && (
           <Button variant="outline" className="mt-5 w-full sm:mt-0 sm:w-auto" onClick={onRefresh} disabled={pending} aria-busy={pending}>
@@ -114,43 +109,43 @@ export function UsageView({
       {error && usage && <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-0 border-l-2 border-solid border-[var(--warning)] py-2 pl-4" role="alert"><p className="text-[var(--warning)]">{error} Showing the last loaded allowance.</p>{onRefresh && <Button variant="outline" onClick={onRefresh} disabled={pending}>Try again</Button>}</div>}
       {error && !usage && active ? (
         <section className="empty-panel" role="alert">
-          <h2>A little interruption.</h2>
+          <h2>Riflo could not load your usage</h2>
           <p className="text-[var(--error)]">{error}</p>
           {onRefresh && <Button onClick={onRefresh} disabled={pending}>Try again</Button>}
         </section>
       ) : !active && !usage ? (
         <section className="content-panel">
-          <p className="eyebrow text-[var(--warning)]">ACCESS PAUSED</p>
-          <h2>{access?.title ?? "Your work still has a home."}</h2>
+          <p className="eyebrow text-[var(--warning)]">Access paused</p>
+          <h2>{access?.title ?? "No active allowance"}</h2>
           <p>
             {access?.detail ?? "There’s no active allowance for new processing. Saved projects remain available until their expiry date."}
           </p>
           {error && <p className="text-[var(--error)]" role="alert">{error}</p>}
           <p>Contact the Riflo team to arrange access.</p>
-          <Button asChild className="mt-4"><a href={preview ? "/projects?preview=true" : "/projects"}>View saved projects</a></Button>
+          <Button asChild className="mt-4"><a href="/projects">View saved projects</a></Button>
         </section>
       ) : !usage ? (
         <PageSkeleton kind="usage" contentOnly />
       ) : (
         <>
-          {!active && <section className="content-panel"><p className="eyebrow text-[var(--warning)]">{usage.lifecycle?.trial.state === "eligible" ? "TRIAL NOT STARTED" : "ACCESS PAUSED"}</p><h2>{access?.title ?? "No active allowance for new processing."}</h2><p>{access?.detail}</p><Button asChild className="mt-4"><a href={preview ? "/projects?preview=true" : "/projects"}>View saved projects</a></Button></section>}
-          {usage.lifecycle && <section className="allowance-notes"><p>Trial balances are used first, separately for source time and creation credits, until the original trial deadline.</p>{usage.lifecycle.paid.cancelAtPeriodEnd && <p>Cancellation is scheduled. Paid access continues until {date(usage.lifecycle.paid.expiresAt)} (UTC).</p>}{usage.lifecycle.paid.nextPlan && <p>Your {usage.lifecycle.paid.nextPlan} plan takes effect at renewal.</p>}</section>}
+          {!active && <section className="content-panel"><p className="eyebrow text-[var(--warning)]">{usage.lifecycle?.trial.state === "eligible" ? "Trial not started" : "Access paused"}</p><h2>{access?.title ?? "No active allowance for new processing"}</h2><p>{access?.detail}</p><Button asChild className="mt-4"><a href="/projects">View saved projects</a></Button></section>}
+          {usage.lifecycle && (trialActive || usage.lifecycle.paid.cancelAtPeriodEnd || usage.lifecycle.paid.nextPlan) && <section className="allowance-notices">{trialActive && <p>Your trial allowance is used before your paid one, until the trial ends.</p>}{usage.lifecycle.paid.cancelAtPeriodEnd && <p>Cancellation is scheduled. Paid access continues until {date(usage.lifecycle.paid.expiresAt)} (UTC).</p>}{usage.lifecycle.paid.nextPlan && <p>Your {usage.lifecycle.paid.nextPlan} plan takes effect at renewal.</p>}</section>}
           {(usage.periods ?? [usage]).map((period, periodIndex) => <div key={period.accounting?.periodId ?? periodIndex}>
           <section className="allowance-period flex-wrap">
             <div>
               <p className="eyebrow">
-                {usage.periods ? `${"kind" in period ? String(period.kind).toUpperCase() : ""} ALLOWANCE PERIOD` : preview ? "SAMPLE ACCESS PERIOD" : "CURRENT ACCESS PERIOD"}
+                {"kind" in period ? `${String(period.kind)[0].toUpperCase()}${String(period.kind).slice(1)} period` : "Current period"}
               </p>
               <h2>
                 {date(period.startsAt)} <span>—</span> {date(period.expiresAt)}
               </h2>
               <p>
-                Dates shown in UTC. Allowances belong to this access period. {"active" in period && !period.active && "These balances are unavailable for new work."}
+                Dates shown in UTC{"active" in period && !period.active && ". This allowance can’t be used for new work."}
               </p>
             </div>
             <span className="inline-flex h-fit shrink-0 items-center gap-2 rounded-md border border-solid border-border px-3 py-1.5 text-xs font-medium text-[var(--success)]">
               <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-              {preview ? "Sample access" : ("active" in period ? period.active : active) ? "Active allowance" : "kind" in period && usage.lifecycle?.paid.state === "scheduled" && period.kind === "paid" ? "Scheduled allowance" : "kind" in period && usage.lifecycle?.paid.state === "withdrawn" && period.kind === "paid" ? "Access withdrawn" : "Expired allowance"}
+              {("active" in period ? period.active : active) ? "Active" : "kind" in period && usage.lifecycle?.paid.state === "scheduled" && period.kind === "paid" ? "Scheduled" : "kind" in period && usage.lifecycle?.paid.state === "withdrawn" && period.kind === "paid" ? "Withdrawn" : "Expired"}
             </span>
           </section>
           <section
@@ -158,17 +153,14 @@ export function UsageView({
             aria-label="Allowance breakdown"
           >
             <div className="allowance-head" aria-hidden="true">
-              <span>What you can make</span>
+              <span>Allowance</span>
               <span>Used</span>
               <span>In progress</span>
               <span>Remaining</span>
             </div>
-            {usageLabels(period).map(([key, label], index) => (
+            {usageLabels(period).map(([key, label]) => (
               <article className="allowance-row" key={key} aria-labelledby={`allowance-${periodIndex ? `${periodIndex}-` : ""}${key}`}>
                 <div className="allowance-name">
-                  <span className="ledger-number" aria-hidden="true">
-                    0{index + 1}
-                  </span>
                   <div>
                     <h3 id={`allowance-${periodIndex ? `${periodIndex}-` : ""}${key}`}>{label}</h3>
                     <p>
@@ -177,6 +169,10 @@ export function UsageView({
                         ? "included"
                         : "outputs included"}
                     </p>
+                    <div className="allowance-meter" aria-hidden="true">
+                      <span style={{ width: share(period.consumed[key], period.limits[key]) }} />
+                      <span style={{ width: share(period.reserved[key], period.limits[key]) }} />
+                    </div>
                   </div>
                 </div>
                 {(["consumed", "reserved", "remaining"] as const).map(
@@ -203,26 +199,18 @@ export function UsageView({
           </section>
           </div>)}
           {usage.periods?.length === 0 && <p className="quiet-note">No allowance period has started. Viewing this page does not start a trial.</p>}
-          {features && <section className="mt-4 border-0 border-t border-solid border-border py-6">
-            <h2 className="mb-2 text-xl">Formats included in your access</h2>
-            <p className="text-sm text-muted-foreground">{allowanceLabels.filter(([key]) => key !== "sourceSeconds" && ["available", "not_implemented"].includes(features[key]?.reason)).map(([, label]) => label).join(" · ") || "No generation formats are included."}</p>
-          </section>}
           <div className="allowance-notes">
             <section>
-              <h3>Count the finished work.</h3>
+              <h3>How usage is counted</h3>
               <p>
-                {usage.accounting ? "Creation credits count when an output is delivered." : "Outputs count when delivered."} In-progress amounts are set aside
-                while work runs. Source time counts once when a video is
-                successfully imported.
+                {usage.accounting ? "A creation credit is counted when a piece is delivered." : "A piece is counted when it is delivered."} Amounts in progress are set aside
+                while work runs. Source video time is counted once, when an import succeeds.
               </p>
             </section>
-            <section>
-              <h3>No hidden numbers.</h3>
-              <p>
-                This page shows your allowance. It does not show an invoice or
-                estimated AI spending.
-              </p>
-            </section>
+            {features && <section>
+              <h3>Formats included</h3>
+              <p>{allowanceLabels.filter(([key]) => key !== "sourceSeconds" && ["available", "not_implemented"].includes(features[key]?.reason)).map(([, label]) => label).join(" · ") || "No formats are included"}</p>
+            </section>}
           </div>
         </>
       )}

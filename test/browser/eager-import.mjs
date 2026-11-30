@@ -71,6 +71,6 @@ export async function checkEager({evaluate,navigate,reloadDocument,waitFor,waitU
  await evaluate(`window.dispatchEvent(new Event('focus'))`);
  await waitUntil(`!document.body.textContent.includes('Transcript ready.')`,'expired transcript success banner removed');
  await waitFor('Saved detail content stays readable.');await capture('eager-transcript-expired-saved-content');
- setFixture({mode:'ready',empty:true});await reloadDocument();await waitFor('Give this video a new form.');await capture('eager-legacy-ready');
+ setFixture({mode:'ready',empty:true});await reloadDocument();await waitFor('No content yet');await capture('eager-legacy-ready');
  await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'eager-checks.json'),JSON.stringify({passed:true,scenarios:['both-running','transcript-first-upload-pending','reload-transcript-first','upload-done-asr-pending','source-ready-asr-pending','library-preparation','retained-source-failure','explicit-retry-success','mounted-transcript-expiry-preserves-saved-content','legacy-ready'],commands},null,2));
 }

@@ -41,7 +41,7 @@ export async function checkProjectDetail({command,evaluate,navigate,reloadDocume
   catch { notifyStream('/v1/projects/detail_fixture/operations/generation/transcript_retry_1/events',terminal,true); }
   await waitFor('Transcript ready.');await sleep(300);
   assert.equal(await evaluate(`document.body.textContent.includes('Your new content is ready.')`),false);
-  assert.equal(await evaluate(`document.querySelector('#saved-content-heading').textContent.includes('1 output')`),true);
+  assert.equal(await evaluate(`document.querySelector('#saved-content-heading').textContent.includes('Saved content')`),true);
   await screenshots('transcript-ready');await screenshots('ready-chooser',true);
   const stable=commands.length;await sleep(1300);assert.equal(commands.length,stable,'terminal operation does not poll forever');
   await open({mode:'permanent',empty:true});await waitFor('This video could not be transcribed.');await screenshots('permanent-empty');

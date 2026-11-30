@@ -1,13 +1,3 @@
-export const previewStates = [
-  "empty",
-  "importing",
-  "source_ready",
-  "generating",
-  "partial",
-  "expired",
-  "unconfigured",
-] as const;
-export type PreviewState = (typeof previewStates)[number];
 export type Route =
   | "signin"
   | "projects"
@@ -19,11 +9,7 @@ export type Route =
   | "connections"
   | "missing";
 
-export function readLocation(url: URL): {
-  route: Route;
-  preview: boolean;
-  state: PreviewState;
-} {
+export function readLocation(url: URL): { route: Route } {
   const path = url.pathname.replace(/\/$/, "") || "/";
   const route: Route =
     path === "/" || path === "/signin"
@@ -43,23 +29,5 @@ export function readLocation(url: URL): {
               : path === "/connections"
               ? "connections"
               : "missing";
-  const selected = url.searchParams.get("state");
-  const state =
-    previewStates.find((value) => value === selected) ?? "source_ready";
-  return { route, preview: url.searchParams.get("preview") === "true", state };
-}
-
-export function routeHref(
-  path: string,
-  preview: boolean,
-  state?: PreviewState,
-) {
-  const query = new URLSearchParams();
-  if (preview) {
-    query.set("preview", "true");
-  }
-  if (preview && state) {
-    query.set("state", state);
-  }
-  return path + (query.size ? `?${query}` : "");
+  return { route };
 }

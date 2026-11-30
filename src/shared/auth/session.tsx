@@ -13,6 +13,7 @@ import {
   type User,
 } from "firebase/auth";
 import { firebaseAuth } from "./firebase";
+import { signInError } from "./sign-in-error";
 
 type Session = {
   user: User | null;
@@ -62,12 +63,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } else {
         await signInWithPopup(firebaseAuth(), new GoogleAuthProvider());
       }
-    } catch {
-      setError(
-        logout
-          ? "We could not sign you out. Please try again."
-          : "Sign-in did not finish. Allow the Google popup and try again.",
-      );
+    } catch (cause) {
+      setError(logout ? "We could not sign you out. Please try again." : signInError(cause));
     } finally {
       setBusy(false);
     }

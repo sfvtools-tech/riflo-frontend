@@ -31,7 +31,7 @@ export async function checkProjectDeletion({command,evaluate,navigate,waitFor,wa
     assert.equal(await evaluate(`document.querySelector('dialog button[data-variant=destructive]').disabled`),false,'retry available');assert.equal(await evaluate(`document.activeElement.textContent`),'Retry deletion','error returns focus to retry');
     await shots(reply);
     // Lost response may have deleted server-side. Retry is intentionally idempotent.
-    if(reply==='lost'){await key('Enter','Enter',13);await waitUntil(`location.pathname==='/projects'`,'retry confirms lost deletion');await waitFor('Start with something worth sharing.');}
+    if(reply==='lost'){await key('Enter','Enter',13);await waitUntil(`location.pathname==='/projects'`,'retry confirms lost deletion');await waitFor('No projects yet');}
     else await evaluate(`document.querySelector('dialog button').click()`);
   }
   assert.deepEqual(commands.slice(start).filter(call=>call.startsWith('GET ')&&!call.includes('/projects')),['GET /v1/capabilities','GET /v1/drive/connection'],'only successful navigation loads account workspace');
@@ -49,7 +49,7 @@ export async function checkProjectDeletion({command,evaluate,navigate,waitFor,wa
     const active=streamEvidence.filter(item=>item.path.includes('/detail_fixture/')&&!item.closed);assert.equal(active.length,0,'settings opens no operation streams');
     getFixture().deleted=true;
     await command('Fetch.fulfillRequest',{requestId:getFixture().deleteRequestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({data:{deleted:true,cleanup:'pending'}})).toString('base64')});
-    await waitUntil(`location.pathname==='/projects'`,'successful deletion returns to list');await waitFor('Start with something worth sharing.');
+    await waitUntil(`location.pathname==='/projects'`,'successful deletion returns to list');await waitFor('No projects yet');
     await waitUntil(`!document.querySelector('.project-settings-page')`,'project unmounted');
     for(let i=0;i<120&&active.some(item=>!item.closed);i++)await sleep(50);
     assert.ok(active.every(item=>item.closed),'deletion navigation closes active operation streams');
