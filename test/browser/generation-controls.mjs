@@ -77,7 +77,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
   fixture.settingsReadFails=true;
   await reloadDocument();await waitFor('Generation defaults are temporarily unavailable.');
   assert.equal(await evaluate(`Boolean(document.getElementById('defaults-blogs-length'))`),false,'Failed read does not fabricate saved values');
-  fixture.settingsReadFails=false;await click('Retry defaults');
+  fixture.settingsReadFails=false;await click('Try again');
   await waitUntil(`document.getElementById('defaults-blogs-length')?.value==='long'`,'Read retry restores saved values');
 
   const preferenceMounts = {};
@@ -92,7 +92,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
   await measurePreferences('closedColdDetail');
   assert.deepEqual(preferenceMounts.closedColdDetail,{trees:0,fields:0,nodes:0},'Closed cold creation mounts no writing editors');
   await evaluate(`document.querySelector('.create-content-chooser button').click()`);
-  await waitFor('Loading formats and costs…');
+  await waitFor('Loading cost…');
   await evaluate(`document.querySelector('[data-format="x_posts"]').click()`);
   assert.equal(await evaluate(`document.querySelector('${generate}').disabled`),true,'Cold availability disables Generate');
   await waitUntil(`Boolean(document.getElementById('creation-x_posts-length'))`,'Cold format choices resolve');
@@ -132,7 +132,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
   fixture.delayAvailability=1000;fixture.failExpiredAvailability=true;
   const beforeFailedBoundary=availabilityCount();
   await evaluate(`window.dispatchEvent(new Event('focus'))`);
-  await waitFor('Availability couldn’t be checked.');
+  await waitFor('Availability couldn’t be checked');
   await sleep(250);
   assert.equal(availabilityCount(),beforeFailedBoundary+2,'Failed deadline recheck stops instead of retrying in a loop');
   assert.equal(await evaluate(`document.querySelector('${generate}').disabled`),true,'Failed deadline recheck keeps creation blocked');
@@ -222,7 +222,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
   await showWindow('blogs');await edit('focus-blogs','Original pending focus');await edit('blogs-start',4);await edit('blogs-end',30);
   fixture.replies.push('lost');
   await evaluate(`document.querySelector('${generate}').click()`);
-  await waitFor('We couldn’t confirm whether it started.');
+  await waitFor('We couldn’t confirm whether it started');
   const lost=fixture.generationCalls.at(-1);
   await waitFor('Pending request settings');
   assert.match(await evaluate(`document.querySelector('[aria-label="Pending creation settings"]').textContent`),/Original pending focus/);
@@ -267,11 +267,11 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
 
   fixture.remaining=0;
   await refresh();await open('blogs');
-  await waitFor('Not enough creation credits.');
+  await waitFor('Not enough creation credits');
   assert.equal(await evaluate(`document.querySelector('${generate}').disabled`),true,'Refreshed credits gate generation');
   assert.equal(await evaluate(`Boolean(document.querySelector('.create-content-dialog[open] a[href="/usage"]'))`),true,'Credit restriction includes recovery action');
   fixture.availabilityBroken=true;
-  await refresh();await waitFor('Availability couldn’t be checked.');
+  await refresh();await waitFor('Availability couldn’t be checked');
   assert.equal(await evaluate(`document.querySelector('${generate}').disabled`),true,'Stale availability does not allow generation');
   fixture.availabilityBroken=false;fixture.remaining=100;
   await evaluate(`Array.from(document.querySelectorAll('.create-content-dialog[open] button')).find(button=>button.textContent==='Retry availability check').click()`);

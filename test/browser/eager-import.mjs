@@ -12,11 +12,11 @@ export async function checkEager({evaluate,navigate,reloadDocument,waitFor,waitU
   if(launcher){
    await click('Create content');
    await evaluate(`document.querySelector('[data-format=x_posts]').click()`);
-   await waitUntil(`Boolean([...document.querySelectorAll('.create-content-dialog button')].find(b=>/^Generate X posts?$/.test(b.textContent.trim())))`,'generate action rendered');
-   assert.equal(await evaluate(`(()=>{const b=[...document.querySelectorAll('.create-content-dialog button')].find(b=>/^Generate X posts?$/.test(b.textContent.trim()));const disabled=b.disabled;b.click();return disabled})()`),true);
+   await waitUntil(`Boolean([...document.querySelectorAll('.create-content-dialog button')].find(b=>/^Create X posts?$/.test(b.textContent.trim())))`,'generate action rendered');
+   assert.equal(await evaluate(`(()=>{const b=[...document.querySelectorAll('.create-content-dialog button')].find(b=>/^Create X posts?$/.test(b.textContent.trim()));const disabled=b.disabled;b.click();return disabled})()`),true);
    await capture(name+'-generate-disabled');
    await evaluate(`document.querySelector('.create-content-dialog').dispatchEvent(new Event('cancel',{cancelable:true}))`);
-  }else assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(b=>/^Generate /.test(b.textContent.trim())&&!b.disabled)`),false);
+  }else assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(b=>/^Create (?!content)/.test(b.textContent.trim())&&!b.disabled)`),false);
   await sleep(100);assert.equal(postCount(),before,'pending transcript never submits paid generation');
  }
  setFixture({...base,batch,mode:'processing',importing:true,importStatus:'importing',importOperationId:'eager_import',importProgress:{attempt:1,stage:'upload',transferredBytes:10,totalBytes:10}});
@@ -66,10 +66,10 @@ export async function checkEager({evaluate,navigate,reloadDocument,waitFor,waitU
  getFixture().mode='ready';getFixture().projectState.preparation='ready';
  const terminal=eventFrame('terminal',{projectId:'detail_fixture',kind:'generation',id:'transcript_retry_1'},{status:'completed',ready:0,failed:0,terminal:true,outcome:'succeeded'});
  try{notifyStream('/v1/projects/detail_fixture/retry-transcription',terminal,true)}catch{notifyStream('/v1/projects/detail_fixture/operations/generation/transcript_retry_1/events',terminal,true)}
- await waitFor('Transcript ready.');await capture('eager-retry-ready');
+ await waitFor('Transcript ready');await capture('eager-retry-ready');
  getFixture().retentionAvailability={transcriptAvailable:false,sourceAvailable:false,transcriptExpiresAt:new Date(Date.now()-1000).toISOString(),transcription:{status:'unavailable',retryAvailable:false,reason:'requires_reimport'}};
  await evaluate(`window.dispatchEvent(new Event('focus'))`);
- await waitUntil(`!document.body.textContent.includes('Transcript ready.')`,'expired transcript success banner removed');
+ await waitUntil(`!document.body.textContent.includes('Transcript ready')`,'expired transcript success banner removed');
  await waitFor('Saved detail content stays readable.');await capture('eager-transcript-expired-saved-content');
  setFixture({mode:'ready',empty:true});await reloadDocument();await waitFor('No content yet');await capture('eager-legacy-ready');
  await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'eager-checks.json'),JSON.stringify({passed:true,scenarios:['both-running','transcript-first-upload-pending','reload-transcript-first','upload-done-asr-pending','source-ready-asr-pending','library-preparation','retained-source-failure','explicit-retry-success','mounted-transcript-expiry-preserves-saved-content','legacy-ready'],commands},null,2));

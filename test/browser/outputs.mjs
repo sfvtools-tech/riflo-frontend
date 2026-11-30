@@ -6,7 +6,7 @@ export async function checkOutputs({command,evaluate,waitFor,waitUntil,capture,s
   const artifacts=process.env.RIFLO_SMOKE_ARTIFACTS;
   await waitFor('literal only');
   await evaluate(`window.__revoked=[];const revoke=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=url=>{window.__revoked.push(url);revoke(url)};navigator.clipboard.writeText=async text=>{window.__copied=text}`);
-  await click('Copy text');await waitFor('Copied to clipboard.');
+  await click('Copy text');await waitFor('Copied');
   assert.equal(await evaluate('window.__copied'),outputs[0].text);
   await click('Download TXT');
   const shots=async name=>{

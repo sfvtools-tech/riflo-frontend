@@ -38,11 +38,17 @@ test('both palettes meet text and meaningful control contrast across reading sur
     assert.ok(ratio('on-selected','selected')>=4.5);
   }
 });
-test('all large surface and neutral text roles are achromatic in both palettes',()=>{
-  for(const colors of palettes) for(const key of ['paper','surface','subtle','selected','on-selected','ink','muted','border','control-border','story','on-story','story-muted','media']) {
+test('large surfaces and neutral text stay low-chroma in both palettes, leaving colour to blue and copper',()=>{
+  for(const colors of palettes) for(const key of ['paper','surface','subtle','selected','on-selected','ink','muted','border','control-border','media']) {
     const color=colors[key];assert.match(color,/^#[\da-f]{6}$/i,key);
-    assert.equal(color.slice(1,3),color.slice(3,5),key);
-    assert.equal(color.slice(3,5),color.slice(5,7),key);
+    const channels=color.slice(1).match(/../g)!.map(n=>parseInt(n,16));
+    assert.ok(Math.max(...channels)-Math.min(...channels)<=20,key);
+  }
+});
+test('the sign-in story keeps readable text and accent on its dark ground',()=>{
+  for(const colors of palettes) for(const key of ['on-story','story-muted','story-accent']) {
+    const a=luminance(colors[key]),b=luminance(colors.story);
+    assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,key);
   }
 });
 test('feature styles contain no legacy literal palette colors',()=>{
@@ -55,7 +61,7 @@ test('editorial copper remains distinct from action blue and outcome colors',()=
   for (const colors of palettes) {
     assert.notEqual(colors.editorial, colors.primary);
     for (const outcome of ['error','success','warning']) assert.notEqual(colors.editorial, colors[outcome]);
-    for (const surface of ['story','subtle']) {
+    for (const surface of ['subtle']) {
       const a=luminance(colors.editorial),b=luminance(colors[surface]);
       assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,`editorial/${surface}`);
     }

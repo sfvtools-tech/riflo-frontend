@@ -47,7 +47,7 @@ export function LiveProjectDetail({
   return (
     <div ref={motion} className="project-workspace-page">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <a className="back-link" href="/projects"><ChevronLeft size={16} aria-hidden="true" />All projects</a>
+        <a className="back-link" href="/projects"><ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />All projects</a>
       </div>
       {error && (
         <div className="inline-notice" role="alert">
@@ -66,7 +66,7 @@ export function LiveProjectDetail({
                 <div className="project-title-row">
                   <h1 className="project-title">{project.source.name}</h1>
                   <Button asChild variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground">
-                    <a href={`/projects/${project.id}/settings`} aria-label="Project settings" title="Project settings"><Icon name="settings" size={18} /></a>
+                    <a href={`/projects/${project.id}/settings`} aria-label="Project settings" title="Project settings"><Icon name="settings" size={16} /></a>
                   </Button>
                 </div>
               </div>
@@ -121,11 +121,11 @@ function SourceActivity({ api, project, onRetried, onRefresh }: {
         </p>}
         {failed && <>
           <p>{restoring ? "Restoration could not finish. Check the original video and the reason below before trying again." : importErrorMessage(project.errorCode)}</p>
-          <details className="source-error-details"><summary>Error details</summary><p>Error reference: {project.errorCode ?? "unknown"}.</p></details>
+          <details className="source-error-details"><summary>Error details</summary><p>Error reference: {project.errorCode ?? "unknown"}</p></details>
         </>}
         {project.status === "source_expired" && <p>Your stored video copy has expired. Saved transcripts and outputs follow their own expiry dates.</p>}
         {restoring && project.errorCode && <p className="state-error" role="alert">{restorationErrorMessage(project.errorCode)}</p>}
-        {(failed || restoring && project.errorCode || (project.sourceRestore?.reason === "source_access_required" || project.importRetry?.reason === "source_access_required")) && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={14} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
+        {(failed || restoring && project.errorCode || (project.sourceRestore?.reason === "source_access_required" || project.importRetry?.reason === "source_access_required")) && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={16} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
         {failed && project.source.source === "drive" && (["drive_reconnect_required", "stale_connection"].includes(project.errorCode ?? "") || (restoring ? project.sourceRestore : project.importRetry)?.reason === "source_access_required") && <a className="text-link" href="/connections">Reconnect Google Drive</a>}
         <ImportRetry restore api={api} project={project} onRetried={onRetried} onRefresh={onRefresh} />
         <ImportRetry api={api} project={project} onRetried={onRetried} onRefresh={onRefresh} />

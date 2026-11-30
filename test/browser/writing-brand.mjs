@@ -161,7 +161,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   assert.equal(await evaluate(`Boolean(document.querySelector('.brand-loading'))`),true,'First Brand visit shows a local cold-loading state');
   assert.equal(await settingsIdentity(),true,'Switching sections preserves the Settings title, navigation and content container');
   await noPageMotion();
-  await releaseReads();await waitFor('Who is your content for?');
+  await releaseReads();await waitFor('Brand or creator name');
   await currentSection('/settings/brand');
   assert.equal(await evaluate(`window.__settingsRail===document.querySelector('.sidebar')`),true,'Switching settings sections preserves the studio shell');
   assert.equal(await evaluate(`document.querySelectorAll('.brand-settings details').length`),0,'Brand preferences use visible sections');
@@ -264,7 +264,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   await waitUntil(`!document.querySelector('[role=alert]')&&!document.querySelector('button[type=submit]').disabled`,'Failed background check retried');
   assert.equal(await evaluate(`document.getElementById('brand-voice').value`),'Edit during failed check','Retry preserves local edits');
   await edit('brand-voice','Typed during refresh');
-  await waitFor('Who is your content for?');
+  await waitFor('Brand or creator name');
   await currentSection('/settings/brand');
 
   await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
@@ -274,7 +274,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   await sleep(100);
   assert.equal(commands.length,generalReads,'Returning to General and choosing appearance does not read Brand');
   assert.equal(await evaluate(`document.getAnimations().filter(animation=>animation.effect?.pseudoElement?.includes('view-transition')).length`),0,'Reduced motion skips theme scene animations');
-  await evaluate(`${localLink('/settings/brand')}.click()`);await waitFor('Who is your content for?');await sleep(100);
+  await evaluate(`${localLink('/settings/brand')}.click()`);await waitFor('Brand or creator name');await sleep(100);
   assert.deepEqual(await evaluate('window.__settingsMotion'),[],'Reduced motion skips section entrances');
   assert.equal(await settingsIdentity(),true,'Reduced-motion navigation preserves Settings shell identity');
   await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
@@ -313,7 +313,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   assert.equal(await evaluate(`document.getElementById('creation-audience').value`),'New software educators','Reopening preserves temporary audience');
   assert.equal(brandCalls.filter(item=>item.method==='GET').length,readCount,'Reopening does not load the profile');
   await evaluate(`document.querySelector('.writing-preferences').open=false`);
-  await evaluate(`document.querySelector('[aria-label="Create X post"]').click()`);await waitFor('We couldn’t confirm whether it started.');
+  await evaluate(`document.querySelector('[aria-label="Create X post"]').click()`);await waitFor('We couldn’t confirm whether it started');
   const original = getRegressionCalls().at(-1);
   assert.deepEqual(JSON.parse(original.postData).brand,{mode:'saved',overrides:{audience:'New software educators'}});
   await click('Retry request');await waitFor('Saved regression output remains available.');

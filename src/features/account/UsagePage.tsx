@@ -100,13 +100,13 @@ export function UsageView({
           <h1>Usage</h1>
           <p>What you’ve used, what’s in progress and what’s left</p>
         </div>
-        {onRefresh && (
+        {onRefresh && !(error && !usage && active) && (
           <Button variant="outline" className="mt-5 w-full sm:mt-0 sm:w-auto" onClick={onRefresh} disabled={pending} aria-busy={pending}>
             {pending ? active ? "Refreshing usage…" : "Refreshing access…" : active ? "Refresh usage" : "Refresh access"}
           </Button>
         )}
       </div>
-      {error && usage && <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-0 border-l-2 border-solid border-[var(--warning)] py-2 pl-4" role="alert"><p className="text-[var(--warning)]">{error} Showing the last loaded allowance.</p>{onRefresh && <Button variant="outline" onClick={onRefresh} disabled={pending}>Try again</Button>}</div>}
+      {error && usage && <div className="inline-notice mb-6 flex flex-wrap items-center justify-between gap-4" role="alert"><p>{error} Showing the last loaded allowance.</p>{onRefresh && <Button variant="outline" onClick={onRefresh} disabled={pending}>Try again</Button>}</div>}
       {error && !usage && active ? (
         <section className="empty-panel" role="alert">
           <h2>Riflo could not load your usage</h2>
@@ -143,8 +143,7 @@ export function UsageView({
                 Dates shown in UTC{"active" in period && !period.active && ". This allowance can’t be used for new work."}
               </p>
             </div>
-            <span className="inline-flex h-fit shrink-0 items-center gap-2 rounded-md border border-solid border-border px-3 py-1.5 text-xs font-medium text-[var(--success)]">
-              <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+            <span className={`connection-status ${("active" in period ? period.active : active) ? "state-success" : "text-muted-foreground"} h-fit shrink-0 text-xs leading-4 font-medium`}>
               {("active" in period ? period.active : active) ? "Active" : "kind" in period && usage.lifecycle?.paid.state === "scheduled" && period.kind === "paid" ? "Scheduled" : "kind" in period && usage.lifecycle?.paid.state === "withdrawn" && period.kind === "paid" ? "Withdrawn" : "Expired"}
             </span>
           </section>

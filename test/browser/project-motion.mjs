@@ -31,8 +31,8 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
     if(width<601){assert.ok(open.picker.top>=open.input.bottom);assert.equal(open.check.top,open.picker.top);assert.ok(Math.abs(open.check.width-open.picker.width)<1);assert.equal(open.input.left,open.picker.left);assert.equal(open.input.right,open.check.right);}
     else {assert.equal(open.input.top+4,open.picker.top);assert.equal(open.input.right-4,open.picker.right);}
     let animations=await evaluate(`window.__motion.filter(r=>r.target==='import-region')`);
-    assert.ok(animations.some(row=>row.frames.some(f=>f.height>1&&f.height<open.region.height-1)),'opening has intermediate rendered heights');
-    assert.ok(animations.some(row=>row.frames.some(f=>f.ledgerTop>loaded.ledger.top+1&&f.ledgerTop<open.ledger.top-1)),'ledger moves continuously with disclosure');
+    assert.ok(animations.some(row=>row.frames.some(f=>Number(f.opacity)>.72&&Number(f.opacity)<1)),'opening fades and rises in');
+    assert.ok(animations.every(row=>row.frames.every(f=>Math.abs(f.height-open.region.height)<1)),'opening never animates height');
     assert.equal(await settled(),true,'settled importer releases height and clipping');
     await fill('https://example.com/not-drive');await check();await waitUntil(`!!document.querySelector('.form-feedback[role=alert]')`,'inline invalid link');await sleep(250);
     const invalid=await rects();
@@ -54,5 +54,5 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
   setState({driveMode:'error'});await load();await waitUntil(`!!document.querySelector('.drive-status-notice button:not(:disabled)')`,'closed-import Drive recovery');
   setState({driveMode:'ok'});await evaluate(`document.querySelector('.drive-status-notice button').click()`);await waitUntil(`!document.querySelector('.drive-status-notice')`,'Drive recovery');
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'project-motion-checks.json'),JSON.stringify(evidence,null,2));
-  console.log('PASS: project skeleton geometry, local import intermediate heights, validation/error resize, rapid reversal, dynamic reduced motion, Drive/list retries, responsive Picker375/600/601/1440 light/dark.');
+  console.log('PASS: project skeleton geometry, local import fade without height animation, validation/error resize, rapid reversal, dynamic reduced motion, Drive/list retries, responsive Picker375/600/601/1440 light/dark.');
 }

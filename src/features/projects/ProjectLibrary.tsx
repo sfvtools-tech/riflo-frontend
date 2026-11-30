@@ -1,10 +1,10 @@
-import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useHeightMotion, useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { navigate } from "../../app/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../shared/ui/Icon";
+import { Sheets } from "../../shared/ui/Sheets";
 import { ApiError, errorMessage, type StudioApi } from "../../shared/api/client";
 import { intakeAvailable, type Capabilities, type Connection } from "../account/account-response";
 import {
@@ -95,7 +95,7 @@ export function ProjectLibrary({
           disabled={!adding && !canImport && !hasPendingImport}
           onClick={event => { setFocusImport(!adding && event.detail === 0); setAdding(!adding); }}
         >
-          <Icon name={adding ? "close" : "plus"} />
+          <Icon name={adding ? "close" : "plus"} size={16} />
           {adding ? "Close import" : hasPendingImport ? "Check import status" : "Import a video"}
         </Button>
       </div>
@@ -126,7 +126,7 @@ export function ProjectLibrary({
         <div className="inline-notice library-error" role="alert">
           <p>{error}</p>
           <Button variant="outline" onClick={() => setAttempt(attempt + 1)}>
-            Refresh projects
+            Try again
           </Button>
         </div>
       )}
@@ -134,16 +134,17 @@ export function ProjectLibrary({
         <PageSkeleton kind="projects" contentOnly />
       ) : projects?.length === 0 ? (!adding && (
         <div className="empty-panel">
+          <Sheets compact />
           <h2>No projects yet</h2>
           <p>
             Import one video from Google Drive or YouTube, then create posts,
-            articles and clips from it.
+            articles and clips from it
           </p>
           {canImport && !adding && (
             <Button
               onClick={(event) => { setFocusImport(event.detail === 0); setAdding(true); }}
             >
-              Import a video <ChevronRight size={16} aria-hidden="true" />
+              Import a video
             </Button>
           )}
         </div>

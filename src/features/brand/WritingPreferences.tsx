@@ -23,7 +23,7 @@ export function WritingPreferences({ options, disabled, onChange, prefix = "crea
   });
   const changed = !!writingBrand(mode, edits);
   return <details className="writing-preferences creation-disclosure">
-    <summary><span>Writing preferences<small>{mode === "none" ? "Using source defaults" : changed ? "Customized for this creation" : "Using saved preferences"}</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
+    <summary><span>Writing preferences<small>{mode === "none" ? "Using source defaults" : changed ? "Customized for this creation" : "Using saved preferences"}</small></span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
     <div className="writing-preferences-body">
       <p>For written content and carousel text. Original video speech stays unchanged.</p>
       <label className="writing-preferences-toggle"><input type="checkbox" checked={mode === "saved"} disabled={disabled} onChange={event => setMode(event.target.checked ? "saved" : "none")} />Use saved preferences for this creation</label>

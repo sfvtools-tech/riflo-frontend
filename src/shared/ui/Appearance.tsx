@@ -22,7 +22,7 @@ export function useAppearanceTheme() {
         root.dataset.theme = theme;
         root.style.colorScheme = theme;
         root.style.backgroundColor = "var(--paper)";
-        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#161616" : "#ECECEC");
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#171614" : "#F8F6F2");
       };
       if (initialized && changed) {
         transition?.skipTransition();
@@ -61,7 +61,7 @@ export function Appearance() {
     <legend className="p-0 text-base font-medium">Appearance</legend>
     <p id="appearance-description" className="mt-1 mb-5 text-sm leading-5 text-muted-foreground">Choose how Riflo looks on this device</p>
     <div className="appearance-segments box-border flex max-w-90 gap-1 rounded-[10px] border border-solid border-border bg-[var(--rail)] p-1">{(["system", "light", "dark"] as const).map(value =>
-      <label key={value} className="relative min-w-0 flex-1 cursor-pointer"><input className="peer sr-only" type="radio" name="appearance" value={value} checked={preference === value} onChange={() => choose(value)} /><span className="grid min-h-11 place-items-center rounded-[6px] text-sm text-muted-foreground transition-colors duration-150 peer-checked:bg-background peer-checked:font-medium peer-checked:text-foreground peer-checked:shadow-[0_1px_3px_var(--shadow-color)] peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring motion-reduce:transition-none forced-colors:peer-focus-visible:outline-[Highlight]">{value[0].toUpperCase() + value.slice(1)}</span></label>
+      <label key={value} className="relative min-w-0 flex-1 cursor-pointer"><input className="peer sr-only" type="radio" name="appearance" value={value} checked={preference === value} onChange={() => choose(value)} /><span className="grid min-h-11 place-items-center rounded-[6px] text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground peer-checked:bg-background peer-checked:font-medium peer-checked:text-foreground peer-checked:shadow-[0_1px_3px_var(--shadow-color)] peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring motion-reduce:transition-none forced-colors:peer-focus-visible:outline-[Highlight]">{value[0].toUpperCase() + value.slice(1)}</span></label>
     )}</div>
   </fieldset>;
 }

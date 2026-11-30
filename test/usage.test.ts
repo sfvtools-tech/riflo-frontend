@@ -6,7 +6,7 @@ const usage={startsAt:'2026-10-01T00:00:00Z',expiresAt:'2026-11-01T00:00:00.000Z
 test('usage keeps backend balances and fractional source time without inferring billing',()=>{
  assert.deepEqual(readUsage(usage),usage);
  assert.equal(readUsage(usage).remaining.x_posts,3);
- assert.equal(allowanceAmount('sourceSeconds',125.25),'2m 5.25s');
+ assert.equal(allowanceAmount('sourceSeconds',125.25),'2m 5s');
  assert.equal(allowanceAmount('sourceSeconds',0),'0m');
  assert.equal(allowanceAmount('sourceSeconds',34975),'9h 42m');
  assert.equal(allowanceAmount('sourceSeconds',36000),'10h');

@@ -42,7 +42,7 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
   setFixture(null);setRegression({id:'regression_sparse',replies:['lost']});
   await navigate('/projects/regression_sparse');await waitUntil(`Boolean(document.querySelector('.source-activity-ready'))`,'source ready');await openPreferences();
   await edit('creation-audience','Temporary audience');await edit('creation-voice','');await edit('creation-language','');await edit('creation-spelling','');
-  await evaluate(`document.querySelector('[aria-label="Create X post"]').click()`);await waitFor('We couldn’t confirm whether it started.');
+  await evaluate(`document.querySelector('[aria-label="Create X post"]').click()`);await waitFor('We couldn’t confirm whether it started');
   const initial=regressionCalls.at(-1);
   assert.match(initial.headers['Idempotency-Key']??initial.headers['idempotency-key'],uuid7,'new generation uses UUID v7');
   assert.deepEqual(JSON.parse(initial.postData).brand,{mode:'saved',overrides:{audience:'Temporary audience',language:'',spelling:''}});
@@ -69,7 +69,7 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
   const saved={id:'detail_saved',feature:'x_posts',status:'ready',errorCode:null};
   for(const [name,status,slots,message] of [
     ['ready','completed',[saved],null],
-    ['partial','partial',[saved,{id:'failed_blog',feature:'blogs',status:'failed',errorCode:'provider_unavailable'}],'Some content could not finish.'],
+    ['partial','partial',[saved,{id:'failed_blog',feature:'blogs',status:'failed',errorCode:'provider_unavailable'}],'Some content could not finish'],
     ['failed','failed',[{...saved,status:'failed',errorCode:'provider_unavailable'}],'Couldn’t create your content.'],
     ['reset','failed',[{...saved,status:'failed',errorCode:'generation_reset'}],'Previous generation was reset. You can create again.'],
     ['duplicate','failed',[{...saved,status:'failed',errorCode:'duplicate_generated_output'}],'The result repeated existing content. Try another focus.'],
@@ -80,7 +80,7 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
     assert.equal(await evaluate(`document.querySelectorAll('.output-index button').length`),1,'status slots never create phantom saved outputs');
     await shots('generation-'+name,true);
   }
-  await open({mode:'failed',job:true});await waitFor('The transcript could not be prepared.');
+  await open({mode:'failed',job:true});await waitFor('The transcript could not be prepared');
   assert.equal(await evaluate(`document.querySelectorAll('.generation-format.is-generating').length`),0);
   assert.equal(await evaluate(`document.querySelectorAll('.output-index button').length`),1,'failed zero-slot ASR adds no saved output');
   await shots('transcription-failed-batch',true);
@@ -95,7 +95,7 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
   assert.match(key(retries[0]),uuid7,'new transcription retry uses UUID v7');
   assert.equal(key(retries[0]),key(retries[1]));
   getFixture().mode='ready';notifyStream('/v1/projects/detail_fixture/retry-transcription',eventFrame('terminal',{projectId:'detail_fixture',kind:'generation',id:'transcript_retry_1'},{status:'completed',ready:0,failed:0,terminal:true,outcome:'succeeded'}),true);
-  await waitFor('Transcript ready.');noAccountReads('transcription retry, uncertain reload and terminal settlement have no forbidden reads');
+  await waitFor('Transcript ready');noAccountReads('transcription retry, uncertain reload and terminal settlement have no forbidden reads');
 
   setFixture(null);setRetryFixture({id:'project_reads_import',status:'failed',availableAt:Date.now()-1,replies:['lost','ok']});
   await navigate('/projects/project_reads_import');await waitFor('Retry import');await click('Retry import');await waitFor('Check import status');
@@ -107,27 +107,27 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
   assert.equal(await evaluate(`document.querySelector('.output-paper').textContent.includes('Saved detail content stays readable.')`),true);await shots('not-configured',true);
   await open({mode:'failed',configurationMissing:true});await waitFor('Transcription is currently unavailable.');
   assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(button=>button.textContent==='Retry transcription')`),false);await shots('transcription-not-configured',true);
-  await open({mode:'ready',accessExpired:true});await waitFor('Your access has expired.');await shots('expired',true);
+  await open({mode:'ready',accessExpired:true});await waitFor('Your access has expired');await shots('expired',true);
   await open({mode:'ready',unimplemented:'short_videos'});await waitFor('This format is currently unavailable.');
   await open({mode:'ready',availabilityBroken:true});await waitFor('Retry availability check');
   assert.equal(await evaluate(`document.querySelector('.output-paper').textContent.includes('Saved detail content stays readable.')`),true);await shots('availability-error',true);
   getFixture().availabilityBroken=false;await click('Retry availability check');await waitUntil(`!!document.querySelector('[aria-label="Create X post"]')&&!document.querySelector('[aria-label="Create X post"]').disabled`,'availability recovers');
-  await open({mode:'expired'});await waitFor('The stored video copy has expired.');await shots('source-expired',true);
+  await open({mode:'expired'});await waitFor('The stored video copy has expired');await shots('source-expired',true);
   const costs=Object.fromEntries(['x_posts','linkedin_posts','blogs','newsletters','carousels','short_videos'].map(key=>[key,key==='short_videos'?4:key==='carousels'?2:1]));
   await open({mode:'ready',credits:{remaining:3,costs}});await waitFor('3 creation credits remaining.');
   assert.equal(await evaluate(`document.querySelector('[aria-label="Create Carousel"]').disabled`),false);
   assert.equal(await evaluate(`document.querySelectorAll('.generation-format')[5].querySelector('button').disabled`),true);
-  await waitFor('Not enough creation credits.');await shots('shared-credits',true);
+  await waitFor('Not enough creation credits');await shots('shared-credits',true);
   await open({mode:'ready',limit:true,credits:{remaining:120,costs}});await waitFor('120 creation credits remaining.');
   await waitFor('An allowance limit prevents new creation. Your saved content is still available.');
-  assert.equal(await evaluate(`document.querySelector('.generation-restriction strong').textContent`),'Allowance limit reached.');
-  assert.equal(await evaluate(`document.querySelector('.generation-choices').textContent.includes('Not enough creation credits.')`),false,'source allowance rejection does not claim credit exhaustion');
+  assert.equal(await evaluate(`document.querySelector('.generation-restriction strong').textContent`),'Allowance limit reached');
+  assert.equal(await evaluate(`document.querySelector('.generation-choices').textContent.includes('Not enough creation credits')`),false,'source allowance rejection does not claim credit exhaustion');
   assert.equal(await evaluate(`[...document.querySelectorAll('.generation-format button')].filter(button=>button.textContent==='Create').every(button=>button.disabled)`),true);
   assert.equal(await evaluate(`document.querySelector('[aria-label="View saved X post"]').disabled`),false);
   await shots('source-allowance-with-credits',true);
   checks.push('source allowance rejection with 120 creation credits uses neutral allowance wording and preserves saved View');
   await open({mode:'ready',credits:{remaining:0,costs}});await waitFor('0 creation credits remaining.');
-  await waitFor('Not enough creation credits.');
+  await waitFor('Not enough creation credits');
   assert.equal(await evaluate(`[...document.querySelectorAll('.generation-format button')].filter(button=>button.textContent==='Create').every(button=>button.disabled)`),true);
   assert.equal(await evaluate(`document.querySelector('[aria-label="View saved X post"]').disabled`),false);
   await shots('shared-credits-exhausted',true);
@@ -156,8 +156,8 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
 
   setFixture(null);await navigate('/usage');await waitFor('Current period');
   assert.ok(commands.slice(first).includes('GET /v1/usage'),'usage endpoint remains on Usage');
-  await navigate('/connections');await waitFor('Disconnect Drive');assert.ok(commands.slice(first).includes('GET /v1/drive/connection'));
-  await navigate('/settings/brand');await waitFor('Who is your content for?');assert.ok(commands.slice(first).includes('GET /v1/brand'));assert.ok(commands.slice(first).includes('GET /v1/capabilities'));
+  await navigate('/connections');await waitFor('Disconnect Google Drive');assert.ok(commands.slice(first).includes('GET /v1/drive/connection'));
+  await navigate('/settings/brand');await waitFor('Brand or creator name');assert.ok(commands.slice(first).includes('GET /v1/brand'));assert.ok(commands.slice(first).includes('GET /v1/capabilities'));
   checks.push('new generation, transcription retry and import retry use UUID v7; exact lost-response and legacy keys survive reload');
   checks.push('other pages retain their account/brand/connection endpoints');
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'project-reads-checks.json'),JSON.stringify({checks,forbiddenProjectReads:[],projectRequests,otherPageRequests:commands.slice(first+projectRequests.length)},null,2));

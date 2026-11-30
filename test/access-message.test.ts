@@ -5,7 +5,7 @@ import { accessMessage } from "../src/features/account/access-message.ts";
 test("access explanations follow the backend decision rather than inferring expiry", () => {
   const subscription = { active: false, reason: "subscription_expired", expiresAt: "2026-10-25T18:38:46.961Z" };
   const expired = accessMessage(subscription)!;
-  assert.equal(expired.title, "Your access has expired.");
+  assert.equal(expired.title, "Your access has expired");
   assert.match(expired.detail, /Access ended on/);
   assert.match(expired.detail, /Saved content remains available/);
   assert.equal(accessMessage({ ...subscription, active: true }), null, "past date alone does not override the backend");

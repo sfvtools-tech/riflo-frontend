@@ -39,13 +39,13 @@ export async function checkProjectDetail({command,evaluate,navigate,reloadDocume
   const terminal=eventFrame('terminal',{projectId:'detail_fixture',kind:'generation',id:'transcript_retry_1'},{status:'completed',ready:0,failed:0,terminal:true,outcome:'succeeded'});
   try { notifyStream('/v1/projects/detail_fixture/retry-transcription',terminal,true); }
   catch { notifyStream('/v1/projects/detail_fixture/operations/generation/transcript_retry_1/events',terminal,true); }
-  await waitFor('Transcript ready.');await sleep(300);
-  assert.equal(await evaluate(`document.body.textContent.includes('Your new content is ready.')`),false);
+  await waitFor('Transcript ready');await sleep(300);
+  assert.equal(await evaluate(`document.body.textContent.includes('New content ready')`),false);
   assert.equal(await evaluate(`document.querySelector('#saved-content-heading').textContent.includes('Saved content')`),true);
   await screenshots('transcript-ready');await screenshots('ready-chooser',true);
   const stable=commands.length;await sleep(1300);assert.equal(commands.length,stable,'terminal operation does not poll forever');
-  await open({mode:'permanent',empty:true});await waitFor('This video could not be transcribed.');await screenshots('permanent-empty');
-  await open({mode:'permanent'});await waitFor('This video could not be transcribed.');await screenshots('permanent');await screenshots('permanent-chooser',true);
+  await open({mode:'permanent',empty:true});await waitFor('This video could not be transcribed');await screenshots('permanent-empty');
+  await open({mode:'permanent'});await waitFor('This video could not be transcribed');await screenshots('permanent');await screenshots('permanent-chooser',true);
   assert.equal(await evaluate(`document.body.textContent.includes('Retry transcription')`),false);
   assert.equal(await evaluate(`document.querySelector('.generation-transcription-feedback .source-recovery-link')?.getAttribute('href')`),'https://drive.google.com/file/d/test_video/view','permanent transcript failure exposes original only for recovery');
   await open({mode:'expired'});await screenshots('expired-chooser',true);
@@ -96,8 +96,8 @@ export async function checkProjectDetail({command,evaluate,navigate,reloadDocume
   await waitUntil(`[...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Create X post' && !b.disabled)`,'retry format available');
   await evaluate(`[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Create X post').click()`);
   await waitUntil(`Boolean(document.querySelector('.project-workspace .inline-notice[role=alert]'))`,'definitive rejection remains visible');
-  assert.equal(await evaluate(`document.body.textContent.includes('Transcript ready.')`),false,'historical transcript success does not obscure new rejection');
-  assert.equal(await evaluate(`document.body.textContent.includes('We couldn’t confirm whether it started.')`),false,'definitive rejection clears uncertain request');
+  assert.equal(await evaluate(`document.body.textContent.includes('Transcript ready')`),false,'historical transcript success does not obscure new rejection');
+  assert.equal(await evaluate(`document.body.textContent.includes('We couldn’t confirm whether it started')`),false,'definitive rejection clears uncertain request');
   if(process.env.RIFLO_SMOKE_DETAIL_FOCUS_ONLY==='1'){await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'detail-focus-checks.json'),JSON.stringify({priorTranscriptRetry:true,keyboardFirstCreation:true,laterFailurePreservesFocus:true,definitiveRejectionVisible:true},null,2));console.log('PASS: First creation after transcript retry preserves keyboard focus through progress and later failure.');return;}
   const sourceGeometry=[];
   for(const theme of ['light','dark']) for(const width of [375,600,601,1440]) {
@@ -115,7 +115,7 @@ export async function checkProjectDetail({command,evaluate,navigate,reloadDocume
     sourceGeometry.push({theme,width,importing,ready});
   }
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'source-motion-geometry.json'),JSON.stringify(sourceGeometry,null,2));
-  await open({mode:'ready'});await evaluate(`navigator.clipboard.writeText=async text=>{window.__detailCopied=text}`);await click('Copy text');await waitFor('Copied to clipboard.');
+  await open({mode:'ready'});await evaluate(`navigator.clipboard.writeText=async text=>{window.__detailCopied=text}`);await click('Copy text');await waitFor('Copied');
   await click('Download TXT');await sleep(250);
   assert.equal(await readFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'downloads','x_posts.txt'),'utf8'),'Saved detail content stays readable.');
   assert.equal(await evaluate(`document.querySelector('.output-paper .state-error')===null`),true);

@@ -47,10 +47,9 @@ function PrivateAsset({
         <div role="alert">
           <p>{error}</p>
           <Button variant="outline" size="sm"
-            className="button button-small"
             onClick={() => setAttempt((v) => v + 1)}
           >
-            Retry file
+            Retry
           </Button>
         </div>
       ) : !url ? (
@@ -63,11 +62,10 @@ function PrivateAsset({
             <video src={url} controls preload="metadata" playsInline />
           )}
           <Button asChild variant="outline" size="sm"><a
-            className="button button-small"
             href={url}
             download={`${asset.id}.${asset.contentType === "image/png" ? "png" : "mp4"}`}
           >
-            Download {asset.contentType === "image/png" ? "PNG" : "MP4"} <Download size={16} aria-hidden="true" />
+            Download {asset.contentType === "image/png" ? "PNG" : "MP4"} <Download size={16} strokeWidth={1.5} aria-hidden="true" />
           </a></Button>
         </>
       )}
@@ -129,7 +127,7 @@ export function OutputReader({
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setNotice({ message: "Copied to clipboard.", tone: "success" });
+      setNotice({ message: "Copied", tone: "success" });
     } catch {
       setNotice({ message: "Copy was unavailable. Select the text to copy it.", tone: "error" });
     }
@@ -167,13 +165,13 @@ export function OutputReader({
   return (
     <section className="results-section" aria-label="Generated content">
       {readyOutputs.length > 0 && <div className="generation-status generation-ready" role="status" aria-live="polite">
-        <p><Check className="generation-ready-check inline align-[-3px]" size={16} aria-hidden="true" /> {readyBatch?.status === "partial" ? "Some new content is ready. Some outputs could not finish." : "Your new content is ready."}</p>
-        <div className="generation-ready-actions">{readyOutputs.map((item, index) => <Button variant="outline" size="sm" key={item.id} className="button button-small" onClick={() => {
+        <p className="flex items-center gap-2"><Check className="generation-ready-check shrink-0" size={16} strokeWidth={1.5} aria-hidden="true" />{readyBatch?.status === "partial" ? "Some new content is ready. Some outputs could not finish." : "New content ready"}</p>
+        <div className="generation-ready-actions">{readyOutputs.map((item, index) => <Button variant="outline" size="sm" key={item.id} onClick={() => {
           setNotice(null);
           setViewedReadyIds(current => [...current, item.id]);
           if (item.id === output.id) motion.current?.focus();
           else { focusRequested.current = true; setSelected(item.id); }
-        }}>View new {formats.find(([key]) => key === item.feature)?.[1]}{readyOutputs.filter(other => other.feature === item.feature).length > 1 ? ` ${index + 1}` : ""}<ChevronRight size={16} aria-hidden="true" /></Button>)}</div>
+        }}>View new {formats.find(([key]) => key === item.feature)?.[1]}{readyOutputs.filter(other => other.feature === item.feature).length > 1 ? ` ${index + 1}` : ""}<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></Button>)}</div>
       </div>}
       <div className="section-heading">
         <div>
@@ -187,6 +185,7 @@ export function OutputReader({
           {outputs.map((item, i) => (
             <Button variant="ghost" size="sm"
               key={item.id}
+              className="text-muted-foreground aria-pressed:border-border aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:hover:bg-background"
               aria-pressed={output.id === item.id}
               onClick={() => {
                 if (item.id !== output.id) setSelected(item.id);
@@ -194,27 +193,28 @@ export function OutputReader({
               }}
             >
               {outputThread(item) ? "X thread" : formats.find(([key]) => key === item.feature)?.[1]}
-              <span>{outputs.slice(0, i + 1).filter(output => output.feature === item.feature).length}</span>
+              <span className="tabular-nums">{outputs.slice(0, i + 1).filter(output => output.feature === item.feature).length}</span>
             </Button>
           ))}
         </nav>
         <article ref={motion} className={`output-paper ${output.assets?.length ? "output-paper-media" : "output-paper-text"}`} key={output.id} tabIndex={-1} aria-label={`${formats.find(([key]) => key === output.feature)?.[1]} output`}>
           <header className="output-toolbar">
-            <p className="eyebrow output-format-label shrink-0 whitespace-nowrap">{thread ? "X thread" : formats.find(([key]) => key === output.feature)?.[1]}</p>
+            <p className="eyebrow output-format-label min-w-0 truncate">{thread ? "X thread" : formats.find(([key]) => key === output.feature)?.[1]}</p>
+            {notice?.tone === "success" && <p className="state-success m-0 shrink-0 text-xs" role="status">{notice.message}</p>}
             {!output.assets?.length && (
               <div className="output-actions">
-                <Button variant="outline" size="sm"
-                  className="button button-small"
+                <Button variant="ghost" size="sm"
+                  className="text-muted-foreground"
                   onClick={() => void copy(output.text)}
                 >
                   {thread ? "Copy thread" : "Copy text"}
                 </Button>
-                <Button variant="outline" size="sm"
+                <Button variant="ghost" size="sm"
                   disabled={busy}
-                  className="button button-small"
+                  className="text-muted-foreground"
                   onClick={() => void download()}
                 >
-                  {busy ? "Opening…" : <>Download TXT <Download size={16} aria-hidden="true" /></>}
+                  {busy ? "Downloading…" : "Download TXT"}
                 </Button>
               </div>
             )}
@@ -225,7 +225,7 @@ export function OutputReader({
                 <ol className="m-0 grid list-none gap-6 p-0" aria-label="Thread posts">
                   {thread.posts.map((_, index) => <li key={index} className="border-b border-border pb-6 last:border-0 last:pb-0">
                     <div className="mb-3 flex items-center justify-between gap-3 whitespace-normal">
-                      <span className="text-xs text-muted-foreground">Post {index + 1} of {thread.posts.length}</span>
+                      <span className="text-xs tabular-nums text-muted-foreground">Post {index + 1} of {thread.posts.length}</span>
                       <Button variant="ghost" size="sm" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(threadPostText(thread, index))}>
                         Copy post
                       </Button>
@@ -246,13 +246,13 @@ export function OutputReader({
               ))}
             </div>
           )}
-          {notice && <p className={`state-${notice.tone}`} role={notice.tone === "error" ? "alert" : "status"}>{notice.message}</p>}
+          {notice?.tone === "error" && <p className="state-error" role="alert">{notice.message}</p>}
           <p className="retention-note">
             {thread && <span className="block tabular-nums">
               {output.deliveredPosts} {output.deliveredPosts === 1 ? "post" : "posts"} · {output.credits} {output.credits === 1 ? "credit" : "credits"}
               {(output.deliveredPosts ?? 0) < (output.requestedMaxPosts ?? 0) && ` · up to ${output.requestedMaxPosts} requested`}
             </span>}
-            {output.retentionMode === "while_paid" ? "Available while your paid access continues." : `Available until ${new Date(output.expiresAt).toLocaleString()}.`}{" "}
+            {output.retentionMode === "while_paid" ? "Available while your paid access continues." : `Available until ${new Date(output.expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`}{" "}
             Review the content before sharing it.
           </p>
         </article>

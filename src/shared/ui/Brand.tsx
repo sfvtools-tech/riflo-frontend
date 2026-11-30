@@ -3,8 +3,8 @@ export function Brand() {
     <span className="brand">
       <svg
         viewBox="0 0 32 32"
-        width="30"
-        height="30"
+        width="32"
+        height="32"
         fill="none"
         aria-hidden="true"
       >

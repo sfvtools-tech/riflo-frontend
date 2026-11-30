@@ -12,7 +12,7 @@ const formatIcons = {
 } as const;
 
 export function ContentFormatIcon({ format }: { format: Format }) {
-  return <span className="generation-format-icon"><Icon name={formatIcons[format]} size={22} /></span>;
+  return <span className="generation-format-icon"><Icon name={formatIcons[format]} size={18} /></span>;
 }
 
 export function CreateContentChooser({ children, footer, title, description, open, onOpenChange, onBack, onOpen, onCloseAutoFocus, triggerMount }: {
@@ -55,7 +55,7 @@ export function CreateContentChooser({ children, footer, title, description, ope
     wasOptions.current = !!onBack;
   }, [open, title, !!onBack]);
   const launcher = <div className="create-content-chooser"><Button ref={trigger} className="button button-primary" aria-haspopup="dialog" onClick={() => { onOpen?.(); onOpenChange(true); }}>
-      <Icon name="plus" size={18} /> Create content
+      <Icon name="plus" size={16} /> Create content
     </Button></div>;
   return <>
     {triggerMount ? createPortal(launcher, triggerMount) : triggerMount === undefined ? launcher : null}
@@ -71,13 +71,13 @@ export function CreateContentChooser({ children, footer, title, description, ope
           <li aria-current={!onBack ? "step" : undefined}><span>1</span> Format</li>
           <li aria-current={onBack ? "step" : undefined}><span>2</span> Options</li>
         </ol>
-        <Button variant="ghost" className="create-content-close" aria-label="Close creation" onClick={() => onOpenChange(false)}><Icon name="close" size={20} /></Button>
+        <Button variant="ghost" className="create-content-close" aria-label="Close creation" onClick={() => onOpenChange(false)}><Icon name="close" size={16} /></Button>
       </div>
       <div ref={body} className="create-content-body" onClickCapture={event => {
         const tile = (event.target as HTMLElement).closest<HTMLElement>("[data-format]");
         if (tile) lastFormat.current = tile.dataset.format ?? null;
       }}>
-        {onBack && <button type="button" className="back-link create-content-back" onClick={onBack}><ChevronLeft size={16} aria-hidden="true" />Change format</button>}
+        {onBack && <button type="button" className="back-link create-content-back" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />Change format</button>}
         <h2 ref={heading} tabIndex={-1} id={`${id}-title`}>{title}</h2>
         {description && <p className="create-content-description" id={`${id}-description`}>{description}</p>}
         <div ref={contentMotion}><div>{children}</div></div>

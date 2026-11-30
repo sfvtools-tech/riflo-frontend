@@ -21,14 +21,14 @@ export async function checkSharedControls({command,evaluate,navigate,waitFor,wai
   await command('Page.bringToFront');await command('Emulation.setFocusEmulationEnabled',{enabled:true});
   setState({accessFails:true});await navigate('/usage');await waitFor('could not load your');await checkButton('Try again');
   setState({accessFails:false});await click('Try again');await waitFor('Current period');
-  setState({accessFails:true});await evaluate(`document.querySelector('nav a[href="/connections"]').click()`);await waitFor('Retry access check');await checkButton('Retry access check');await screenshots('access-recovery');
-  setState({accessFails:false});await click('Retry access check');await waitUntil(`!document.body.innerText.includes('Retry access check')`,'access recovered');
+  setState({accessFails:true});await evaluate(`document.querySelector('nav a[href="/connections"]').click()`);await waitFor('New work is paused until account access can be checked.');await checkButton('Try again');await screenshots('access-recovery');
+  setState({accessFails:false});await click('Try again');await waitUntil(`!document.body.innerText.includes('New work is paused')`,'access recovered');
   for(const route of ['/usage']) {
-    setState({driveMode:'error'});await navigate(route);await waitFor('Retry connection status');await checkButton('Retry connection status');
+    setState({driveMode:'error'});await navigate(route);await waitUntil(`!!document.querySelector('.drive-status-notice button')`,'Drive status retry');await checkButton('Try again');
     await screenshots(route==='/usage'?'usage-connection-recovery':'detail-connection-recovery');
-    holdReads.add('/v1/drive/connection');setState({driveMode:'ok'});await click('Retry connection status');
-    await waitUntil(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Retry connection status')?.disabled`,'pending retry disabled');
-    await releaseReads();await waitUntil(`!document.body.innerText.includes('Retry connection status')`,'connection recovered');
+    holdReads.add('/v1/drive/connection');setState({driveMode:'ok'});await waitUntil(`document.querySelector('.drive-status-notice button')?.disabled===false`,'Drive status retry');await evaluate(`document.querySelector('.drive-status-notice button').click()`);
+    await waitUntil(`document.querySelector('.drive-status-notice button')?.disabled`,'pending retry disabled');
+    await releaseReads();await waitUntil(`!document.querySelector('.drive-status-notice')`,'connection recovered');
   }
   setState({brandFails:true});await navigate('/projects/test_project');await waitUntil(`!!document.querySelector('.create-content-chooser')`,'creation chooser');
   await evaluate(`document.querySelector('.create-content-chooser').open=true`);await waitFor('Writing preferences');

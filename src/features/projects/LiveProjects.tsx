@@ -109,10 +109,10 @@ function AccountWorkspace({ route, api }: { route: string; api: StudioApi }) {
   }
   return (
     <div ref={motion}>
-      {error && <div className={route === "connections" ? "mb-6 flex flex-wrap items-center justify-between gap-4 border-0 border-l-2 border-solid border-[var(--warning)] py-2 pl-4 text-sm text-[var(--warning)]" : "inline-notice"} role="alert"><p>{error} New work is paused until account access can be checked.</p><Button variant="outline" onClick={() => setRefresh(value => value + 1)}>Retry access check</Button></div>}
+      {error && <div className={route === "connections" ? "mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-solid border-border p-4 text-sm text-[var(--warning)]" : "inline-notice"} role="alert"><p>{error} New work is paused until account access can be checked.</p><Button variant="outline" onClick={() => setRefresh(value => value + 1)}>Try again</Button></div>}
       {usesDrive && (connectionError || (!connection && route !== "projects")) && !(route === "projects" && driveRecoveryVisible) && (
         <div
-          className={route === "connections" ? "mb-6 flex flex-wrap items-center justify-between gap-4 border-0 border-l-2 border-solid border-[var(--warning)] py-2 pl-4 text-sm text-[var(--warning)]" : "drive-status-notice"}
+          className="drive-status-notice"
           role={connectionError ? "alert" : "status"}
         >
           <p>
@@ -120,11 +120,11 @@ function AccountWorkspace({ route, api }: { route: string; api: StudioApi }) {
               ? "We could not check Google Drive. Drive actions are paused; your other work is available."
               : "Checking Google Drive. Your other work is available."}
           </p>
-          <Button variant="outline" disabled={!connectionError} onClick={() => setConnectionRefresh(value => value + 1)}>Retry connection status</Button>
+          <Button variant="outline" disabled={!connectionError} onClick={() => setConnectionRefresh(value => value + 1)}>Try again</Button>
         </div>
       )}
       {access && route !== "project" && route !== "usage" && (
-        <div className={route === "connections" ? "mb-6 flex flex-wrap items-center justify-between gap-4 border-0 border-l-2 border-solid border-[var(--warning)] py-2 pl-4 text-sm" : "generation-access-notice"} role="status">
+        <div className={route === "connections" ? "mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-solid border-border p-4 text-sm [&_strong]:font-medium" : "generation-access-notice"} role="status">
           <div><strong>{access.title}</strong><p>{access.detail}</p></div>
           <Button variant="outline" asChild><a href="/usage">View access details</a></Button>
         </div>
@@ -142,7 +142,7 @@ function AccountWorkspace({ route, api }: { route: string; api: StudioApi }) {
             onChange={() => setConnectionRefresh((value) => value + 1)}
           />
         ) : connectionError ? (
-          <><div className="page-heading"><div><h1>Connections</h1><p>Riflo only sees the videos you choose. Your other files stay private.</p></div></div><section className="border-0 border-t border-solid border-border py-8"><h2>Google Drive</h2><p className="mt-2 text-sm">Connection status unavailable</p><p className="mt-4 text-sm text-muted-foreground">Retry the connection check above to manage Google Drive.</p></section></>
+          <><div className="page-heading"><div><h1>Connections</h1><p>Riflo only sees the videos you choose. Your other files stay private.</p></div></div><section className="border-0 border-t border-solid border-border py-8"><h2>Google Drive</h2><p className="mt-2 text-sm">Connection status unavailable</p><p className="mt-4 text-sm text-muted-foreground">Try again above to manage Google Drive.</p></section></>
         ) : (
           <PageSkeleton kind="connections" />
         )

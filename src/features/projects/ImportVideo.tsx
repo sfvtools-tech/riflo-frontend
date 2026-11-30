@@ -176,15 +176,15 @@ export function ImportVideo({
       if (!controller.signal.aborted) {
         const exceeded = cause instanceof ApiError && cause.status === 403 && cause.code === "allowance_exceeded";
         setQuota(exceeded ? cause.allowance ?? true : null);
-        setError(cause instanceof ApiError ? errorMessage(cause) : "We couldn’t confirm whether your import started.");
+        setError(cause instanceof ApiError ? errorMessage(cause) : "We could not confirm whether your import started.");
         if (!persisted && !hadPending) {
           setUncertain(false);
-          setError("We couldn’t save your import request in this browser. Free up browser storage, then try again.");
+          setError("We could not save your import request in this browser. Free up browser storage, then try again.");
         } else if (canReleaseSubmission(cause, "import", hadPending)) {
           try {
             pending.clear(intent);
           } catch {
-            setError("We couldn’t clear the saved request in this browser. Check its status before choosing another video.");
+            setError("We could not clear the saved request in this browser. Check its status before choosing another video.");
             return;
           }
           setUncertain(false);
@@ -237,7 +237,7 @@ export function ImportVideo({
               key={key}
               data-selected={source === key}
               data-unavailable={!available[key].configured}
-              className="has-checked:border-primary has-checked:bg-secondary has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:outline-offset-3 has-focus-visible:outline-ring forced-colors:has-focus-visible:outline-[Highlight] motion-reduce:transition-none"
+              className="has-checked:border-primary has-checked:bg-secondary has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:outline-offset-2has-focus-visible:outline-ring forced-colors:has-focus-visible:outline-[Highlight] motion-reduce:transition-none"
             >
               <input
                 className="accent-primary"
@@ -266,15 +266,15 @@ export function ImportVideo({
           <div className="inline-notice">
             <p>Google Drive status is unavailable. Check it again or choose YouTube.</p>
             <Button variant="outline" disabled={checkingAccess} onClick={onConnectionRefresh}>
-              {checkingAccess ? "Checking connection…" : "Retry connection status"}
+              {checkingAccess ? "Checking connection…" : "Try again"}
             </Button>
           </div>
         ) : source === "drive" && !connection?.connected ? (
           <div className="inline-notice">
             <strong>Connect your Google Drive first</strong>
-            <p>A shared link alone does not grant access to a private file.</p>
+            <p>A shared link alone does not grant access to a private file</p>
             <a className="text-link" href="/connections">
-              Go to connections <ChevronRight size={16} aria-hidden="true" />
+              Go to connections <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
             </a>
           </div>
         ) : (
@@ -290,13 +290,13 @@ export function ImportVideo({
                   htmlFor={source === "drive" ? "drive-link" : "youtube-link"}
                 >
                   {source === "drive"
-                    ? "Paste a Google Drive video link"
-                    : "Paste a YouTube video link"}
+                    ? "Google Drive link"
+                    : "YouTube link"}
                 </FieldLabel>
                 <div className="link-field max-[601px]:grid! max-[601px]:grid-cols-2">
                   <div className="contents min-[601px]:relative min-[601px]:block min-[601px]:min-w-0 min-[601px]:flex-1">
                     <Input
-                      className={source === "drive" && pickerConfigured() ? "col-span-2 h-13 rounded-xl px-4 shadow-none min-[601px]:pr-48" : "col-span-2 h-13 rounded-xl px-4 shadow-none"}
+                      className={source === "drive" && pickerConfigured() ? "col-span-2 h-11 rounded-lg px-4 shadow-none min-[601px]:pr-48" : "col-span-2 h-11 rounded-lg px-4 shadow-none"}
                       id={source === "drive" ? "drive-link" : "youtube-link"}
                       type="url"
                       value={link}
@@ -322,18 +322,18 @@ export function ImportVideo({
                       <Button
                         type="button"
                         variant="secondary"
-                        className="min-w-0 rounded-lg whitespace-normal px-2 leading-4 min-[601px]:absolute min-[601px]:inset-y-1 min-[601px]:right-1 min-[601px]:w-44 min-[601px]:px-3 min-[601px]:leading-5 min-[601px]:whitespace-nowrap"
+                        className="min-w-0 rounded-lg whitespace-normal px-2 leading-4 min-[601px]:absolute min-[601px]:inset-y-0 min-[601px]:right-0 min-[601px]:w-44 min-[601px]:rounded-l-none min-[601px]:border-input min-[601px]:px-3 min-[601px]:leading-5 min-[601px]:whitespace-nowrap"
                         aria-label="Choose from Google Drive"
                         disabled={busy || uncertain || !canImport}
                         onClick={pick}
                       >
-                        <FolderOpen aria-hidden="true" className="hidden size-4 min-[601px]:block" />
+                        <FolderOpen aria-hidden="true" strokeWidth={1.5} className="hidden size-4 min-[601px]:block" />
                         <span>Choose from Drive</span>
                       </Button>
                     )}
                   </div>
                   <Button
-                    className={source === "drive" && pickerConfigured() ? "min-w-0 rounded-lg min-[601px]:h-13 min-[601px]:rounded-xl min-[601px]:px-5 max-[601px]:whitespace-normal! max-[601px]:px-2 max-[601px]:leading-4" : "col-span-2 rounded-lg min-[601px]:h-13 min-[601px]:rounded-xl min-[601px]:px-5"}
+                    className={source === "drive" && pickerConfigured() ? "min-w-0 rounded-lg min-[601px]:px-5 max-[601px]:whitespace-normal! max-[601px]:px-2 max-[601px]:leading-4" : "col-span-2 rounded-lg min-[601px]:px-5"}
                     disabled={busy || uncertain || !canImport}
                     aria-busy={busy || undefined}
                   >
@@ -343,7 +343,7 @@ export function ImportVideo({
                 <FieldDescription className="m-0 leading-relaxed" id="source-link-help">
                   {source === "drive"
                     ? pickerConfigured()
-                      ? "If Riflo cannot access it, select the same file in the Drive Picker first."
+                      ? "If Riflo cannot open the link, use Choose from Drive"
                       : "Use a video already shared with Riflo. If access fails, check the file’s permissions or choose another source."
                     : "Use a video you own or have permission to reuse. Public or unlisted videos only; no sign-in, live or age-restricted videos."}
                 </FieldDescription>
@@ -353,15 +353,15 @@ export function ImportVideo({
         )}
         {selection && uncertain && (!busy || confirming) && (
           <div className="source-confirm">
-            <span className="round-icon"><Icon name="play" /></span>
+            <span className="round-icon"><Icon name="play" size={16} /></span>
             <div>
               <p className="eyebrow">{source === "youtube" ? "YouTube" : "Google Drive"}</p>
               <strong>{selection.details?.name ?? "Your saved video"}</strong>
               <p className="saved-source-url">{link}</p>
-              <p>Check this saved import before starting another.</p>
+              <p>Check this saved import before starting another</p>
             </div>
             <Button disabled={busy} onClick={submit}>
-              {busy ? "Checking import status…" : "Check import status"} <ChevronRight size={16} aria-hidden="true" />
+              {busy ? "Checking import status…" : "Check import status"}
             </Button>
           </div>
         )}
