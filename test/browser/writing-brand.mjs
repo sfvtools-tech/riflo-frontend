@@ -87,7 +87,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
           ['textarea','#brand-audience',null],['input','#brand-name','#brand-avoid'],
           ['select','#brand-language','.brand-voice-suggestions button:last-child'],
           ['suggestion','.brand-voice-suggestions button:first-of-type','#brand-voice'],
-          ['save','.brand-save-row [type=submit]','#brand-description'],
+          ['save','.brand-save-row [type=submit]','#brand-colour-accent'],
         ]) {
           const bounds=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {width:r.width,height:r.height}})()`);
           if(previous) {
@@ -165,7 +165,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   await currentSection('/settings/brand');
   assert.equal(await evaluate(`window.__settingsRail===document.querySelector('.sidebar')`),true,'Switching settings sections preserves the studio shell');
   assert.equal(await evaluate(`document.querySelectorAll('.brand-settings details').length`),0,'Brand preferences use visible sections');
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.brand-section > h3')).map(heading=>heading.textContent)`),['Writing preferences','Writing references','Brand context']);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.brand-section > h3')).map(heading=>heading.textContent)`),['Writing preferences','Writing references','Brand context','Visual brand']);
   assert.equal(await evaluate(`document.querySelector('.brand-settings').textContent.includes('Optional defaults for future written content.')`),false,'Brand has no redundant introductory copy');
   for(const id of ['brand-audience','brand-voice','brand-writingExample','brand-avoid','brand-name','brand-description']) {
     assert.equal(await evaluate(`document.getElementById('${id}').checkVisibility()`),true,`${id} is available without expanding a section`);

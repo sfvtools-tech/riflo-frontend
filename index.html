@@ -5,21 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#F8F6F2" />
-    <script>
-      (() => {
-        let preference = "system";
-        try {
-          const stored = localStorage.getItem("riflo:appearance");
-          if (["system", "light", "dark"].includes(stored)) preference = stored;
-        } catch {}
-        const theme = preference === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : preference;
-        document.documentElement.dataset.appearance = preference;
-        document.documentElement.dataset.theme = theme;
-        document.documentElement.style.colorScheme = theme;
-        document.documentElement.style.backgroundColor = theme === "dark" ? "#171614" : "#F8F6F2";
-        document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#171614" : "#F8F6F2";
-      })();
-    </script>
+    <script src="/appearance-init.js"></script>
     <meta
       name="description"
       content="Riflo turns one video into X posts, LinkedIn posts, a blog, a newsletter, a carousel and a short video."

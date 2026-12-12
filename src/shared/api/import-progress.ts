@@ -1,16 +1,19 @@
+import { isNonNegativeInt, isOneOf, isPositiveInt, isRecord } from "../lib/validate.ts";
+
+export const importStages = ["download", "prepare", "upload", "transcribe"] as const;
+export type ImportStage = (typeof importStages)[number];
+
 export type ImportProgress = {
   attempt: number;
-  stage: "download" | "prepare" | "upload" | "transcribe";
+  stage: ImportStage;
   transferredBytes: number;
   totalBytes: number | null;
 };
 
 export function readImportProgress(value: unknown): ImportProgress | null {
-  const p = value as ImportProgress | null;
-  if (!p || !Number.isSafeInteger(p.attempt) || p.attempt < 1 ||
-      !["download", "prepare", "upload", "transcribe"].includes(p.stage) ||
-      !Number.isSafeInteger(p.transferredBytes) || p.transferredBytes < 0 ||
-      (p.totalBytes !== null && (!Number.isSafeInteger(p.totalBytes) || p.totalBytes <= 0 || p.totalBytes < p.transferredBytes)) ||
-      (["prepare", "transcribe"].includes(p.stage) && (p.transferredBytes !== 0 || p.totalBytes !== null))) return null;
-  return p;
+  if (!isRecord(value) || !isPositiveInt(value.attempt) || !isOneOf(value.stage, importStages) ||
+      !isNonNegativeInt(value.transferredBytes) ||
+      (value.totalBytes !== null && (!isPositiveInt(value.totalBytes) || value.totalBytes < value.transferredBytes)) ||
+      (["prepare", "transcribe"].includes(value.stage) && (value.transferredBytes !== 0 || value.totalBytes !== null))) return null;
+  return value as ImportProgress;
 }

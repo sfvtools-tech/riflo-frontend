@@ -1,28 +1,35 @@
 import { ChevronRight, CircleAlert, RotateCcw } from "lucide-react";
+import { Icon } from "../../shared/ui/Icon";
 import { Sheets } from "../../shared/ui/Sheets";
-import { CreationOptions, CreationControlsSummary, type SourceDraft } from './GenerationControls';
-import { buildControls, resolvedFields, threadMaximum, type GenerationDefaults, type GenerationControls } from './generation-controls';
+import { CreationOptions, CreationControlsSummary } from './GenerationControls';
+import { buildControls, resolvedFields, threadMaximum, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
 import { retentionRefreshDelay } from "./retention";
 import { createId } from "../../shared/lib/id";
-import { Button } from "../../components/ui/button";
-import { pendingRetry } from "./pending-retry";
+import { pluralize } from "../../shared/lib/format";
+import { Button } from "@/components/ui/button";
+import { pendingRetry, readSessionStorage } from "./pending-retry";
 import { createPortal } from "react-dom";
 import { ContentFormatIcon, CreateContentChooser } from "./CreateContentChooser";
 import { useReadyMotion } from "../../shared/ui/motion";
 import { SavedContentSkeleton } from "../../shared/ui/PageSkeleton";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   errorMessage,
+  isAbortError,
+  isAccessDenied,
   type StudioApi,
 } from "../../shared/api/client";
 import { useSession } from "../../shared/auth/session";
-import type { Project } from "./project-response";
+import { importPending, transcriptionStageMessages, type Project } from "./project-response";
 import {
+  batchActive,
+  formatSingularLabel,
   formats,
   generationHeadline,
   generationWasReset,
   generationFailureMessage,
+  isTranscriptionBatch,
   pendingBatch,
   readGenerationResults,
   readBatch,
@@ -35,85 +42,96 @@ import {
   type Format,
 } from "./generation-response";
 import { observeOperation } from "./observe-operation";
-import { canReleaseSubmission } from "./submission-response";
+import { canReleaseSubmission, confirmDiscardPending } from "./submission-response";
 import { OutputReader } from "./OutputReader";
 import { WritingPreferences } from "../brand/WritingPreferences";
-import { type BrandRequest } from "../brand/brand-response";
+import { emptyWritingPreference, writingBrand, type WritingPreferenceDraft } from "../brand/brand-response";
 import { accessMessage } from "../account/access-message";
 
-const formatNames: Record<Format, string> = {
-  x_posts: "X post", linkedin_posts: "LinkedIn post", blogs: "Blog",
-  newsletters: "Newsletter", carousels: "Carousel", short_videos: "Short video",
-};
+const emptyTextControls: SourceDraft = { focus: "", start: "", end: "" };
 export function GenerationPanel({
   api,
   project,
+  createMount = null,
 }: {
   api: StudioApi;
   project: Project;
+  createMount?: HTMLElement | null;
 }) {
   const { user } = useSession();
+  const creationFormId = useId();
   const [controlEdits, setControlEdits] = useState<GenerationDefaults>({});
   const [sourceDrafts, setSourceDrafts] = useState<Partial<Record<Format, SourceDraft>>>({});
   const [controlError, setControlError] = useState("");
-  useEffect(() => { if (controlError) document.getElementById("generation-control-error")?.focus(); }, [controlError]);
+  const controlErrorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (controlError) controlErrorRef.current?.focus(); }, [controlError]);
   const [creationOpen, setCreationOpen] = useState(false);
   const [selectedFormat, setSelectedFormat] = useState<Format | null>(null);
-  // Keep visited editors mounted for drafts; unvisited formats need no hidden fields.
-  const [brandRequests, setBrandRequests] = useState<Partial<Record<Format, BrandRequest>>>({});
-  const brandSetters = useMemo(() => Object.fromEntries(formats.map(([format]) => [format,
-    (value: BrandRequest | undefined) => setBrandRequests(current => ({ ...current, [format]: value })),
-  ])) as Record<Format, (value: BrandRequest | undefined) => void>, []);
-  const [preferenceVersion, setPreferenceVersion] = useState(0);
+  const [writingDrafts, setWritingDrafts] = useState<Partial<Record<Format, WritingPreferenceDraft>>>({});
   const [accessRefresh, setAccessRefresh] = useState(0);
   const [clock, setClock] = useState(Date.now);
+  const storage = useMemo(readSessionStorage, []);
   const pending = useMemo(
-    () => pendingBatch(sessionStorage, user!.uid, project.id),
-    [user, project.id],
+    () => pendingBatch(storage, user!.uid, project.id),
+    [storage, user, project.id],
   );
-  const transcriptPending = useMemo(() => pendingRetry(sessionStorage, user!.uid, project.id, "transcription"), [user, project.id]);
+  const transcriptPending = useMemo(() => pendingRetry(storage, user!.uid, project.id, "transcription"), [storage, user, project.id]);
   const [transcriptRequest, setTranscriptRequest] = useState(() => transcriptPending.read());
   const submitting = useRef(false);
+  const transcriptSubmitting = useRef(false);
   const focusCreationFeedback = useRef(false);
   const handoffCreationFocus = useRef(false);
-  const acceptedCreationId = useRef<string | null>(null);
+  const [acceptedCreationId, setAcceptedCreationId] = useState<string | null>(null);
+  const [acceptedTranscriptId, setAcceptedTranscriptId] = useState<string | null>(null);
   const [request, setRequest] = useState(() => pending.read());
   const [batch, setBatch] = useState<Batch | null>(() => api.snapshot(`/v1/projects/${project.id}/generation`, readBatch));
-  const [savedOutputs, setOutputs] = useState<Output[]>(() => api.snapshot(`/v1/projects/${project.id}/outputs`, value => readOutputs(value, project.id)) ?? []);
-  const outputs = savedOutputs.filter(output => Date.parse(output.expiresAt) > Math.max(clock, Date.now()));
+  const [initialOutputs] = useState(() => api.snapshot(`/v1/projects/${project.id}/outputs`, value => readOutputs(value, project.id)));
+  const [savedOutputs, setOutputs] = useState<Output[]>(() => initialOutputs ?? []);
+  const outputs = useMemo(() => {
+    const now = Math.max(clock, Date.now());
+    return savedOutputs.filter(output => Date.parse(output.expiresAt) > now);
+  }, [savedOutputs, clock]);
   const [availability, setAvailability] = useState<Availability | null>(() => api.snapshot(`/v1/projects/${project.id}/generation/availability`, readAvailability));
   const availabilityOperation = useRef<AbortController | null>(null);
   const availabilityCheckedAt = useRef(0);
   const [availabilityError, setAvailabilityError] = useState("");
   const [checkingAvailability, setCheckingAvailability] = useState(true);
-  const [loaded, setLoaded] = useState(() => api.snapshot(`/v1/projects/${project.id}/outputs`, value => readOutputs(value, project.id)) !== null);
+  const [loaded, setLoaded] = useState(() => initialOutputs !== null);
   const [outputsKnown, setOutputsKnown] = useState(loaded);
   const [error, setError] = useState("");
   const [observationRetrying, setObservationRetrying] = useState(false);
   const [submissionError, setSubmissionError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [acceptedBatchId, setAcceptedBatchId] = useState<string | null>(() => {
-    const saved = api.snapshot(`/v1/projects/${project.id}/generation`, readBatch);
-    return saved && ["queued", "transcribing", "generating"].includes(saved.status) ? saved.id : null;
-  });
+  const [transcriptError, setTranscriptError] = useState("");
+  const [transcriptBusy, setTranscriptBusy] = useState(false);
+  const [acceptedBatchId, setAcceptedBatchId] = useState<string | null>(() => batchActive(batch) ? batch!.id : null);
   const [refresh, setRefresh] = useState(0);
+  const latestRefresh = useRef(refresh);
+  latestRefresh.current = refresh;
+  const minAcceptedRefresh = useRef(0);
   const [emptyCreateMount, setEmptyCreateMount] = useState<HTMLDivElement | null>(null);
-  const [createMount, setCreateMount] = useState<HTMLElement | null>(null);
   const [viewRequest, setViewRequest] = useState<{ feature: Format; sequence: number } | null>(null);
-  useEffect(() => { setCreateMount(document.getElementById("project-create-content")); }, []);
   const operation = useRef<AbortController | null>(null);
-  useEffect(() => () => operation.current?.abort(), []);
+  const transcriptOperation = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    operation.current?.abort();
+    transcriptOperation.current?.abort();
+  }, []);
   useEffect(() => {
     let snapshot = { batch, outputs, known: outputsKnown };
     return observeOperation(api, async (signal, notice) => {
       const [progress, saved] = await readGenerationResults(api, project.id, signal, snapshot, notice);
       const failures = [progress, saved].filter(result => result.status === "rejected");
-      const denial = failures.find(result => result.reason instanceof ApiError && [401, 403, 404].includes(result.reason.status));
-      if (denial) { setBatch(null); setOutputs([]); setOutputsKnown(false); throw denial.reason; }
+      const denial = failures.find(result => isAccessDenied(result.reason));
+      if (denial) { setBatch(null); setOutputs([]); setOutputsKnown(false); setAvailability(null); setAcceptedCreationId(null); setAcceptedTranscriptId(null); throw denial.reason; }
       if (saved.status === "fulfilled") { setOutputs(saved.value); setOutputsKnown(true); }
       if (progress.status === "fulfilled") {
         setBatch(progress.value);
-        if (progress.value && ["queued", "transcribing", "generating"].includes(progress.value.status)) setAcceptedBatchId(progress.value.id);
+        if (batchActive(progress.value)) setAcceptedBatchId(progress.value!.id);
+        if (refresh >= minAcceptedRefresh.current) {
+          setAcceptedCreationId(null);
+          setAcceptedTranscriptId(current => current && progress.value?.id === current && !batchActive(progress.value) ? current : null);
+        }
       }
       snapshot = {
         batch: progress.status === "fulfilled" ? progress.value : snapshot.batch,
@@ -123,14 +141,30 @@ export function GenerationPanel({
       setLoaded(true);
       if (failures.length) throw failures[0]!.reason;
       const next = progress.status === "fulfilled" ? progress.value : null;
-      return next && ["queued", "transcribing", "generating"].includes(next.status)
-        ? { projectId: project.id, kind: "generation", id: next.id } : null;
+      return batchActive(next)
+        ? { projectId: project.id, kind: "generation", id: next!.id } : null;
     }, (cause, retrying) => {
       setError(cause === null ? "" : `${errorMessage(cause)}${retrying ? " Checking progress again automatically." : ""}`);
       setObservationRetrying(retrying);
+      if (cause && !retrying) { setAcceptedCreationId(null); setAcceptedTranscriptId(null); }
       if (cause) setLoaded(true);
     });
-  }, [api, project.id, pending, refresh, accessRefresh, project.status]);
+  }, [api, project.id, refresh, project.status]);
+  const refreshAll = () => { setAccessRefresh(value => value + 1); setRefresh(value => value + 1); };
+  const availabilityDeadlines = [
+    availability?.lifecycle?.nextChangeAt,
+    availability?.lifecycle?.trial.expiresAt,
+    availability?.sourceExpiresAt,
+    availability?.transcriptExpiresAt,
+    availability?.access.active ? availability.access.expiresAt : null,
+  ];
+  const availabilityExpired = () => {
+    const now = Math.max(clock, Date.now());
+    return availabilityDeadlines.some(value => {
+      const time = value ? Date.parse(value) : NaN;
+      return time > availabilityCheckedAt.current && time <= now;
+    });
+  };
   const refreshAvailability = useCallback((blocking: boolean) => {
     // Focus and visibility can arrive together; keep the current read in flight.
     if (!blocking && availabilityOperation.current) return;
@@ -142,7 +176,13 @@ export function GenerationPanel({
     api(`/v1/projects/${project.id}/generation/availability`, controller.signal)
       .then(readAvailability)
       .then(value => { if (!controller.signal.aborted) { availabilityCheckedAt.current = checkedAt; setAvailability(value); setAvailabilityError(""); setCheckingAvailability(false); } })
-      .catch(cause => { if (!controller.signal.aborted) { setAvailabilityError(errorMessage(cause)); setCheckingAvailability(false); } })
+      .catch(cause => {
+        if (!isAbortError(cause, controller.signal)) {
+          if (isAccessDenied(cause)) setAvailability(null);
+          setAvailabilityError(errorMessage(cause));
+          setCheckingAvailability(false);
+        }
+      })
       .finally(() => { if (availabilityOperation.current === controller) availabilityOperation.current = null; });
   }, [api, project.id]);
   useEffect(() => {
@@ -166,7 +206,7 @@ export function GenerationPanel({
   useEffect(() => {
     if (checkingAvailability) return;
     // A response may cross its own deadline in flight; revalidate once after that boundary.
-    const delay = availabilityExpired() && !availabilityError ? 0 : retentionRefreshDelay([availability?.lifecycle?.nextChangeAt, availability?.lifecycle?.trial.expiresAt, availability?.sourceExpiresAt, availability?.transcriptExpiresAt, availability?.access.active ? availability.access.expiresAt : null, ...savedOutputs.map(output => output.expiresAt)], Date.now());
+    const delay = availabilityExpired() && !availabilityError ? 0 : retentionRefreshDelay([...availabilityDeadlines, ...savedOutputs.map(output => output.expiresAt)], Date.now());
     if (delay === null) { return; }
     const timer = setTimeout(() => {
       setClock(Date.now());
@@ -179,7 +219,7 @@ export function GenerationPanel({
   const settled = useRef<string | null>(null);
   useEffect(() => {
     if (!batch) return;
-    if (["queued", "transcribing", "generating"].includes(batch.status)) {
+    if (batchActive(batch)) {
       observedActive.current = batch.id;
     } else if (settled.current !== batch.id && (observedActive.current === batch.id || acceptedBatchId === batch.id || availability?.activeBatch)) {
       settled.current = batch.id;
@@ -187,56 +227,65 @@ export function GenerationPanel({
     }
   }, [batch, acceptedBatchId, availability?.activeBatch]);
   async function start(feature?: Format) {
-    if (busy || submitting.current) { return; }
-    if (!request && !pending.read() && (!feature || availabilityExpired() || !canGenerate || active || !availableFor(feature))) { return; }
+    if (busy || submitting.current || transcriptBusy || transcriptSubmitting.current) { return; }
+    const savedPending = request ?? pending.read();
+    if (!savedPending && (!feature || availabilityExpired() || !canGenerate || active || !availableFor(feature))) { return; }
     let controls: GenerationControls | undefined;
-    if (!request && !pending.read() && availability?.controls?.available && feature) {
+    if (!savedPending && availability?.controls?.available && feature) {
       try {
-        controls = buildControls(feature, controlEdits, sourceDrafts[feature] ?? {focus: "", start: "", end: ""}, project.source.durationSeconds);
+        controls = buildControls(feature, controlEdits, sourceDrafts[feature] ?? emptyTextControls, project.source.durationSeconds, availability.controls);
       } catch (cause) {
         setControlError(errorMessage(cause));
         return;
       }
     }
+    const writingDraft = feature && feature !== "short_videos" ? writingDrafts[feature] : undefined;
+    const brand = writingDraft ? writingBrand(writingDraft.mode, writingDraft.edits) : undefined;
+    const next = savedPending ?? { key: createId(), selection: { [feature!]: 1 }, ...(controls ? { controls } : {}), ...(brand ? { brand } : {}) };
+    try {
+      // Keep the same request when a response is lost, including after a reload.
+      pending.save(next);
+    } catch {
+      setSubmissionError("We could not save your request in this browser. Free up browser storage, then try again.");
+      return;
+    }
     operation.current?.abort();
     const controller = new AbortController();
     operation.current = controller;
+    const { signal } = controller;
     submitting.current = true;
     focusCreationFeedback.current = outputs.length === 0;
-    handoffCreationFocus.current = true;
+    handoffCreationFocus.current = focusCreationFeedback.current;
     setCreationOpen(false);
     setBusy(true);
     setSubmissionError(""); setControlError("");
-    const hadPending = request !== null || pending.read() !== null;
-    let submittedKey: string | undefined;
     try {
-      const next = request ?? pending.read() ?? { key: createId(), selection: { [feature!]: 1 }, ...(controls ? {controls} : {}), ...(feature && feature !== "short_videos" && brandRequests[feature] ? { brand: brandRequests[feature] } : {}) };
-      // Keep the same request when a response is lost, including after a reload.
-      submittedKey = next.key;
-      pending.save(next);
       setRequest(next);
-      await api.submit(`/v1/projects/${project.id}/generate`, controller.signal, {
-        key: next.key, body: { outputs: next.selection, ...(next.controls ? {controls:next.controls} : {}), ...(next.brand ? { brand: next.brand } : {}) },
+      await api.submit(`/v1/projects/${project.id}/generate`, signal, {
+        key: next.key, body: { outputs: next.selection, ...(next.controls ? { controls: next.controls } : {}), ...(next.brand ? { brand: next.brand } : {}) },
       }, accepted => {
-        acceptedCreationId.current = accepted.id;
+        minAcceptedRefresh.current = latestRefresh.current + 1;
+        setAcceptedCreationId(accepted.id);
         setAcceptedBatchId(accepted.id);
         setCheckingAvailability(true);
-        pending.clear(next.key);
+        try { pending.clear(next.key); } catch { /* Already accepted on server. */ }
         setRequest(null);
-        setPreferenceVersion(value => value + 1);
+        setWritingDrafts({});
         setControlEdits({}); setSourceDrafts({}); setControlError("");
-        setAccessRefresh(value => value + 1);
-        setRefresh(value => value + 1);
+        refreshAll();
       }, true);
     } catch (cause) {
-      if (!controller.signal.aborted) {
+      if (!isAbortError(cause, signal)) {
         setSubmissionError(errorMessage(cause));
-        if (!submittedKey) setControlError(errorMessage(cause));
-        if (canReleaseSubmission(cause, "generation", hadPending)) {
-          if (submittedKey) pending.clear(submittedKey);
+        if (canReleaseSubmission(cause, "generation", savedPending !== null)) {
+          try {
+            pending.clear(next.key);
+          } catch {
+            setSubmissionError("We could not clear the saved request in this browser. Check its status before trying again.");
+            return;
+          }
           setRequest(null);
-          setAccessRefresh((value) => value + 1);
-          setRefresh(value => value + 1);
+          refreshAll();
         } else if (
           cause instanceof ApiError &&
           cause.status === 409 &&
@@ -246,61 +295,99 @@ export function GenerationPanel({
         }
       }
     } finally {
-      if (!controller.signal.aborted) { setBusy(false); submitting.current = false; }
+      if (operation.current === controller) operation.current = null;
+      if (!signal.aborted) { setBusy(false); submitting.current = false; }
     }
   }
   async function retryTranscript() {
-    if (submitting.current || busy || (!transcriptRequest && !availability?.transcription?.retryAvailable)) return;
-    const controller = new AbortController();
-    operation.current?.abort();
-    operation.current = controller;
-    submitting.current = true;
-    setBusy(true);
-    setSubmissionError("");
-    const hadPending = transcriptPending.read() !== null;
-    const key = transcriptRequest ?? transcriptPending.read() ?? createId();
+    if (transcriptSubmitting.current || transcriptBusy || busy || submitting.current || (!transcriptRequest && !availability?.transcription?.retryAvailable)) return;
+    const savedPending = transcriptPending.read();
+    const key = transcriptRequest ?? savedPending ?? createId();
     try {
       transcriptPending.save(key);
+    } catch {
+      setTranscriptError("We could not save your request in this browser. Free up browser storage, then try again.");
+      return;
+    }
+    const controller = new AbortController();
+    transcriptOperation.current?.abort();
+    transcriptOperation.current = controller;
+    const { signal } = controller;
+    transcriptSubmitting.current = true;
+    setTranscriptBusy(true);
+    setTranscriptError("");
+    try {
       setTranscriptRequest(key);
-      await api.submit(`/v1/projects/${project.id}/retry-transcription`, controller.signal, { key, body: {} }, accepted => {
+      await api.submit(`/v1/projects/${project.id}/retry-transcription`, signal, { key, body: {} }, accepted => {
+        minAcceptedRefresh.current = latestRefresh.current + 1;
+        setAcceptedTranscriptId(accepted.id);
         setAcceptedBatchId(accepted.id);
         setCheckingAvailability(true);
-        transcriptPending.clear(key);
+        try { transcriptPending.clear(key); } catch { /* Already accepted on server. */ }
         setTranscriptRequest(null);
-        setAccessRefresh(value => value + 1);
-        setRefresh(value => value + 1);
+        refreshAll();
       }, true);
     } catch (cause) {
-      if (!controller.signal.aborted) {
-        setSubmissionError(errorMessage(cause));
-        if (canReleaseSubmission(cause, "transcription", hadPending)) {
-          transcriptPending.clear(key);
+      if (!isAbortError(cause, signal)) {
+        setTranscriptError(errorMessage(cause));
+        if (canReleaseSubmission(cause, "transcription", savedPending !== null)) {
+          try {
+            transcriptPending.clear(key);
+          } catch {
+            setTranscriptError("We could not clear the saved request in this browser. Check its status before trying again.");
+            return;
+          }
           setTranscriptRequest(null);
         }
-        setAccessRefresh(value => value + 1);
-        setRefresh(value => value + 1);
+        refreshAll();
       }
     } finally {
-      if (!controller.signal.aborted) { setBusy(false); submitting.current = false; }
+      if (transcriptOperation.current === controller) transcriptOperation.current = null;
+      if (!signal.aborted) { setTranscriptBusy(false); transcriptSubmitting.current = false; }
     }
   }
-  const availabilityExpired = () => [availability?.lifecycle?.nextChangeAt, availability?.lifecycle?.trial.expiresAt, availability?.sourceExpiresAt, availability?.transcriptExpiresAt, availability?.access.active ? availability.access.expiresAt : null]
-    .some(value => value && Date.parse(value) > availabilityCheckedAt.current && Date.parse(value) <= Math.max(clock, Date.now()));
+  function discardRequest() {
+    if (submitting.current || busy || transcriptBusy || !request || !confirmDiscardPending()) return;
+    try {
+      pending.clear(request.key);
+    } catch {
+      setSubmissionError("We could not clear the saved request in this browser. Check its status before trying again.");
+      return;
+    }
+    setRequest(null);
+    setSubmissionError("");
+  }
+  function discardTranscriptRequest() {
+    if (transcriptSubmitting.current || transcriptBusy || busy || !transcriptRequest || !confirmDiscardPending()) return;
+    try {
+      transcriptPending.clear(transcriptRequest);
+    } catch {
+      setTranscriptError("We could not clear the saved request in this browser. Check its status before trying again.");
+      return;
+    }
+    setTranscriptRequest(null);
+    setTranscriptError("");
+  }
   const canGenerate = !availabilityExpired() && !availabilityError && !checkingAvailability && availability !== null && !availability.activeBatch;
-  const active = !!batch && ["queued", "transcribing", "generating"].includes(batch.status);
+  const active = batchActive(batch);
   const maximumFor = (key: Format) => threadMaximum(key, availability?.controls, controlEdits);
   const costFor = (key: Format) => (availability?.credits?.costs[key] ?? 0) * (maximumFor(key) ?? 1);
-  const threadUnavailable = (key: Format) => key === "x_posts" && availability?.controls?.available && availability.controls.threadAvailable === false && resolvedFields(key, availability.controls, controlEdits).mode === "thread";
+  const isThread = (key: Format) => key === "x_posts" && !!availability?.controls?.available && resolvedFields(key, availability.controls, controlEdits).mode === "thread";
+  const threadUnavailable = (key: Format) => isThread(key) && availability?.controls?.threadAvailable === false;
   const availableFor = (key: Format) => !threadUnavailable(key) && maximumFor(key) !== null && availability?.outputs[key].available === true &&
     (!availability.credits || costFor(key) <= availability.credits.remaining);
   const selectedSummary = formats.filter(([key]) => (request?.selection[key] ?? 0) > 0)
-    .map(([key]) => `${request!.selection[key]} × ${formatNames[key]}`).join(" · ");
-  const latestFormats = batch ? [...new Set(batch.slots.map(slot => formatNames[slot.feature]))].join(" · ") : "";
-  const readyBatch = !busy && !request && !active && !availability?.activeBatch && batch && batch.id === acceptedBatchId && ["completed", "partial"].includes(batch.status) && batch.slots.some(slot => slot.status === "ready" && outputs.some(output => output.id === slot.id)) ? batch : null;
-  const transcriptJob = (batch?.intent === "transcription_retry" || batch?.intent === "import_transcription");
-  const transcriptRecovery = !!transcriptRequest || transcriptJob && active || !request && !busy && !active && ["processing", "failed"].includes(availability?.transcription?.status ?? "");
-  const confirmingGeneration = acceptedCreationId.current !== null && acceptedCreationId.current === acceptedBatchId && batch?.id !== acceptedBatchId;
-  const temporary = busy || !!transcriptRequest || !!request || active || !!availability?.activeBatch || confirmingGeneration;
+    .map(([key]) => `${request!.selection[key]} × ${formatSingularLabel(key)}`).join(" · ");
+  const latestFormats = batch ? [...new Set(batch.slots.map(slot => formatSingularLabel(slot.feature)))].join(" · ") : "";
+  const readyBatch = !busy && !transcriptBusy && !request && !active && !availability?.activeBatch && batch && batch.id === acceptedBatchId && ["completed", "partial"].includes(batch.status) && batch.slots.some(slot => slot.status === "ready" && outputs.some(output => output.id === slot.id)) ? batch : null;
+  const transcriptJob = isTranscriptionBatch(batch);
+  const transcriptionConfigFailed =
+    availability?.transcription?.errorCode === "transcription_configuration_failed" ||
+    (transcriptJob && batch?.status === "failed" && batch.errorCode === "transcription_configuration_failed");
+  const confirmingTranscript = acceptedTranscriptId !== null && acceptedTranscriptId === acceptedBatchId && (batch?.id !== acceptedBatchId || checkingAvailability);
+  const transcriptRecovery = !!transcriptRequest || transcriptBusy || confirmingTranscript || transcriptJob && active || !request && !busy && !active && ["processing", "failed"].includes(availability?.transcription?.status ?? "");
+  const confirmingGeneration = acceptedCreationId !== null && acceptedCreationId === acceptedBatchId && batch?.id !== acceptedBatchId;
+  const temporary = busy || transcriptBusy || confirmingTranscript || !!transcriptRequest || !!request || active || !!availability?.activeBatch || confirmingGeneration;
   const reset = !temporary && generationWasReset(batch);
   const resetMessage = canGenerate && formats.some(([key]) => availableFor(key))
     ? "Previous generation was reset. You can create again."
@@ -308,7 +395,7 @@ export function GenerationPanel({
   const checking = !availability;
   const access = availability && accessMessage(availability.access, availability.lifecycle);
   const exhausted = formats.filter(([key]) => availability?.outputs[key].reason === "allowance_exceeded");
-  const activeFormats = request ? formats.filter(([key]) => (request.selection[key] ?? 0) > 0).map(([key]) => formatNames[key]).join(" · ")
+  const activeFormats = request ? formats.filter(([key]) => (request.selection[key] ?? 0) > 0).map(([key]) => formatSingularLabel(key)).join(" · ")
     : batch?.id === acceptedBatchId ? latestFormats : "";
   const sharedMessage = request && !busy ? "Confirm the pending request before creating more content."
     : transcriptRecovery && temporary ? "Preparing transcript. You can create content when it is ready."
@@ -330,16 +417,16 @@ export function GenerationPanel({
   function viewSaved(feature: Format) {
     setViewRequest(current => ({ feature, sequence: (current?.sequence ?? 0) + 1 }));
   }
-  const sourceNeedsAttention = ["queued", "importing", "failed"].includes(project.status);
+  const sourceNeedsAttention = importPending(project) || project.status === "failed";
   const motion = useReadyMotion(loaded && (!sourceNeedsAttention || outputs.length > 0 || temporary));
+  const generationFeedback = !importPending(project) && !transcriptRecovery && (busy || request || confirmingGeneration || !transcriptJob && (active || availability?.activeBatch || batch?.status === "failed" || (batch?.status === "partial" && !readyBatch)));
   useLayoutEffect(() => {
     if (!focusCreationFeedback.current) return;
     focusCreationFeedback.current = false;
     // The first creation replaces its chooser; retain focus only for this user action.
     motion.current?.querySelector<HTMLElement>(".generation-feedback")?.focus();
-  });
-  const generationFeedback = !["queued", "importing"].includes(project.status) && !transcriptRecovery && (busy || request || confirmingGeneration || !transcriptJob && (active || availability?.activeBatch || batch?.status === "failed" || (batch?.status === "partial" && !readyBatch)));
-  const empty = (!project.preparation || availability?.transcriptAvailable === true) && loaded && outputsKnown && outputs.length === 0 && !temporary && !transcriptRecovery && !generationFeedback && availability?.transcription?.reason !== "transcription_not_retryable";
+  }, [generationFeedback, busy, motion]);
+  const empty = (!project.preparation || availability?.transcriptAvailable === true) && loaded && outputsKnown && outputs.length === 0 && !temporary && !transcriptRecovery && !generationFeedback && !transcriptionConfigFailed && availability?.transcription?.reason !== "transcription_not_retryable";
   // Continue observing saved outputs and pending operations while import owns the page.
   if (sourceNeedsAttention && outputs.length === 0 && !temporary) {
     return loaded && !outputsKnown && error ? <div className="inline-notice" role="alert">
@@ -368,7 +455,7 @@ export function GenerationPanel({
     if (!availability.credits) return "Cost unavailable";
     if (maximumFor(key) === null) return "Choose thread options to see cost";
     const cost = costFor(key);
-    return `${(maximumFor(key) ?? 1) > 1 ? "Up to " : ""}${cost} ${cost === 1 ? "credit" : "credits"}`;
+    return `${(maximumFor(key) ?? 1) > 1 ? "Up to " : ""}${pluralize(cost, "credit")}`;
   }
   const choices = <div className="generation-options">
     {restriction ? <div className="generation-restriction" role="status">
@@ -380,39 +467,48 @@ export function GenerationPanel({
       <Button variant="outline" size="sm" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>
     </div>}
     {!selectedFormat ? <div className="generation-format-grid">
-      {formats.map(([key]) => <button type="button" className="generation-format-tile" aria-label={`Choose ${formatNames[key]}`} data-format={key} key={key}
-        onClick={() => { setSelectedFormat(key); setControlError(""); if (key !== "short_videos") setBrandRequests(current => Object.hasOwn(current, key) ? current : { ...current, [key]: undefined }); }}>
+      {formats.map(([key]) => <button type="button" className="generation-format-tile" aria-label={`Choose ${formatSingularLabel(key)}`} data-format={key} key={key}
+        onClick={() => { setSelectedFormat(key); setControlError(""); setSubmissionError(""); }}>
         <ContentFormatIcon format={key} />
-        <span className="generation-format-tile-copy"><strong>{formatNames[key]}</strong>
+        <span className="generation-format-tile-copy"><strong>{formatSingularLabel(key)}</strong>
           <span>{descriptions[key]}</span><small>{costLabel(key)}</small>
           {formatReason(key) && <small>{formatReason(key)}</small>}
         </span><ChevronRight size={16} strokeWidth={1.5} className="generation-format-chevron" aria-hidden="true" />
       </button>)}
     </div> : <>
-      {availability?.controls?.available && availability.controls.defaultsStatus === "unavailable" && <p role="status" className="state-warning">Saved defaults could not be loaded. Built-in defaults and your explicit choices will be used.</p>}
-      {controlError && <p id="generation-control-error" role="alert" tabIndex={-1} className="state-error">{controlError}</p>}
-      {submissionError && !request && <p role="alert" className="state-error">{submissionError}</p>}
-      {formatReason(selectedFormat) && <div className="generation-restriction" role="status"><p>{formatReason(selectedFormat)}</p>
-        {availability?.credits && costFor(selectedFormat) > availability.credits.remaining && <a className="text-link" href="/usage">View usage</a>}
-      </div>}
-      {availability?.controls?.available && <CreationOptions format={selectedFormat} options={availability.controls} value={controlEdits} onChange={setControlEdits} source={sourceDrafts[selectedFormat] ?? {focus: "", start: "", end: ""}} onSourceChange={value => setSourceDrafts(current => ({...current, [selectedFormat]: value}))} disabled={temporary} />}
-      {outputs.some(output => output.feature === selectedFormat) && <Button variant="link" className="px-0" onClick={() => { handoffCreationFocus.current = true; viewSaved(selectedFormat); setCreationOpen(false); }}>View saved {formatNames[selectedFormat]}</Button>}
+      <form id={creationFormId} onSubmit={event => { event.preventDefault(); void start(selectedFormat); }}>
+        {availability?.controls?.available && availability.controls.defaultsStatus === "unavailable" && <p role="status" className="state-warning">Saved defaults could not be loaded. Built-in defaults and your explicit choices will be used.</p>}
+        {controlError && <p ref={controlErrorRef} id="generation-control-error" role="alert" tabIndex={-1} className="state-error">{controlError}</p>}
+        {submissionError && !request && <p role="alert" className="state-error">{submissionError}</p>}
+        {formatReason(selectedFormat) && <div className="generation-restriction" role="status"><p>{formatReason(selectedFormat)}</p>
+          {availability?.credits && costFor(selectedFormat) > availability.credits.remaining && <a className="text-link" href="/usage">View usage</a>}
+        </div>}
+        {availability?.controls?.available && <CreationOptions format={selectedFormat} options={availability.controls} value={controlEdits} onChange={value => { setControlEdits(value); setControlError(""); }} source={sourceDrafts[selectedFormat] ?? emptyTextControls} onSourceChange={value => { setSourceDrafts(current => ({...current, [selectedFormat]: value})); setControlError(""); }} moments={selectedFormat === "short_videos" ? availability.moments : undefined} disabled={temporary} />}
+        {outputs.some(output => output.feature === selectedFormat) && <Button type="button" variant="link" className="px-0" onClick={() => { handoffCreationFocus.current = true; viewSaved(selectedFormat); setCreationOpen(false); }}>View saved {formatSingularLabel(selectedFormat)}</Button>}
+      </form>
+      {selectedFormat !== "short_videos" && (
+        <WritingPreferences
+          key={selectedFormat}
+          prefix={`creation-${selectedFormat}`}
+          options={availability?.preferences ?? null}
+          disabled={temporary}
+          value={writingDrafts[selectedFormat] ?? emptyWritingPreference}
+          onChange={value => setWritingDrafts(current => ({ ...current, [selectedFormat]: value }))}
+        />
+      )}
     </>}
-    {formats.filter(([format]) => format !== "short_videos" && Object.hasOwn(brandRequests, format)).map(([format]) => <div key={format} hidden={selectedFormat !== format}>
-      <WritingPreferences key={preferenceVersion} prefix={`creation-${format}`} options={availability?.preferences ?? null} disabled={temporary} onChange={brandSetters[format]} />
-    </div>)}
   </div>;
   const chooser = <CreateContentChooser triggerMount={empty ? emptyCreateMount : createMount} open={creationOpen} onOpenChange={setCreationOpen}
     onCloseAutoFocus={event => { if (handoffCreationFocus.current) { event.preventDefault(); handoffCreationFocus.current = false; } }}
-    onOpen={() => { setSelectedFormat(null); setControlError(""); }}
-    title={selectedFormat ? formatNames[selectedFormat] : "Create content"}
-    onBack={selectedFormat ? () => { setSelectedFormat(null); setControlError(""); } : undefined}
+    onOpen={() => { setSelectedFormat(null); setControlError(""); setSubmissionError(""); }}
+    title={selectedFormat ? formatSingularLabel(selectedFormat) : "Create content"}
+    onBack={selectedFormat ? () => { setSelectedFormat(null); setControlError(""); setSubmissionError(""); } : undefined}
     footer={selectedFormat ? <>
       <div className="generation-creation-cost" role="status"><strong>{costLabel(selectedFormat)}</strong>
-        {selectedFormat === "x_posts" && availability?.controls?.available && resolvedFields(selectedFormat, availability.controls, controlEdits).mode === "thread" && <small>Reserved up to the maximum. Charged for posts delivered.</small>}
+        {isThread(selectedFormat) && <small>Reserved up to the maximum. Charged for posts delivered.</small>}
       </div>
-      <Button disabled={!canGenerate || temporary || !availableFor(selectedFormat)} onClick={() => void start(selectedFormat)}>
-        Create {selectedFormat === "x_posts" && availability?.controls?.available && resolvedFields(selectedFormat, availability.controls, controlEdits).mode === "thread" ? "thread" : formatNames[selectedFormat]}
+      <Button type="submit" form={creationFormId} className="min-h-11 shrink-0 rounded-lg px-5 text-sm max-[760px]:px-4" disabled={!canGenerate || temporary || !availableFor(selectedFormat)}>
+        Create {isThread(selectedFormat) ? "thread" : formatSingularLabel(selectedFormat)}
       </Button>
     </> : undefined}>{choices}</CreateContentChooser>;
   return (
@@ -421,36 +517,44 @@ export function GenerationPanel({
       {createMount && !loaded && createPortal(<span className="skeleton skeleton-button" aria-hidden="true" />, createMount)}
       {!temporary && checked && access && <div className="generation-access-notice" role="status">
         <div><strong>{access.title}</strong><p>{access.detail}</p></div>
-        <Button asChild variant="outline" size="sm" className="button button-small"><a href="/usage">View access details</a></Button>
+        <Button asChild variant="outline" size="sm"><a href="/usage">View access details</a></Button>
       </div>}
       {error && (!temporary || !observationRetrying) && (
         <div className="inline-notice" role="alert">
           <p>{error}</p>
-          <Button variant="outline" size="sm"
-            className="button button-small"
-            onClick={() => setRefresh((v) => v + 1)}
-          >
+          <Button variant="outline" size="sm" onClick={() => setRefresh((v) => v + 1)}>
             Refresh results
           </Button>
         </div>
       )}
 
       {batch?.id === acceptedBatchId && batch.brand?.status === "unavailable" && <p className="quiet-note" role="status">Saved brand preferences couldn’t be loaded for this creation. Any changes you supplied for this creation were kept.</p>}
-      {submissionError && !request && !transcriptRecovery && availability?.transcription?.reason !== "transcription_not_retryable" && <div className="inline-notice" role="alert"><p>{submissionError}</p></div>}
+      {submissionError && !request && !creationOpen && <div className="inline-notice" role="alert"><p>{submissionError}</p></div>}
       {availabilityError && <div className="inline-notice" role="alert">
         <p>We could not check which formats are available. Saved results remain available.</p>
-        <Button variant="outline" size="sm" className="button button-small" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>
+        <Button variant="outline" size="sm" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>
       </div>}
-      {!["queued", "importing"].includes(project.status) && (transcriptRecovery || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !submissionError || availability?.transcription?.reason === "transcription_not_retryable") && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${availability?.transcription?.status === "failed" && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (active || availability?.transcription?.status === "processing")}>
-        {transcriptRequest && !busy ? <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" /> : !transcriptRequest && (active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
-        <div className="generation-feedback-copy"><p>{transcriptRequest ? busy ? "Starting transcript retry…" : "We couldn’t confirm whether the transcript retry started" : active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "The transcript could not be prepared" : "Transcript ready"}</p>
-          <small>{transcriptRequest && !busy ? "Check this request again safely; it won’t start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? { preparing_audio: "Preparing audio for transcription.", transcribing: "Transcribing your video." }[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "This page updates automatically when your transcript is ready." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Retry uses the imported video, with no extra source allowance or content outputs." : "Choose a format in Create content when you’re ready."}</small>
-          {submissionError && <small className="state-error">{submissionError}</small>}
-          {availability?.transcription?.reason === "transcription_not_retryable" && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
+      {!importPending(project) && (transcriptRecovery || transcriptionConfigFailed || !!transcriptError || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !transcriptError || availability?.transcription?.reason === "transcription_not_retryable") && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${(availability?.transcription?.status === "failed" || transcriptionConfigFailed) && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing")}>
+        {transcriptRequest && !transcriptBusy ? <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" /> : !transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
+        <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry…" : "We couldn’t confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "The transcript could not be prepared" : "Transcript ready"}</p>
+          <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won’t start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "This page updates automatically when your transcript is ready." : transcriptionConfigFailed ? "Transcription isn’t configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Retry uses the imported video, with no extra source allowance or content outputs." : "Choose a format in Create content when you’re ready."}</small>
+          {transcriptError && <small className="state-error">{transcriptError}</small>}
+          {!transcriptionConfigFailed && availability?.transcription?.reason === "transcription_not_retryable" && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={16} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
           {error && observationRetrying && <small className="state-warning">Progress could not be updated. Reconnecting to check progress.</small>}
         </div>
-        {(transcriptRequest || availability?.transcription?.retryAvailable) && <Button size="sm" variant="outline" disabled={busy || active || checkingAvailability} onClick={() => void retryTranscript()}>{busy ? "Starting retry…" : transcriptRequest ? "Check retry status" : "Retry transcription"}</Button>}
-        {availability?.transcription?.reason === "transcription_not_retryable" && <Button asChild size="sm" variant="outline"><a href="/projects">Choose another source</a></Button>}
+        {(transcriptRequest || (!transcriptionConfigFailed && availability?.transcription?.retryAvailable)) && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button size="sm" variant="outline" disabled={transcriptBusy || confirmingTranscript || busy || active || checkingAvailability} onClick={() => void retryTranscript()}>
+              {transcriptBusy ? "Starting retry…" : transcriptRequest ? "Check retry status" : "Retry transcription"}
+            </Button>
+            {transcriptRequest && !transcriptBusy && (
+              <Button type="button" size="sm" variant="link" className="h-auto px-1" onClick={discardTranscriptRequest}>
+                Discard saved request
+              </Button>
+            )}
+          </div>
+        )}
+        {!transcriptionConfigFailed && availability?.transcription?.reason === "transcription_not_retryable" && <Button asChild size="sm" variant="outline"><a href="/projects">Choose another source</a></Button>}
       </div>}
       {generationFeedback && <div className={`generation-status generation-feedback${outputs.length === 0 ? " project-first-generation" : ""}${request && !busy ? " generation-feedback-warning" : reset ? " generation-feedback-reset" : batch?.status === "failed" && !temporary ? " generation-feedback-error" : ""}`} role="status" tabIndex={-1} aria-live="polite">
         {temporary && !(request && !busy) ? <span className="generation-spinner" aria-hidden="true" />
@@ -465,12 +569,23 @@ export function GenerationPanel({
           {error && temporary && observationRetrying && <small className="state-warning">Progress or results could not be updated. Reconnecting to check progress.</small>}
           {request && !busy && <small>{selectedSummary}{submissionError ? ` · ${submissionError}` : ""}</small>}
         </div>
-        {request && !busy && <Button variant="outline" size="sm" className="button button-small" onClick={() => void start()}>Retry request</Button>}
+        {request && !busy && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button variant="outline" size="sm" onClick={() => void start()}>Retry request</Button>
+            <Button type="button" variant="link" size="sm" className="h-auto px-1" onClick={discardRequest}>Discard saved request</Button>
+          </div>
+        )}
       </div>}
-      {request?.controls && <CreationControlsSummary controls={request.controls} selection={request.selection} pending />}
+      {request?.controls && <CreationControlsSummary controls={request.controls} selection={request.selection} />}
       {availability && Object.values(availability.outputs).some(item => item.reason === "requires_reimport") && <p className="quiet-note">New video clips require the original video. <a className="text-link" href="/projects">Import video again</a></p>}
       {!loaded && outputs.length === 0 && <SavedContentSkeleton />}
-      <OutputReader api={api} outputs={outputs} readyBatch={readyBatch} viewRequest={viewRequest} />
+      <OutputReader
+        api={api}
+        projectId={project.id}
+        outputs={outputs}
+        readyBatch={readyBatch}
+        viewRequest={viewRequest}
+      />
       {loaded && !outputsKnown && <section className="results-section" aria-labelledby="saved-content-heading">
         <div className="section-heading"><h2 id="saved-content-heading" tabIndex={-1}>Saved content</h2></div>
         <p className="quiet-note">Saved content could not be loaded. Refresh results to try again.</p>

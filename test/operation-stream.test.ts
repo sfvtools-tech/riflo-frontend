@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiError, createApi, errorMessage, type StudioApi } from "../src/shared/api/client.ts";
+import { ApiError, NetworkError, createApi, errorMessage, type StudioApi } from "../src/shared/api/client.ts";
 import { consumeOperation, type Operation, type OperationEvent } from "../src/shared/api/operation-stream.ts";
 import { observeOperation } from "../src/features/projects/observe-operation.ts";
 import { pendingBatch } from "../src/features/projects/generation-response.ts";
@@ -78,7 +78,7 @@ test("accepted import closes immediately, superseded replay resolves identity, a
   assert.deepEqual(await superseded.submit("/v1/projects", new AbortController().signal, { key: "same-key" }, () => {}), op);
   const payloads: string[] = [];
   const lost = createApi(session, async (_path, init) => { payloads.push(String(init?.body)); assert.equal(new Headers(init?.headers).get("Idempotency-Key"), "same-key"); throw new TypeError("Offline"); });
-  for (let i = 0; i < 2; i++) await assert.rejects(lost.submit("/v1/projects", new AbortController().signal, { key: "same-key", body: { fileId: "source" } }, () => assert.fail("unaccepted")));
+  for (let i = 0; i < 2; i++) await assert.rejects(lost.submit("/v1/projects", new AbortController().signal, { key: "same-key", body: { fileId: "source" } }, () => assert.fail("unaccepted")), error => error instanceof NetworkError);
   assert.equal(payloads.length, 2); assert.equal(payloads[0], payloads[1]);
 });
 
@@ -112,7 +112,7 @@ test("notifications during canonical reads coalesce and terminal read failures r
     reads++;
     if (reads === 2) await new Promise<void>(resolve => { release = resolve; });
     signal.throwIfAborted();
-    if (reads === 4 && failFinal) { failFinal = false; throw new TypeError("Offline"); }
+    if (reads === 4 && failFinal) { failFinal = false; throw new NetworkError(); }
     return reads >= 5 ? null : operation;
   }, (error, retrying) => errors.push([error, retrying]));
   await flush(); assert.equal(mock.listeners.length, 1);
@@ -129,7 +129,7 @@ test("stream loss uses canonical fallback and read-only reconnect without elapse
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mock = fakeObserver(); let reads = 0;
   const stop = observeOperation(mock.api, async () => { reads++; return operation; }, () => {});
-  await flush(); mock.failures[0](new TypeError("Offline")); await flush();
+  await flush(); mock.failures[0](new NetworkError()); await flush();
   t.mock.timers.tick(3000); await flush(); assert.equal(reads, 2); assert.equal(mock.listeners.length, 2);
   t.mock.timers.tick(600_000); await flush(); assert.equal(reads, 2);
   mock.failures[1](new ApiError(401, "authentication_required", "Sign in again")); await flush();
@@ -170,7 +170,7 @@ test("connection failures during a canonical read respect reconnect backoff inst
     return operation;
   }, () => {});
   await flush(); mock.listeners[0]({ event: "changed", operation }); await flush();
-  mock.failures[0](new TypeError("Disconnected")); await flush();
+  mock.failures[0](new NetworkError()); await flush();
   release(); await flush(); assert.equal(mock.listeners.length, 1);
   t.mock.timers.tick(2999); await flush(); assert.equal(mock.listeners.length, 1);
   t.mock.timers.tick(1); await flush(); assert.equal(mock.listeners.length, 2); stop();
@@ -180,7 +180,7 @@ test("transient initial or final snapshot read failures retain synchronization u
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mock = fakeObserver(); let reads = 0;
   const stop = observeOperation(mock.api, async () => {
-    if (++reads < 3) throw new TypeError("Offline");
+    if (++reads < 3) throw new NetworkError();
     return null;
   }, () => {});
   await flush(); t.mock.timers.tick(3000); await flush(); assert.equal(reads, 2);
@@ -246,7 +246,7 @@ test("explicit restoration submits the same empty command and observes its impor
     stream=connection(init?.signal??undefined);return stream.response;
   });
   const command=()=>api.submit("/v1/projects/project/restore-source",new AbortController().signal,{key:"restore-key"},value=>assert.deepEqual(value,op));
-  await assert.rejects(command());
+  await assert.rejects(command(), error => error instanceof NetworkError);
   const retry=command();await flush();stream.send(frame("accepted",op));assert.deepEqual(await retry,op);
   await flush();assert.equal(stream.cancelled,true);assert.equal(count,2);
 });
@@ -275,38 +275,46 @@ test("restoration reload retains an uncertain key until matching acceptance, des
 });
 
 
-test("hiding before restoration acceptance explains uncertainty, retains the key, and never resubmits automatically", async t => {
-  const { canReleaseSubmission } = await import("../src/features/projects/submission-response.ts");
+test("hiding before acceptance does not abort an unaccepted POST, and hiding after acceptance closes kept-open streams", async t => {
   const visibility = Object.assign(new EventTarget(), { hidden: false });
   const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
   Object.defineProperty(globalThis, "document", { configurable: true, value: visibility });
   t.after(() => { if (previous) Object.defineProperty(globalThis, "document", previous); else Reflect.deleteProperty(globalThis, "document"); });
-  const values = new Map<string, string>();
-  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) } as Storage;
-  const pending = pendingRetry(storage, "account", "project", "restoration");
-  pending.save("restore-original");
-  let attempts = 0;
+  let stream!: ReturnType<typeof connection>;
   const api = createApi(session, async (_path, init) => {
-    attempts++;
-    assert.equal(new Headers(init?.headers).get("Idempotency-Key"), "restore-original");
-    return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), { once: true }));
+    stream = connection(init?.signal ?? undefined);
+    return stream.response;
   });
-  const outer = new AbortController();
-  const submitted = api.submit("/v1/projects/project/restore-source", outer.signal, { key: pending.read()! }, () => assert.fail("not accepted"));
+  const op: Operation = { projectId: "project", kind: "import", id: "restore-operation" };
+  const submitted = api.submit("/v1/projects/project/restore-source", new AbortController().signal, { key: "restore-original" }, () => {});
   await flush();
   visibility.hidden = true;
   visibility.dispatchEvent(new Event("visibilitychange"));
-  await assert.rejects(submitted, error => {
-    assert.equal(outer.signal.aborted, false);
-    assert.match(errorMessage(error), /could not confirm whether restoration started.*Check its status/);
-    assert.equal(canReleaseSubmission(error, "restoration", false), false);
-    return true;
-  });
+  await flush();
+  assert.equal(stream.cancelled, false, "unaccepted POST must not abort when tab hides");
+  stream.send(frame("accepted", op));
+  assert.deepEqual(await submitted, op);
+  await flush();
+  assert.equal(stream.cancelled, true);
+
   visibility.hidden = false;
+  const gen = api.submit("/v1/projects/project/generate", new AbortController().signal, { key: "gen-key" }, () => {}, true);
+  await flush();
+  stream.send(frame("accepted", operation));
+  await gen;
+  assert.equal(stream.cancelled, false);
+  visibility.hidden = true;
   visibility.dispatchEvent(new Event("visibilitychange"));
   await flush();
-  assert.equal(attempts, 1);
-  assert.equal(pending.read(), "restore-original");
+  assert.equal(stream.cancelled, true, "kept-open stream closes when tab hides after acceptance");
+
+  const badSuperseded = createApi(session, async () =>
+    Response.json({ error: { code: "operation_superseded", accepted: true, operation: { projectId: "other", kind: "import", id: "op-1" } } }, { status: 409 }),
+  );
+  await assert.rejects(
+    badSuperseded.submit("/v1/projects/project/restore-source", new AbortController().signal, { key: "bad-key" }, () => assert.fail("unexpected")),
+    /Unexpected accepted operation/,
+  );
 });
 
 test("import summaries validate optional telemetry and preserve legacy/malformed terminal reconciliation", async () => {
@@ -348,4 +356,66 @@ test('generation stage summaries carry optional validated stage and readiness', 
  assert.equal(seen[0].progress?.transcriptionStage,'transcribing');
  assert.equal(seen[0].progress?.transcriptReady,true);
  assert.equal(seen[1].progress?.transcriptionStage,undefined);
+});
+
+test('routine stream_expired and server_shutdown events reconnect silently without flashing an alert error', async () => {
+  const mock = fakeObserver();
+  let reads = 0;
+  const errors: [unknown, boolean][] = [];
+  const stop = observeOperation(mock.api, async () => { reads++; return operation; }, (cause, retrying) => {
+    if (cause) errors.push([cause, retrying]);
+  });
+  await flush();
+  assert.equal(reads, 1);
+  assert.equal(mock.listeners.length, 1);
+  mock.listeners[0]({ event: 'stream_error', operation, code: 'stream_expired' });
+  mock.failures[0](new ApiError(503, 'stream_expired', 'Expired'));
+  await flush();
+  assert.equal(errors.length, 0);
+  assert.equal(reads, 2);
+  assert.equal(mock.listeners.length, 2);
+  stop();
+});
+
+test('observation_busy releases a first rejected submission and resolves fontUrl against baseUrl', async () => {
+  const { canReleaseSubmission } = await import('../src/features/projects/submission-response.ts');
+  const { errorMessage } = await import('../src/shared/api/client.ts');
+  for (const status of [429, 503]) {
+    const busy = new ApiError(status, 'observation_busy', 'Busy');
+    assert.equal(canReleaseSubmission(busy, 'import', false), true);
+    assert.equal(canReleaseSubmission(busy, 'import', true), false);
+    assert.match(errorMessage(busy), /live progress tabs/i);
+  }
+  const api = createApi(session, async () => Response.json({ data: {} }), 'https://api.example.com');
+  assert.equal(api.fontUrl('Plus Jakarta Sans', 700), 'https://api.example.com/v1/brand/fonts/plus-jakarta-sans/700.ttf');
+});
+
+test('shared operation stream keeps running when one of multiple listeners aborts and validates stream paths', async () => {
+  let activeStream!: ReturnType<typeof connection>;
+  const api = createApi(session, async (_path, init) => {
+    activeStream = connection(init?.signal ?? undefined);
+    return activeStream.response;
+  });
+  await assert.rejects(api.stream('/v1/projects/project/invalid', new AbortController().signal, () => {}), /Invalid stream path/);
+  const submitted = api.submit('/v1/projects/project/generate', new AbortController().signal, { key: 'shared-key' }, () => {}, true);
+  await flush();
+  activeStream.send(frame('accepted'));
+  await submitted;
+  const first = new AbortController();
+  const second = new AbortController();
+  const firstEvents: string[] = [];
+  const secondEvents: string[] = [];
+  const p1 = api.stream('/v1/projects/project/operations/generation/batch/events', first.signal, event => firstEvents.push(event.event));
+  const p2 = api.stream('/v1/projects/project/operations/generation/batch/events', second.signal, event => secondEvents.push(event.event));
+  await flush();
+  first.abort();
+  await p1;
+  assert.equal(activeStream.cancelled, false, 'aborting one listener must not kill the shared stream');
+  activeStream.send(frame('changed'));
+  await flush();
+  assert.deepEqual(firstEvents, ['accepted']);
+  assert.deepEqual(secondEvents, ['accepted', 'changed']);
+  second.abort();
+  await p2;
+  assert.equal(activeStream.cancelled, true, 'aborting the last listener closes the shared stream');
 });

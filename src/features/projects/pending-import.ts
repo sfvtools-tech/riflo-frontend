@@ -1,3 +1,4 @@
+import { isDriveId, isKey, isRecord, isYouTubeId } from "../../shared/lib/validate.ts";
 import {
   importIntentKey,
   parseDriveLink,
@@ -13,13 +14,9 @@ export type PendingImport = {
   submittedURL?: string;
 };
 type SavedImport = PendingImport | { invalid: true };
-const validKey = (value: unknown): value is string =>
-  typeof value === "string" && /^[A-Za-z0-9_-]{8,128}$/.test(value);
-const record = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
 function readInput(value: unknown): SourceInput {
-  if (!record(value)) {
-    throw Error();
+  if (!isRecord(value)) {
+    throw new Error("Invalid saved import input.");
   }
   if (value.source === "youtube" && Object.keys(value).length === 2 && typeof value.url === "string" && value.url.length > 0) {
     return { source: "youtube", url: value.url };
@@ -27,8 +24,7 @@ function readInput(value: unknown): SourceInput {
   if (
     value.source === "youtube" &&
     Object.keys(value).length === 2 &&
-    typeof value.videoId === "string" &&
-    /^[A-Za-z0-9_-]{11}$/.test(value.videoId)
+    isYouTubeId(value.videoId)
   ) {
     return { source: "youtube", videoId: value.videoId };
   }
@@ -36,13 +32,10 @@ function readInput(value: unknown): SourceInput {
     Object.keys(value).some(
       (key) => !["fileId", "resourceKey"].includes(key),
     ) ||
-    typeof value.fileId !== "string" ||
-    !/^[A-Za-z0-9_-]{1,256}$/.test(value.fileId) ||
-    (value.resourceKey !== undefined &&
-      (typeof value.resourceKey !== "string" ||
-        !/^[A-Za-z0-9_-]{1,256}$/.test(value.resourceKey)))
+    !isDriveId(value.fileId) ||
+    (value.resourceKey !== undefined && !isDriveId(value.resourceKey))
   ) {
-    throw Error();
+    throw new Error("Invalid saved Drive import input.");
   }
   return {
     fileId: value.fileId,
@@ -51,14 +44,14 @@ function readInput(value: unknown): SourceInput {
 }
 function readIntent(value: unknown): PendingImport {
   if (
-    !record(value) ||
+    !isRecord(value) ||
     Object.keys(value).some(
       (key) => !["input", "details", "key", "submittedURL"].includes(key),
     ) ||
     (value.submittedURL !== undefined && typeof value.submittedURL !== "string") ||
-    !validKey(value.key)
+    !isKey(value.key)
   ) {
-    throw Error();
+    throw new Error("Invalid saved import request.");
   }
   const input = readInput(value.input);
   const details = value.details === null ? null : readVideo(value.details);
@@ -68,20 +61,23 @@ function readIntent(value: unknown): PendingImport {
       ? details.source !== "youtube" || !("videoId" in input) || details.videoId !== input.videoId
       : details.source === "youtube" || details.fileId !== input.fileId)
   ) {
-    throw Error();
+    throw new Error("Saved import details do not match input.");
   }
-  if ("source" in input && "url" in input && value.submittedURL !== input.url) throw Error();
+  if ("source" in input && "url" in input && value.submittedURL !== input.url) throw new Error("Saved YouTube URL does not match input.");
   if (!("source" in input) && typeof value.submittedURL === "string") {
     const submitted = parseDriveLink(value.submittedURL);
-    if (submitted.fileId !== input.fileId || submitted.resourceKey !== input.resourceKey) throw Error();
+    if (submitted.fileId !== input.fileId || submitted.resourceKey !== input.resourceKey) throw new Error("Saved Drive URL does not match input.");
   }
   return { input, details, key: value.key, ...(value.submittedURL !== undefined ? { submittedURL: value.submittedURL as string } : {}) };
 }
 
-export function pendingImport(storage: Storage, uid: string) {
+export { readSessionStorage } from "./pending-retry.ts";
+
+export function pendingImport(storage: Storage | null, uid: string) {
   const envelopeKey = `riflo:import:${uid}`;
   return {
     read(): SavedImport | null {
+      if (!storage) return null;
       try {
         const saved = storage.getItem(envelopeKey);
         if (saved !== null) {
@@ -91,7 +87,7 @@ export function pendingImport(storage: Storage, uid: string) {
         for (let index = 0; index < storage.length; index++) {
           const name = storage.key(index)!;
           const key = storage.getItem(name);
-          if (!validKey(key)) {
+          if (!isKey(key)) {
             continue;
           }
           if (name.startsWith(`riflo-import:${uid}:`)) {
@@ -126,12 +122,22 @@ export function pendingImport(storage: Storage, uid: string) {
       }
     },
     save(intent: PendingImport) {
+      if (!storage) throw new Error("Browser storage is unavailable.");
       storage.setItem(envelopeKey, JSON.stringify(readIntent(intent)));
     },
     clear(intent: PendingImport) {
+      if (!storage) return;
       const saved = storage.getItem(envelopeKey);
-      if (saved && JSON.parse(saved).key === intent.key) {
-        storage.removeItem(envelopeKey);
+      if (saved) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(saved);
+        } catch {
+          parsed = null;
+        }
+        if (isRecord(parsed) && parsed.key === intent.key) {
+          storage.removeItem(envelopeKey);
+        }
       }
       const legacyKey = importIntentKey(uid, intent.input);
       if (storage.getItem(legacyKey) === intent.key) {

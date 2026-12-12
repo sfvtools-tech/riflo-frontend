@@ -1,4 +1,4 @@
-import { ApiError, type StudioApi } from "../../shared/api/client.ts";
+import { isAccessDenied, type StudioApi } from "../../shared/api/client.ts";
 import { observeOperation } from "./observe-operation.ts";
 import { importPending, readImportProgress, readProject, reconcileImportProgress, type Project } from "./project-response.ts";
 
@@ -26,7 +26,11 @@ export function pollProject(
         // Preserve an in-flight retry clear only through its own attempt.
         const progress = !canonicalProgress || (!known.importProgress && canonicalProgress.attempt <= (latest?.attempt ?? 0))
           ? known.importProgress : next.importProgress;
-        next = { ...next, ...(known.preparation ? { preparation: known.preparation, transcriptionStage: known.transcriptionStage } : {}), status: known.status === "importing" || next.status === "importing" ? "importing" : "queued", importProgress: progress };
+        const latestAttempt = latest?.attempt ?? 0;
+        const staleCanonicalAttempt = !!canonicalProgress && canonicalProgress.attempt < latestAttempt;
+        const status = known.status === "importing" || (next.status === "importing" && !staleCanonicalAttempt && (canonicalProgress !== null || latestAttempt === 0))
+          ? "importing" : "queued";
+        next = { ...next, ...(known.preparation ? { preparation: known.preparation, transcriptionStage: known.transcriptionStage } : {}), status, importProgress: progress };
       }
       if (latest?.operationId !== next.importOperationId) latest = undefined;
       signal.throwIfAborted();
@@ -34,7 +38,7 @@ export function pollProject(
       onProject(next);
       return importPending(next) && next.importOperationId ? { projectId: id, kind: "import", id: next.importOperationId } : null;
     } catch (cause) {
-      if (!signal.aborted && cause instanceof ApiError && [401, 403, 404].includes(cause.status)) onProject(null);
+      if (!signal.aborted && isAccessDenied(cause)) onProject(null);
       throw cause;
     }
   }, onError, () => !!known && importPending(known) && !known.importOperationId, undefined, notice => {

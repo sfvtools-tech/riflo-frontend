@@ -1,100 +1,132 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { errorMessage, type StudioApi } from '../../shared/api/client';
+import { useUnsavedGuard } from '../../app/navigation';
+import { ApiError, errorMessage, isAbortError, isAccessDenied, isUnauthorized, type StudioApi } from '../../shared/api/client';
+import { readGenerationSettings, type GenerationSettings } from './account-response';
 import { formats } from '../projects/generation-response';
 import { FormatFields } from '../projects/GenerationControls';
-import { readDefaults, readControlsOptions, type GenerationDefaults, type ControlsOptions } from '../projects/generation-controls';
-function readSettings(value: unknown) {
-  if (!value || typeof value !== 'object' || !('defaults' in value) || !('controls' in value)) {
-    throw new Error('Generation defaults could not be read.');
+import { rebaseDefaults, type GenerationDefaults } from '../projects/generation-controls';
+
+function sameDefaults(a: GenerationDefaults, b: GenerationDefaults) {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof GenerationDefaults>;
+  for (const format of keys) {
+    const first = a[format] ?? {};
+    const second = b[format] ?? {};
+    const fields = new Set([...Object.keys(first), ...Object.keys(second)]);
+    for (const field of fields) {
+      if (first[field] !== second[field]) return false;
+    }
   }
-  return {
-    defaults: value.defaults === null ? {} : readDefaults(value.defaults),
-    controls: readControlsOptions(value.controls),
-  };
+  return true;
 }
 
 export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
-  const [draft, setDraft] = useState<GenerationDefaults>({});
-  const [saved, setSaved] = useState<GenerationDefaults>({});
-  const [options, setOptions] = useState<ControlsOptions | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [initial] = useState(() => api?.snapshot('/v1/generation-defaults', readGenerationSettings) ?? null);
+  const [draft, setDraft] = useState<GenerationDefaults>(() => initial?.defaults ?? {});
+  const [saved, setSaved] = useState<GenerationDefaults>(() => initial?.defaults ?? {});
+  const [options, setOptions] = useState<GenerationSettings['controls'] | null>(() => initial?.controls ?? null);
+  const [loading, setLoading] = useState(!initial);
+  const [refreshState, setRefreshState] = useState<'checking' | 'ready' | 'failed'>(api ? 'checking' : 'ready');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState(0);
-  const operation = useRef<AbortController | null>(null);
-  const saving = useRef(false);
+  const refreshOperation = useRef<AbortController | null>(null);
+  const saveOperation = useRef<AbortController | null>(null);
+  const applyResult = (result: GenerationSettings) => {
+    setDraft(result.defaults);
+    setSaved(result.defaults);
+    setOptions(result.controls);
+  };
+  useEffect(() => () => {
+    saveOperation.current?.abort();
+    saveOperation.current = null;
+  }, [api]);
   useEffect(() => {
     if (!api) return;
     const controller = new AbortController();
-    operation.current = controller;
-    setLoading(true);
+    refreshOperation.current = controller;
+    const previous = saved;
     setError('');
+    setRefreshState('checking');
     api('/v1/generation-defaults', controller.signal)
-      .then(readSettings)
+      .then(readGenerationSettings)
       .then(result => {
         if (controller.signal.aborted) return;
-        setDraft(result.defaults);
+        setDraft(current => rebaseDefaults(previous, result.defaults, current));
         setSaved(result.defaults);
         setOptions(result.controls);
+        setRefreshState('ready');
       })
       .catch(cause => {
-        if (!controller.signal.aborted) setError(errorMessage(cause));
+        if (!isAbortError(cause, controller.signal)) {
+          if (isAccessDenied(cause)) {
+            setDraft({});
+            setSaved({});
+            setOptions(null);
+          }
+          setError(errorMessage(cause));
+          setRefreshState('failed');
+        }
       })
       .finally(() => {
+        if (refreshOperation.current === controller) refreshOperation.current = null;
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => {
       controller.abort();
-      operation.current?.abort();
+      if (refreshOperation.current === controller) refreshOperation.current = null;
     };
   }, [api, retry]);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
-  useEffect(() => {
-    if (!dirty) return;
-    const unload = (event: BeforeUnloadEvent) => event.preventDefault();
-    const leave = (event: MouseEvent) => {
-      const link = event.target instanceof Element ? event.target.closest('a') : null;
-      if (!link || link.hasAttribute('download') || link.target === '_blank' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      const url = new URL(link.href);
-      if (url.href === window.location.href || url.hash) return;
-      if (!window.confirm('Leave without saving your generation defaults?')) { event.preventDefault(); event.stopPropagation(); }
-    };
-    window.addEventListener('beforeunload', unload);
-    document.addEventListener('click', leave, true);
-    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', leave, true); };
-  }, [dirty]);
+  const dirty = !sameDefaults(draft, saved);
+  useUnsavedGuard(dirty, 'Leave without saving your generation defaults?');
   async function save() {
-    if (!api || !options?.available || saving.current || loading) return;
-    saving.current = true;
+    if (!api || !options?.available || saveOperation.current || loading || refreshState !== 'ready') return;
+    refreshOperation.current?.abort();
+    const controller = new AbortController();
+    saveOperation.current = controller;
     setBusy(true);
     setError('');
     setNotice('');
-    const controller = new AbortController();
-    operation.current = controller;
     try {
-      const result = readSettings(await api('/v1/generation-defaults', controller.signal, {
+      const result = readGenerationSettings(await api('/v1/generation-defaults', controller.signal, {
         method: 'PUT',
         body: draft,
       }));
       if (!controller.signal.aborted) {
-        setSaved(result.defaults);
-        setDraft(result.defaults);
-        setOptions(result.controls);
+        applyResult(result);
         setNotice('Saved');
       }
     } catch (cause) {
-      if (!controller.signal.aborted) setError(errorMessage(cause));
+      if (!isAbortError(cause, controller.signal)) {
+        // Only signing out drops loaded defaults; a refused save (e.g. 403) keeps the user's edits.
+        if (isUnauthorized(cause)) {
+          setDraft({});
+          setSaved({});
+          setOptions(null);
+        }
+        setError(
+          cause instanceof ApiError && cause.code === 'invalid_generation_controls'
+            ? 'Check your default choices before saving.'
+            : errorMessage(cause),
+        );
+      }
     } finally {
-      if (!controller.signal.aborted) {
-        saving.current = false;
+      if (saveOperation.current === controller) {
+        saveOperation.current = null;
         setBusy(false);
       }
     }
   }
-  return <section className="settings-section" aria-labelledby="generation-defaults-heading">
+  return <form
+    className="settings-section"
+    aria-labelledby="generation-defaults-heading"
+    onSubmit={event => {
+      event.preventDefault();
+      void save();
+    }}
+  >
     <div className="settings-section-heading">
       <h2 id="generation-defaults-heading">Generation defaults</h2>
     </div>
@@ -107,7 +139,7 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
           <summary>{name}<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
         </details>)}
         <div className="mt-5 flex justify-end" aria-hidden="true">
-          <Button disabled>Save defaults</Button>
+          <Button type="button" disabled>Save defaults</Button>
         </div>
       </div>
     ) : <>
@@ -130,11 +162,11 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
           </div>
         </details>)}
         <div className="mt-5 flex flex-wrap items-center justify-end gap-4">
-          {notice && <span role="status" className="text-sm text-muted-foreground">{notice}</span>}
-          {dirty && <Button variant="ghost" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>
+          <span role="status" className="text-sm text-muted-foreground">{refreshState === 'checking' ? 'Checking saved defaults…' : notice}</span>
+          {dirty && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>
             Discard changes
           </Button>}
-          <Button disabled={!dirty || busy || !options.available} aria-busy={busy} onClick={() => void save()}>
+          <Button type="submit" disabled={!dirty || busy || !options.available || refreshState !== 'ready'} aria-busy={busy}>
             {busy ? 'Saving…' : 'Save defaults'}
           </Button>
         </div>
@@ -142,9 +174,9 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     </>}
     {error && <div role="alert" className="mt-4 text-sm text-destructive">
       <p>{error}</p>
-      {!options && !loading && <Button variant="outline" onClick={() => setRetry(v => v + 1)}>
+      {(!options || refreshState === 'failed') && !loading && <Button type="button" variant="outline" onClick={() => { if (!options) setLoading(true); setRetry(v => v + 1); }}>
         Try again
       </Button>}
     </div>}
-  </section>;
+  </form>;
 }

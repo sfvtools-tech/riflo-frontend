@@ -4,10 +4,12 @@ import "@fontsource/calistoga/latin-400.css";
 import "@fontsource-variable/inter";
 import "./styles/tokens.css";
 import "./styles/ui.css";
-import { App } from "./app/App";
+import { App, ErrorBoundary } from "./app/App";
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>,
 );

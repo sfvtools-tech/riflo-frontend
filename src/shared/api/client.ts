@@ -1,4 +1,6 @@
-import { consumeOperation, readOperation, type OperationEvent, type Operation } from "./operation-stream.ts";
+import { isNonNegativeNumber, isPositiveInt, isRecord } from "../lib/validate.ts";
+import { NetworkError, consumeOperation, readOperation, type OperationEvent, type Operation } from "./operation-stream.ts";
+export { NetworkError };
 export const generationSourceMessages: Record<string, string> = {
   unsupported_focus: "The selected source does not support this focus. Try a focus supported by the source.",
   source_window_conflict: "This source window cannot preserve complete speech or necessary context. Choose another window.",
@@ -7,7 +9,6 @@ export const generationSourceMessages: Record<string, string> = {
 const sourceMessages: Record<string, string> = {
   ...generationSourceMessages,
   invalid_generation_controls: "Check your generation choices and source window before trying again.",
-  generation_controls_unavailable: "Generation customization is not available yet. Refresh availability before trying again.",
   generation_defaults_unavailable: "Generation defaults are temporarily unavailable. Please try again.",
   generation_threads_unavailable: "Threads require shared creation credits. Choose Single post or check your account access.",
   source_changed: "The original video has changed. Import it as a new project to keep existing transcripts and outputs separate.",
@@ -30,6 +31,28 @@ const sourceMessages: Record<string, string> = {
     "This selection exceeds your remaining allowance. Choose fewer outputs or another source.",
   queue_full:
     "Your processing queue is full. Wait for current work to finish, then try again.",
+  observation_busy:
+    "Too many live progress tabs are open or updates are busy. Close extra Riflo tabs and try again.",
+  observation_unavailable:
+    "Live progress updates are temporarily unavailable. Refresh to check the latest status.",
+  drive_unavailable:
+    "Google Drive is temporarily unavailable. Please try again in a moment.",
+  service_unavailable:
+    "Riflo is temporarily unavailable. Please try again in a moment.",
+  source_validation_busy:
+    "Video checks are busy right now. Please try again in a moment.",
+  asset_download_busy:
+    "Downloads are busy right now. Please try again in a moment.",
+  retention_unavailable:
+    "This content is no longer within its retention window. Refresh the project to check its current status.",
+  lifecycle_conflict:
+    "Your account access state changed. Refresh the page and try again.",
+  invalid_lifecycle:
+    "Your account access state could not be verified. Refresh the page and try again.",
+  request_unresolved:
+    "This request is still being processed. Refresh to check its status before trying again.",
+  internal_error:
+    "Something went wrong on our side. Please try again.",
   subscription_required:
     "Active account access is needed to start new work. Saved results remain available.",
   feature_not_in_plan:
@@ -40,10 +63,6 @@ const sourceMessages: Record<string, string> = {
     "Choose output counts within your current allowance and batch limits.",
   source_not_ready:
     "The source is not ready for generation. Refresh the project to check its progress.",
-  source_allowance_expired:
-    "This source belongs to an earlier allowance period. Import a new source to generate content.",
-  generation_exists:
-    "This project already has a generation request. Checking its results now.",
   idempotency_conflict:
     "This request does not match the saved request. Refresh to check the original work before trying again.",
   project_not_found: "This project is no longer available to your account.",
@@ -51,7 +70,19 @@ const sourceMessages: Record<string, string> = {
   stale_connection:
     "Your Drive connection changed. Refresh its status before checking the video again.",
   drive_reconnect_required: "Reconnect Google Drive, then select this file in the Picker.",
+  drive_invalid_response: "Google Drive returned an unexpected response. Please try again.",
   unsupported_video: "Choose a downloadable video outside the trash.",
+  invalid_video: "This file is not a valid video Riflo can process. Choose another video.",
+  source_decode_limits_exceeded:
+    "This video could not be processed within Riflo’s video limits. Try exporting a standard video file and importing it again.",
+  source_processing_timeout:
+    "Processing this video took too long. Try again or choose a shorter video.",
+  import_interrupted:
+    "This import was interrupted before it finished. Retry the import to continue.",
+  worker_interrupted:
+    "Processing was interrupted before it finished. Please try again.",
+  import_expired:
+    "This import timed out before finishing. Retry the import or start a new one.",
   source_too_large: "This video exceeds your source limits. Choose a smaller video.",
   source_too_long: "This video exceeds your source limits. Choose a shorter video.",
   drive_file_unavailable:
@@ -66,14 +97,18 @@ const sourceMessages: Record<string, string> = {
     "YouTube could not verify access to this video. Riflo could not import it.",
   youtube_download_failed:
     "YouTube could not provide this video to Riflo.",
+  youtube_invalid_response:
+    "YouTube returned an unexpected response. Please try again.",
+  youtube_not_configured:
+    "YouTube imports are awaiting setup. Please try again later.",
 };
 
 export type RetryAllowance = { requiredSeconds: number; remainingSeconds: number };
 export function readRetryAllowance(value: unknown): RetryAllowance | null {
-  if (!value || typeof value !== "object" || !("requiredSeconds" in value) || !("remainingSeconds" in value)) return null;
+  if (!isRecord(value)) return null;
   const { requiredSeconds, remainingSeconds } = value;
-  if (typeof requiredSeconds !== "number" || typeof remainingSeconds !== "number" || ![requiredSeconds, remainingSeconds].every(seconds => Number.isFinite(seconds) && seconds >= 0 && seconds <= Number.MAX_SAFE_INTEGER)) return null;
-  return { requiredSeconds, remainingSeconds };
+  if (![requiredSeconds, remainingSeconds].every(seconds => isNonNegativeNumber(seconds) && seconds <= Number.MAX_SAFE_INTEGER)) return null;
+  return { requiredSeconds: requiredSeconds as number, remainingSeconds: remainingSeconds as number };
 }
 
 export class ApiError extends Error {
@@ -81,18 +116,32 @@ export class ApiError extends Error {
   code: string;
   retryAfterSeconds: number | null;
   allowance: RetryAllowance | null;
+  readonly idempotencyNotCommitted?: boolean;
   acceptedOperation?: Operation;
-  constructor(status: number, code: string, message: string, retryAfterSeconds: number | null = null, allowance: RetryAllowance | null = null) {
+  constructor(status: number, code: string, message: string, retryAfterSeconds: number | null = null, allowance: RetryAllowance | null = null, idempotencyNotCommitted?: boolean) {
     super(message);
     this.status = status;
     this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
     this.allowance = allowance;
+    this.idempotencyNotCommitted = idempotencyNotCommitted;
   }
 }
 
-export type TokenSession = {
-  getToken: () => Promise<string>;
+export const isAccessDenied = (cause: unknown) =>
+  cause instanceof ApiError && [401, 403, 404].includes(cause.status);
+
+export const isUnauthorized = (cause: unknown) =>
+  cause instanceof ApiError && cause.status === 401;
+
+export const isAbortError = (cause: unknown, signal?: AbortSignal) =>
+  Boolean(signal?.aborted) || ((cause instanceof Error || cause instanceof DOMException) && cause.name === "AbortError");
+
+export const isNetworkError = (cause: unknown): cause is NetworkError =>
+  cause instanceof NetworkError;
+
+type TokenSession = {
+  getToken: (forceRefresh?: boolean) => Promise<string>;
   isCurrent: () => boolean;
 };
 export function createApi(
@@ -107,9 +156,62 @@ export function createApi(
   // Snapshots last only as long as this signed-in studio. Every visit still reads the server.
   const snapshots = new Map<string, unknown>();
   const reads = new Map<string, number>();
+  let readSeq = 0;
   let revision = 0;
+  const invalidate = () => { revision++; snapshots.clear(); };
   const operationKey = (operation: Operation) => `${operation.projectId}/${operation.kind}/${operation.id}`;
   const commands = new Map<string, { listeners: Set<(event: OperationEvent) => void>; latest?: OperationEvent; done: Promise<void>; abort: () => void }>();
+  let activeBlobs = 0;
+  const blobWaiters: Array<() => void> = [];
+  const check = (signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    if (!session.isCurrent()) {
+      throw new DOMException("The signed-in account changed.", "AbortError");
+    }
+  };
+  const acquireBlobSlot = (signal?: AbortSignal) => {
+    check(signal);
+    if (activeBlobs < 2) { activeBlobs++; return Promise.resolve(); }
+    return new Promise<void>((resolve, reject) => {
+      const wake = () => { signal?.removeEventListener("abort", onAbort); activeBlobs++; resolve(); };
+      const onAbort = () => {
+        const index = blobWaiters.indexOf(wake);
+        if (index !== -1) blobWaiters.splice(index, 1);
+        try { signal!.throwIfAborted(); } catch (cause) { reject(cause); }
+      };
+      blobWaiters.push(wake);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  };
+  const releaseBlobSlot = () => {
+    activeBlobs--;
+    blobWaiters.shift()?.();
+  };
+  const parseRetryAfter = (response: Response) => {
+    const header = response.headers.get("Retry-After");
+    const seconds = header && /^\d+$/.test(header) ? Number(header) : null;
+    return seconds !== null && Number.isSafeInteger(seconds) ? seconds : null;
+  };
+  const statusFallback = (status: number, code: string, fallback: string) =>
+    status === 401
+      ? "Your sign-in could not be verified. Sign out and try again."
+      : status === 403
+        ? "Your account does not have access to this action."
+        : status === 503
+          ? code.endsWith("_not_configured")
+            ? "This service is awaiting setup. Please try again later."
+            : "Riflo is temporarily unavailable. Please try again in a moment."
+          : fallback;
+  const wrapTokenError = (cause: unknown) =>
+    isRecord(cause) && cause.code === "auth/network-request-failed"
+      ? new NetworkError(undefined, { cause })
+      : cause;
+  const wrapFetchError = (cause: unknown, signal?: AbortSignal) =>
+    cause instanceof NetworkError
+      ? cause
+      : cause instanceof TypeError && !signal?.aborted
+        ? new NetworkError(undefined, { cause })
+        : cause;
   async function request<T>(
     path: string,
     signal?: AbortSignal,
@@ -119,92 +221,90 @@ export function createApi(
       throw new Error("Invalid API path.");
     }
     const requestRevision = revision;
-    const read = (reads.get(path) ?? 0) + 1;
-    if (options && options.method !== "GET") {
-      revision++;
-      snapshots.clear();
-    } else {
+    const isRead = !options || options.method === "GET";
+    const read = isRead ? ++readSeq : 0;
+    if (isRead) {
       reads.set(path, read);
+    } else {
+      invalidate();
     }
-    const token = await session.getToken();
-    const check = () => {
-      signal?.throwIfAborted();
-      if (!session.isCurrent()) {
-        throw new DOMException("The signed-in account changed.", "AbortError");
+    try {
+    let response!: Response;
+    for (let attempt = 0; ; attempt++) {
+      let token: string;
+      try {
+        token = await session.getToken(attempt > 0);
+      } catch (cause) {
+        throw wrapTokenError(cause);
       }
-    };
-    check();
-    const response = await fetcher(`${baseUrl}${path}`, {
-      method: options?.method ?? "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(options?.onEvent ? { Accept: "text/event-stream" } : {}),
-        ...(options?.body !== undefined
-          ? { "Content-Type": "application/json" }
-          : {}),
-        ...(options?.key ? { "Idempotency-Key": options.key } : {}),
-      },
-      body:
-        options?.body === undefined ? undefined : JSON.stringify(options.body),
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    });
-    check();
+      check(signal);
+      try {
+        response = await fetcher(`${baseUrl}${path}`, {
+          method: options?.method ?? "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(options?.onEvent ? { Accept: "text/event-stream" } : {}),
+            ...(options?.body !== undefined
+              ? { "Content-Type": "application/json" }
+              : {}),
+            ...(options?.key ? { "Idempotency-Key": options.key } : {}),
+          },
+          body:
+            options?.body === undefined ? undefined : JSON.stringify(options.body),
+          credentials: "same-origin",
+          cache: "no-store",
+          signal,
+        });
+      } catch (cause) {
+        throw wrapFetchError(cause, signal);
+      }
+      check(signal);
+      if (response.status === 401 && attempt === 0) {
+        await response.body?.cancel().catch(() => {});
+        continue;
+      }
+      break;
+    }
     if (response.ok && options?.onEvent) {
-      await consumeOperation(response, event => { check(); options.onEvent!(event); }, check);
+      await consumeOperation(response, event => { check(signal); options.onEvent!(event); }, () => check(signal));
       return undefined as T;
     }
     const body: unknown = await response.json().catch(() => null);
-    check();
+    check(signal);
     if (!response.ok) {
       if ([401, 403].includes(response.status)) {
-        revision++;
-        snapshots.clear();
+        invalidate();
       } else if (response.status === 404) {
         snapshots.delete(path);
       }
-      const code =
-        body &&
-        typeof body === "object" &&
-        "error" in body &&
-        body.error &&
-        typeof body.error === "object" &&
-        "code" in body.error
-          ? String(body.error.code)
-          : "request_failed";
-      const retryAllowance = response.status === 403 && code === "allowance_exceeded" && options?.method === "POST" && /^\/v1\/projects\/[A-Za-z0-9_-]+\/(?:retry-import|restore-source)$/.test(path);
-      const initialAllowance = response.status === 403 && code === "allowance_exceeded" && options?.method === "POST" && path === "/v1/projects";
-      const allowance = (retryAllowance || initialAllowance) && body && typeof body === "object" && "error" in body && body.error && typeof body.error === "object" && "allowance" in body.error ? readRetryAllowance(body.error.allowance) : null;
-      const retryHeader = response.headers.get("Retry-After");
-      const retrySeconds = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : null;
+      const detail = isRecord(body) && isRecord(body.error) ? body.error : null;
+      const code = detail && "code" in detail ? String(detail.code) : "request_failed";
+      const allowanceAction = response.status === 403 && code === "allowance_exceeded" && options?.method === "POST"
+        ? path === "/v1/projects"
+          ? "import this video"
+          : /^\/v1\/projects\/[A-Za-z0-9_-]+\/restore-source$/.test(path)
+            ? "restore this source"
+            : /^\/v1\/projects\/[A-Za-z0-9_-]+\/retry-import$/.test(path)
+              ? "retry this import"
+              : null
+        : null;
+      const allowance = allowanceAction && detail ? readRetryAllowance(detail.allowance) : null;
       const error = new ApiError(
         response.status,
         code,
-        (retryAllowance
-          ? path.endsWith("/restore-source")
-            ? "Not enough source video allowance remains to restore this source. Other imported videos may have allowance reserved."
-            : "Not enough source video allowance remains to retry this import. Other imported videos may have allowance reserved."
-          : initialAllowance
-            ? "Not enough source video allowance remains to import this video. Other imported videos may have allowance reserved."
-            : sourceMessages[code]) ??
-          (response.status === 401
-            ? "Your sign-in could not be verified. Sign out and try again."
-            : response.status === 403
-              ? "Your account does not have access to this action."
-              : response.status === 503
-                ? "This service is awaiting setup. Please try again later."
-                : "The request did not finish. Please try again."),
-        retrySeconds !== null && Number.isSafeInteger(retrySeconds) ? retrySeconds : null,
+        (allowanceAction
+          ? `Not enough source video allowance remains to ${allowanceAction}. Other imported videos may have allowance reserved.`
+          : sourceMessages[code]) ?? statusFallback(response.status, code, "The request did not finish. Please try again."),
+        parseRetryAfter(response),
         allowance,
+        typeof detail?.idempotencyNotCommitted === "boolean" ? detail.idempotencyNotCommitted : undefined,
       );
-      if (response.status === 409 && code === "operation_superseded" && body && typeof body === "object" && "error" in body) {
-        const detail = body.error as Record<string, unknown>;
-        if (detail.accepted === true) error.acceptedOperation = readOperation(detail.operation);
+      if (response.status === 409 && code === "operation_superseded" && detail?.accepted === true) {
+        error.acceptedOperation = readOperation(detail.operation);
       }
       throw error;
     }
-    if (!body || typeof body !== "object" || !("data" in body)) {
+    if (!isRecord(body) || !("data" in body)) {
       throw new ApiError(
         502,
         "invalid_response",
@@ -219,42 +319,51 @@ export function createApi(
       }
     }
     if (options && options.method !== "GET") {
-      revision++;
-      snapshots.clear();
+      invalidate();
+      if (options.method === "PUT" && (path === "/v1/brand" || path === "/v1/generation-defaults")) {
+        snapshots.set(path, body.data);
+      }
     }
     return body.data as T;
+    } finally {
+      if (isRead && reads.get(path) === read) reads.delete(path);
+    }
   }
   return Object.assign(request, {
     submit(path: string, signal: AbortSignal, command: { body?: unknown; key: string }, accepted: (operation: Operation) => void, keepOpen = false): Promise<Operation> {
       const controller = new AbortController();
       const abort = () => controller.abort();
       signal.addEventListener("abort", abort, { once: true });
-      const visibilityChanged = () => { if (document.hidden) abort(); };
+      let resolved: Operation | undefined;
+      const visibilityChanged = () => { if (resolved && document.hidden) abort(); };
       if (typeof document !== "undefined") document.addEventListener("visibilitychange", visibilityChanged);
-      if (signal.aborted || (typeof document !== "undefined" && document.hidden)) abort();
+      if (signal.aborted) abort();
       return new Promise((resolve, reject) => {
-        let resolved: Operation | undefined;
+        let done!: Promise<void>;
+        let entry: { listeners: Set<(event: OperationEvent) => void>; latest?: OperationEvent; done: Promise<void>; abort: () => void } | undefined;
         const listeners = new Set<(event: OperationEvent) => void>();
         const accept = (operation: Operation) => {
           signal.throwIfAborted();
           const expected = path === "/v1/projects" ? null : path.split("/")[3];
           if (operation.kind !== ((path.endsWith("/generate") || path.endsWith("/retry-transcription")) ? "generation" : "import") || (expected && operation.projectId !== expected)) throw new Error("Unexpected accepted operation.");
           resolved = operation;
-          if (keepOpen) commands.set(operationKey(operation), { listeners, done, abort });
-          try { accepted(operation); resolve(operation); } catch (cause) { reject(cause); abort(); }
-          if (!keepOpen) abort();
-        };
-        const done = request<void>(path, controller.signal, { method: "POST", ...command, onEvent: event => {
-          if (event.event === "accepted" && !resolved) accept(event.operation);
-          if (resolved) {
-            const active = commands.get(operationKey(resolved));
-            if (active) active.latest = event;
+          const keep = keepOpen && !(typeof document !== "undefined" && document.hidden);
+          if (keep) {
+            entry = { listeners, done, abort };
+            commands.set(operationKey(operation), entry);
           }
+          try { accepted(operation); resolve(operation); } catch (cause) { reject(cause); abort(); }
+          if (!keep) abort();
+        };
+        done = request<void>(path, controller.signal, { method: "POST", ...command, onEvent: event => {
+          if (event.event === "accepted" && !resolved) accept(event.operation);
+          if (entry) entry.latest = event;
           for (const listener of listeners) listener(event);
           if (event.event === "terminal") abort();
         } }).catch(cause => {
-          if (!resolved && cause instanceof ApiError && cause.acceptedOperation) accept(cause.acceptedOperation);
-          else if (!resolved) reject(controller.signal.aborted && !signal.aborted && session.isCurrent()
+          if (!resolved && cause instanceof ApiError && cause.acceptedOperation) {
+            try { accept(cause.acceptedOperation); } catch (error) { reject(error); }
+          } else if (!resolved) reject(controller.signal.aborted && !signal.aborted && session.isCurrent()
             ? new Error(path.endsWith("/restore-source")
               ? "We could not confirm whether restoration started. Check its status before trying again."
               : "We could not confirm whether this request started. Check its status before trying again.")
@@ -262,25 +371,34 @@ export function createApi(
           else if (!controller.signal.aborted) for (const listener of listeners) listener({ event: "stream_error", operation: resolved, code: cause instanceof ApiError && cause.status === 401 ? "authentication_required" : "observation_unavailable" });
         }).finally(() => {
           if (!resolved) reject(new Error("The request ended before acceptance could be confirmed."));
-          if (resolved) commands.delete(operationKey(resolved));
+          if (resolved && entry && commands.get(operationKey(resolved)) === entry) commands.delete(operationKey(resolved));
           signal.removeEventListener("abort", abort);
           if (typeof document !== "undefined") document.removeEventListener("visibilitychange", visibilityChanged);
         });
       });
     },
-    async stream(path: string, signal: AbortSignal, onEvent: (event: OperationEvent) => void, command?: { body?: unknown; key: string }) {
-      const parts = path.split("/");
-      const id = parts.at(-2)!;
-      const active = !command && commands.get([parts[3], parts[5], id].join("/"));
-      if (!active) return request<void>(path, signal, { method: command ? "POST" : "GET", ...command, onEvent });
-      const abort = () => active.abort();
-      signal.addEventListener("abort", abort, { once: true });
-      if (signal.aborted) abort();
+    async stream(path: string, signal: AbortSignal, onEvent: (event: OperationEvent) => void) {
+      const match = /^\/v1\/projects\/([A-Za-z0-9_-]+)\/operations\/(import|generation)\/([A-Za-z0-9_-]+)\/events$/.exec(path);
+      if (!match) throw new Error("Invalid stream path.");
+      const active = commands.get(`${match[1]}/${match[2]}/${match[3]}`);
+      if (!active) return request<void>(path, signal, { method: "GET", onEvent });
+      check(signal);
       active.listeners.add(onEvent);
+      let finish!: () => void;
+      const detached = new Promise<void>(resolve => { finish = resolve; });
+      const onAbort = () => {
+        active.listeners.delete(onEvent);
+        if (active.listeners.size === 0) active.abort();
+        finish();
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
       try {
         if (active.latest) onEvent(active.latest);
-        await active.done;
-      } finally { active.listeners.delete(onEvent); signal.removeEventListener("abort", abort); }
+        await Promise.race([active.done, detached]);
+      } finally {
+        active.listeners.delete(onEvent);
+        signal.removeEventListener("abort", onAbort);
+      }
     },
     snapshot<T>(path: string, parse: (value: unknown) => T): T | null {
       if (!session.isCurrent()) {
@@ -303,47 +421,77 @@ export function createApi(
       ) {
         throw new Error("Invalid download path.");
       }
-      const token = await session.getToken();
-      const check = () => {
-        signal?.throwIfAborted();
-        if (!session.isCurrent())
-          throw new DOMException(
-            "The signed-in account changed.",
-            "AbortError",
+      await acquireBlobSlot(signal);
+      try {
+        check(signal);
+        let response!: Response;
+        for (let attempt = 0; ; attempt++) {
+          let token: string;
+          try {
+            token = await session.getToken(attempt > 0);
+          } catch (cause) {
+            throw wrapTokenError(cause);
+          }
+          check(signal);
+          try {
+            response = await fetcher(`${baseUrl}${path}`, {
+              headers: { Authorization: `Bearer ${token}` },
+              credentials: "same-origin",
+              cache: "no-store",
+              redirect: "error",
+              signal,
+            });
+          } catch (cause) {
+            throw wrapFetchError(cause, signal);
+          }
+          check(signal);
+          if (response.status === 401 && attempt === 0) {
+            await response.body?.cancel().catch(() => {});
+            continue;
+          }
+          break;
+        }
+        if (!response.ok) {
+          if ([401, 403].includes(response.status)) invalidate();
+          const body: unknown = await response.json().catch(() => null);
+          check(signal);
+          const detail = isRecord(body) && isRecord(body.error) ? body.error : null;
+          const code = detail && "code" in detail ? String(detail.code) : "download_failed";
+          const fallback = "This file could not be opened. It may have expired. Try again.";
+          throw new ApiError(
+            response.status,
+            code,
+            sourceMessages[code] ?? (detail || [401, 403].includes(response.status) ? statusFallback(response.status, code, fallback) : fallback),
+            parseRetryAfter(response),
           );
-      };
-      check();
-      const response = await fetcher(`${baseUrl}${path}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        credentials: "same-origin",
-        cache: "no-store",
-        redirect: "error",
-        signal,
-      });
-      check();
-      if (!response.ok)
-        throw new ApiError(
-          response.status,
-          "download_failed",
-          "This file could not be opened. It may have expired. Try again.",
-        );
-      if (response.headers.get("content-type")?.split(";")[0] !== contentType)
-        throw new Error("Unexpected file type.");
-      const blob = await response.blob();
-      check();
-      return blob;
+        }
+        if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== contentType.toLowerCase())
+          throw new Error("Unexpected file type.");
+        let blob: Blob;
+        try {
+          blob = await response.blob();
+        } catch (cause) {
+          throw wrapFetchError(cause, signal);
+        }
+        check(signal);
+        return blob;
+      } finally {
+        releaseBlobSlot();
+      }
+    },
+    fontUrl(family: string, weight: 400 | 700) {
+      const slug = family.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      if (!slug) throw new Error("Invalid font family.");
+      return `${baseUrl}/v1/brand/fonts/${slug}/${weight}.ttf`;
     },
   });
 }
 
 export type StudioApi = ReturnType<typeof createApi>;
 export function errorMessage(error: unknown) {
-  if (error instanceof ApiError && !["allowance_exceeded", "trial_rate_limited"].includes(error.code) && sourceMessages[error.code]) return sourceMessages[error.code];
-  if (error instanceof ApiError && error.code === "trial_rate_limited" && error.retryAfterSeconds !== null && Number.isSafeInteger(error.retryAfterSeconds) && error.retryAfterSeconds > 0) {
+  if (error instanceof ApiError && !(error.message && ["allowance_exceeded", "trial_rate_limited", "observation_unavailable"].includes(error.code)) && sourceMessages[error.code]) return sourceMessages[error.code];
+  if (error instanceof ApiError && error.code === "trial_rate_limited" && isPositiveInt(error.retryAfterSeconds)) {
     return `${error.message} Try again in ${error.retryAfterSeconds} ${error.retryAfterSeconds === 1 ? "second" : "seconds"}.`;
-  }
-  if (!(error instanceof ApiError) && error instanceof TypeError && /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?)$/.test(error.message)) {
-    return "We couldn’t connect to Riflo. Check your connection and try again.";
   }
   return error instanceof Error
     ? error.message

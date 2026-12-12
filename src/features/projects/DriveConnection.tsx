@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../../shared/ui/Icon";
-import { errorMessage, type StudioApi } from "../../shared/api/client";
-import type { Connection } from "../account/account-response";
+import { errorMessage, isAbortError, type StudioApi } from "../../shared/api/client";
+import { isRecord } from "../../shared/lib/validate";
+import { readConnection, type Connection } from "../account/account-response";
 
 export function DriveConnection({
   api,
@@ -94,11 +95,16 @@ export function DriveConnection({
       "Complete Google’s permission screen, then return here. We will check the connection.",
     );
     try {
-      const result = await api<{ authorizationUrl: string }>(
+      const result = await api<unknown>(
         "/v1/drive/connection/authorize",
         controller.signal,
         { method: "POST" },
       );
+      if (!isRecord(result) || typeof result.authorizationUrl !== "string") {
+        throw new Error(
+          "The server returned an unexpected Google connection address.",
+        );
+      }
       const url = new URL(result.authorizationUrl);
       if (
         url.origin !== "https://accounts.google.com" ||
@@ -110,11 +116,10 @@ export function DriveConnection({
       }
       popup.location.href = url.href;
       while (!controller.signal.aborted) {
-        const status = await api<Connection>(
-          "/v1/drive/connection",
-          controller.signal,
+        const status = readConnection(
+          await api("/v1/drive/connection", controller.signal),
         );
-        if (status.connected === true) {
+        if (status.connected) {
           setDisconnectedAt(null);
           setMessageTone("success");
           setMessage("Google Drive is connected.");
@@ -138,9 +143,8 @@ export function DriveConnection({
           }, 2000);
         });
       }
-      throw new Error("The connection timed out. Please try again.");
     } catch (cause) {
-      if (!controller.signal.aborted) {
+      if (!isAbortError(cause, controller.signal)) {
         setMessageTone("error");
         setMessage(errorMessage(cause));
       }
@@ -163,26 +167,27 @@ export function DriveConnection({
     setMessage("");
     setMessageTone("");
     try {
-      const result = await api<{ connected: boolean; revocation: string }>(
+      const result = await api<unknown>(
         "/v1/drive/connection",
         controller.signal,
         { method: "DELETE" },
       );
-      if (result.connected !== false) {
+      if (!isRecord(result) || result.connected !== false) {
         throw new Error("Could not confirm disconnection. Refresh to check.");
       }
+      const failed = result.revocation === "failed";
       setDisconnectedAt(connection);
       disconnectionMessageAt.current = connection;
-      setRevocationFailed(result.revocation === "failed");
-      setMessageTone(result.revocation === "failed" ? "warning" : "success");
+      setRevocationFailed(failed);
+      setMessageTone(failed ? "warning" : "success");
       setMessage(
-        result.revocation === "failed"
+        failed
           ? "Riflo removed its saved access. Google could not confirm revocation; remove Riflo in your Google account’s third-party connections too."
           : "Google Drive disconnected.",
       );
       // Keep the revocation result until a validated status replaces it.
     } catch (cause) {
-      if (!controller.signal.aborted) {
+      if (!isAbortError(cause, controller.signal)) {
         setMessageTone("error");
         setMessage(errorMessage(cause));
       }
@@ -193,29 +198,11 @@ export function DriveConnection({
       }
     }
   }
-  return <DriveConnectionView connection={{ ...connection, connected }} active={active} checking={checking} unverified={unverified} statusFailed={statusFailed} revocationFailed={revocationFailed && disconnectionMessageAt.current === connection} busy={busy} message={disconnectionMessageAt.current && disconnectionMessageAt.current !== connection ? "" : message} messageTone={messageTone} onConnect={connect} onDisconnect={disconnect} onRefresh={onChange} />;
-}
-
-export function DriveConnectionView({
-  connection, active = true, checking = false, unverified = false, statusFailed = false, revocationFailed = false, busy = false, message = "",
-  messageTone = "", onConnect, onDisconnect, onRefresh,
-}: {
-  connection: Connection;
-  active?: boolean;
-  checking?: boolean;
-  unverified?: boolean;
-  busy?: boolean;
-  message?: string;
-  messageTone?: "success" | "error" | "warning" | "";
-  statusFailed?: boolean;
-  revocationFailed?: boolean;
-  onConnect?: () => void;
-  onDisconnect?: () => void;
-  onRefresh?: () => void;
-}) {
-  const { connected, configured } = connection;
-  const tone = busy || checking || unverified ? "warning" : // Not connected is the normal starting state, so it stays quiet.
-  connected ? "success" : configured ? "idle" : "warning";
+  const { configured } = connection;
+  const visibleMessage = disconnectionMessageAt.current && disconnectionMessageAt.current !== connection ? "" : message;
+  const showRevocationLink = revocationFailed && disconnectionMessageAt.current === connection;
+  // Not connected is the normal starting state, so it stays quiet.
+  const tone = busy || checking || unverified ? "warning" : connected ? "success" : configured ? "idle" : "warning";
   return (
     <>
       <div className="page-heading">
@@ -237,13 +224,19 @@ export function DriveConnectionView({
               </span>
             </div>
             <p className="mt-4 max-w-xl text-sm leading-5 text-muted-foreground">Choose individual videos from Drive. Signing in to Riflo does not give us permission to browse all your files.</p>
-            {!connected && !active && <p className="mt-5 text-sm leading-5 text-[var(--warning)]">New connections need active account access. You can still disconnect an existing connection.</p>}
-            {!configured && <p className="mt-5 text-sm leading-5 text-[var(--warning)]">Google Drive is awaiting setup by the Riflo team. Your sign-in still works.</p>}
+            {!connected && !active && <p className="mt-5 text-sm leading-5 text-warning">New connections need active account access. You can still disconnect an existing connection.</p>}
+            {!configured && <p className="mt-5 text-sm leading-5 text-warning">Google Drive is awaiting setup by the Riflo team. Your sign-in still works.</p>}
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              {connected ? <Button variant="destructive-subtle" disabled={busy || checking || unverified} onClick={onDisconnect}>{busy ? "Disconnecting…" : "Disconnect Google Drive"}</Button> : <Button disabled={busy || checking || unverified || !active || !configured} onClick={onConnect}>{busy ? "Waiting for Google…" : "Connect Google Drive"}</Button>}
-              {!statusFailed && <Button variant="ghost" disabled={busy || checking} onClick={onRefresh}>{checking ? "Checking connection…" : "Refresh connection"}</Button>}
+              {connected ? <Button variant="destructive-subtle" disabled={busy || checking || unverified} onClick={disconnect}>{busy ? "Disconnecting…" : "Disconnect Google Drive"}</Button> : <Button disabled={busy || checking || unverified || !active || !configured} onClick={connect}>{busy ? "Waiting for Google…" : "Connect Google Drive"}</Button>}
+              {!statusFailed && <Button variant="ghost" disabled={busy || checking} onClick={onChange}>{checking ? "Checking connection…" : "Refresh connection"}</Button>}
             </div>
-            <p role="status" className={`form-feedback mt-4 max-w-xl text-sm leading-5${messageTone ? ` state-${messageTone}` : ""}`}>{message}{revocationFailed && <> <a className="text-link inline-flex min-h-11 items-center gap-2" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={16} /></a></>}</p>
+            {visibleMessage && messageTone === "error" && (
+              <p role="alert" className="form-feedback state-error mt-4 max-w-xl text-sm leading-5">{visibleMessage}</p>
+            )}
+            <p role="status" className={visibleMessage && messageTone !== "error" ? `form-feedback mt-4 max-w-xl text-sm leading-5${messageTone ? ` state-${messageTone}` : ""}` : "form-feedback sr-only"}>
+              {messageTone !== "error" ? visibleMessage : ""}
+              {messageTone !== "error" && showRevocationLink && <> <a className="text-link inline-flex min-h-11 items-center gap-2" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={16} /></a></>}
+            </p>
           </div>
         </div>
       </section>

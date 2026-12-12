@@ -1,35 +1,52 @@
 import type { StudioApi } from "../../shared/api/client.ts";
+import { isOneOf, isPositiveInt, isRecord } from "../../shared/lib/validate.ts";
 
-export type BrandProfile = Partial<Record<"name" | "description" | "audience" | "voice" | "language" | "spelling" | "writingExample", string>> & {
+const fields = ["name", "description", "audience", "voice", "language", "spelling", "writingExample"] as const;
+const listFields = ["avoidPhrases", "colours", "fonts"] as const;
+export const overrideFields = ["audience", "voice", "language", "spelling"] as const;
+export type BrandProfile = Partial<Record<(typeof fields)[number], string>> & {
   avoidPhrases?: string[]; colours?: string[]; fonts?: string[];
 };
-export type WritingOverrides = Pick<BrandProfile, "audience" | "voice" | "language" | "spelling">;
+export type WritingOverrides = Pick<BrandProfile, (typeof overrideFields)[number]>;
+export type WritingPreferenceDraft = { mode: "saved" | "none"; edits: WritingOverrides };
+export const emptyWritingPreference: WritingPreferenceDraft = { mode: "saved", edits: {} };
 export type BrandRequest = { mode: "saved"; overrides?: WritingOverrides } | { mode: "none" };
-export type BrandOptions = { available: boolean; languages: string[]; limits: Record<string, number | { count: number; length: number }> };
-const fields = ["name", "description", "audience", "voice", "language", "spelling", "writingExample"] as const;
-const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+export type BrandOptions = { available: boolean; languages: string[]; fonts?: string[]; limits: Record<string, number | { count: number; length: number }> };
+
+const isListLimit = (value: unknown) =>
+  isRecord(value) && isPositiveInt(value.count) && isPositiveInt(value.length);
+
 export function readBrand(value: unknown): BrandProfile | null {
   if (value === null) return null;
-  if (!record(value) || Object.entries(value).some(([key, item]) => fields.includes(key as typeof fields[number]) ? typeof item !== "string" : !["avoidPhrases", "colours", "fonts"].includes(key) || !Array.isArray(item) || !item.every(part => typeof part === "string"))) {
+  if (!isRecord(value) || Object.entries(value).some(([key, item]) => isOneOf(key, fields) ? typeof item !== "string" : !isOneOf(key, listFields) || !Array.isArray(item) || !item.every(part => typeof part === "string"))) {
     throw new Error("Your brand settings could not be read.");
   }
   return value as BrandProfile;
 }
-export function readBrandOptions(value: unknown): BrandOptions | null {
-  if (!record(value) || typeof value.available !== "boolean" || !Array.isArray(value.languages) || !value.languages.every(item => typeof item === "string") || !record(value.limits)) return null;
-  const positive = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
-  if (!fields.every(field => positive((value.limits as Record<string, unknown>)[field]))) return null;
-  const phrases = value.limits.avoidPhrases;
-  if (!record(phrases) || !positive(phrases.count) || !positive(phrases.length)) return null;
+export function readBrandOptions(value: unknown): BrandOptions {
+  if (
+    !isRecord(value) ||
+    typeof value.available !== "boolean" ||
+    !Array.isArray(value.languages) ||
+    !value.languages.every(item => typeof item === "string") ||
+    !isRecord(value.limits) ||
+    !fields.every(field => isPositiveInt((value.limits as Record<string, unknown>)[field])) ||
+    !isListLimit(value.limits.avoidPhrases) ||
+    (value.limits.colours !== undefined && !isListLimit(value.limits.colours)) ||
+    (value.limits.fonts !== undefined && !isListLimit(value.limits.fonts)) ||
+    (value.fonts !== undefined && (!Array.isArray(value.fonts) || !value.fonts.every(item => typeof item === "string" && item.trim().length > 0)))
+  ) {
+    throw new Error("The server returned unexpected brand options.");
+  }
   return value as BrandOptions;
 }
 export function readBrandRequest(value: unknown): BrandRequest {
-  if (!record(value) || !["saved", "none"].includes(String(value.mode)) || Object.keys(value).some(key => !["mode", "overrides"].includes(key))) throw new Error("Unexpected writing preferences.");
+  if (!isRecord(value) || !isOneOf(value.mode, ["saved", "none"] as const) || Object.keys(value).some(key => !isOneOf(key, ["mode", "overrides"] as const))) throw new Error("Unexpected writing preferences.");
   if (value.mode === "none") {
     if (value.overrides !== undefined) throw new Error("Unexpected writing preferences.");
     return { mode: "none" };
   }
-  if (value.overrides !== undefined && (!record(value.overrides) || Object.entries(value.overrides).some(([key, item]) => !["audience", "voice", "language", "spelling"].includes(key) || typeof item !== "string"))) throw new Error("Unexpected writing preferences.");
+  if (value.overrides !== undefined && (!isRecord(value.overrides) || Object.entries(value.overrides).some(([key, item]) => !isOneOf(key, overrideFields) || typeof item !== "string"))) throw new Error("Unexpected writing preferences.");
   return value as BrandRequest;
 }
 // Absent fields inherit saved defaults; empty language/spelling explicitly clear them.
@@ -40,37 +57,58 @@ export function writingBrand(mode: "saved" | "none", edits: WritingOverrides): B
     .filter(([key, value]) => key === "language" || key === "spelling" || value !== ""));
   return Object.keys(overrides).length ? { mode, overrides } : undefined;
 }
+export const hexColourPattern = /^#[0-9a-f]{6}$/i;
+export const paletteFallbacks = ["#111827", "#f9fafb", "#a78bfa"] as const;
+// Editing the three visible slots keeps any further saved colours.
+export function withPaletteSlot(colours: readonly string[] | undefined, index: number, value: string) {
+  const slots = paletteFallbacks.map((fallback, slot) => colours?.[slot] ?? fallback);
+  slots[index] = value;
+  return [...slots, ...colours?.slice(3) ?? []];
+}
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map(offset => {
+    const srgb = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const contrast = (first: string, second: string) => {
+  const [lighter, darker] = [luminance(first), luminance(second)].sort((a, b) => b - a) as [number, number];
+  return (lighter + 0.05) / (darker + 0.05);
+};
+const stronger = (background: string, first: string, second: string) => contrast(first, background) >= contrast(second, background) ? first : second;
+// Mirrors the backend's carousel contrast fallback (4.5:1 ink and accent).
+export function previewPalette(colours: readonly string[] = []) {
+  const [background, secondary, accent] = colours.map(value => value.trim()).filter(value => hexColourPattern.test(value));
+  if (!background) return { background: paletteFallbacks[0], ink: paletteFallbacks[1], accent: paletteFallbacks[2] };
+  let fallback = stronger(background, "#f9fafb", "#111827");
+  if (contrast(fallback, background) < 4.5) fallback = stronger(background, "#ffffff", "#000000");
+  const ink = secondary && contrast(secondary, background) >= 4.5 ? secondary : fallback;
+  return { background, ink, accent: accent && contrast(accent, background) >= 4.5 ? accent : ink };
+}
+const normalizeField = (field: keyof BrandProfile, value: unknown) =>
+  field === "fonts" && Array.isArray(value) && (value.length === 0 || (value.length === 1 && value[0] === "Noto Sans"))
+    ? undefined
+    : value;
+const sameValue = (first: unknown, second: unknown) => JSON.stringify(first ?? "") === JSON.stringify(second ?? "");
+const sameField = (field: keyof BrandProfile, first: unknown, second: unknown) =>
+  sameValue(normalizeField(field, first), normalizeField(field, second));
 export function rebaseBrandEdits(previous: BrandProfile, latest: BrandProfile, edits: BrandProfile): BrandProfile {
-  const same = (first: unknown, second: unknown) => JSON.stringify(first ?? "") === JSON.stringify(second ?? "");
   return Object.fromEntries(Object.keys({ ...previous, ...latest, ...edits }).flatMap(key => {
     const field = key as keyof BrandProfile;
-    const value = same(edits[field], previous[field]) ? latest[field] : edits[field];
+    const value = sameField(field, edits[field], previous[field]) ? latest[field] : edits[field];
     return value === undefined ? [] : [[key, value]];
   }));
 }
 export function sameBrandProfile(first: BrandProfile, second: BrandProfile) {
   return Object.keys({ ...first, ...second }).every(key => {
     const field = key as keyof BrandProfile;
-    return JSON.stringify(first[field]) === JSON.stringify(second[field]);
+    return sameField(field, first[field], second[field]);
   });
 }
-// Each API instance belongs to one signed-in account; samples stay in memory only.
-type CachedBrand = { value?: BrandProfile | null; pending?: Promise<BrandProfile | null> };
-const profiles = new WeakMap<StudioApi, CachedBrand>();
-export function loadBrand(api: StudioApi, reload = false): Promise<BrandProfile | null> {
-  const cached = profiles.get(api) ?? {};
-  profiles.set(api, cached);
-  if (cached.pending) return cached.pending;
-  if (!reload && cached.value !== undefined) return Promise.resolve(cached.value);
-  const pending = api("/v1/brand").then(readBrand).then(value => {
-    if (profiles.get(api) === cached) cached.value = value;
-    return value;
-  }).finally(() => { if (cached.pending === pending) delete cached.pending; });
-  cached.pending = pending;
-  return pending;
+export function loadBrand(api: StudioApi, signal?: AbortSignal): Promise<BrandProfile | null> {
+  return api("/v1/brand", signal).then(readBrand);
 }
 export async function saveBrand(api: StudioApi, profile: BrandProfile, signal: AbortSignal) {
-  const saved = readBrand(await api("/v1/brand", signal, { method: "PUT", body: profile }));
-  profiles.set(api, { value: saved });
-  return saved;
+  return readBrand(await api("/v1/brand", signal, { method: "PUT", body: profile }));
 }

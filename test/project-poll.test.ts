@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FirebaseError } from "firebase/app";
-import { ApiError, createApi, type StudioApi } from "../src/shared/api/client.ts";
+import { ApiError, NetworkError, createApi, type StudioApi } from "../src/shared/api/client.ts";
 import { pollProject } from "../src/features/projects/project-poll.ts";
 import type { Project } from "../src/features/projects/project-response.ts";
 
@@ -54,7 +54,7 @@ test("Firebase token network failures recover through the real API while permane
 
 test("active import recovers after transient polling failures and stops at the returned final state", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const replies = [queued, new TypeError("Offline"), new ApiError(503, "unavailable", "Unavailable"), { ...queued, status: "failed" }];
+  const replies = [queued, new NetworkError(), new ApiError(503, "unavailable", "Unavailable"), { ...queued, status: "failed" }];
   let calls = 0;
   const seen: (Project | null)[] = [];
   const errors: [unknown, boolean][] = [];
@@ -81,7 +81,7 @@ test("active import recovers after transient polling failures and stops at the r
 test("retry delay is capped and cancellation clears the scheduled check", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let calls = 0;
-  const api = (async () => { calls++; throw new TypeError("Offline"); }) as StudioApi;
+  const api = (async () => { calls++; throw new NetworkError(); }) as StudioApi;
   const stop = pollProject(api, queued.id, queued, () => assert.fail("keep known project"), () => {});
   await flush();
   for (const delay of [3000, 6000, 12000, 24000, 30000, 30000]) {
@@ -99,7 +99,7 @@ test("retry delay is capped and cancellation clears the scheduled check", async 
 test("successful checks reset retry backoff, including timeout and rate-limit recovery", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const replies = [new ApiError(408, "timeout", "Timeout"), new ApiError(429, "limited", "Wait"),
-    { ...queued, status: "importing" }, new TypeError("Offline"), { ...queued, status: "source_ready" }];
+    { ...queued, status: "importing" }, new NetworkError(), { ...queued, status: "source_ready" }];
   let calls = 0;
   const api = (async () => {
     const reply = replies[calls++];
@@ -150,7 +150,7 @@ test("cleanup aborts pending reads and suppresses late responses and failures", 
     const stop = pollProject(api, queued.id, queued, () => assert.fail("stale project"), () => assert.fail("stale error"));
     stop();
     assert.equal(signal.aborted, true);
-    if (fail) { reject(new TypeError("Offline")); } else { finish(queued); }
+    if (fail) { reject(new NetworkError()); } else { finish(queued); }
     await flush();
     t.mock.timers.tick(60_000); await flush();
   }
@@ -208,7 +208,7 @@ test("import legacy notices use canonical fallback; stream recovery and visibili
   mock.listeners[0]({ event: "changed", operation: mock.operation }); await settle(); assert.equal(mock.gets, 2);
   mock.changed(1, 1, "download", 20); await settle(); assert.equal(mock.gets, 2);
   t.mock.timers.tick(60_000); await settle(); assert.equal(mock.gets, 2);
-  mock.failures[0](new TypeError("Offline")); await settle();
+  mock.failures[0](new NetworkError()); await settle();
   t.mock.timers.tick(3000); await settle(); assert.equal(mock.gets, 3); assert.equal(mock.listeners.length, 2);
   visibility.hidden = true; visibility.dispatchEvent(new Event("visibilitychange"));
   mock.listeners[1]({ event: "changed", operation: mock.operation }); await settle(); assert.equal(mock.gets, 3);

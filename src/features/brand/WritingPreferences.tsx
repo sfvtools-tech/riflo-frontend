@@ -1,32 +1,31 @@
 import { ChevronDown } from "lucide-react";
-import { useEffect, useState } from "react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { LanguageFields } from "./BrandSettings";
-import { writingBrand, type BrandRequest, type WritingOverrides } from "./brand-response";
+import { writingBrand, type WritingOverrides, type WritingPreferenceDraft } from "./brand-response";
 import type { WritingPreferenceOptions } from "../projects/generation-response";
 
 const inherit = "__inherit_saved_preference__";
-export function WritingPreferences({ options, disabled, onChange, prefix = "creation" }: {
+export function WritingPreferences({ options, disabled, value, onChange, prefix = "creation" }: {
   prefix?: string;
-  options: WritingPreferenceOptions | null; disabled: boolean;
-  onChange: (value: BrandRequest | undefined) => void;
+  options: WritingPreferenceOptions | null;
+  disabled: boolean;
+  value: WritingPreferenceDraft;
+  onChange: (value: WritingPreferenceDraft) => void;
 }) {
-  const [mode, setMode] = useState<"saved" | "none">("saved");
-  const [edits, setEdits] = useState<WritingOverrides>({});
-  useEffect(() => { onChange(writingBrand(mode, edits)); }, [mode, edits, onChange]);
-  const set = (field: keyof WritingOverrides, value: string) => setEdits(current => {
-    const next = { ...current };
-    if (value === inherit) delete next[field];
-    else next[field] = value;
-    return next;
-  });
+  const { mode, edits } = value;
+  const set = (field: keyof WritingOverrides, nextValue: string) => {
+    const nextEdits = { ...edits };
+    if (nextValue === inherit) delete nextEdits[field];
+    else nextEdits[field] = nextValue;
+    onChange({ mode, edits: nextEdits });
+  };
   const changed = !!writingBrand(mode, edits);
   return <details className="writing-preferences creation-disclosure">
     <summary><span>Writing preferences<small>{mode === "none" ? "Using source defaults" : changed ? "Customized for this creation" : "Using saved preferences"}</small></span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
     <div className="writing-preferences-body">
       <p>For written content and carousel text. Original video speech stays unchanged.</p>
-      <label className="writing-preferences-toggle"><input type="checkbox" checked={mode === "saved"} disabled={disabled} onChange={event => setMode(event.target.checked ? "saved" : "none")} />Use saved preferences for this creation</label>
+      <label className="writing-preferences-toggle"><input type="checkbox" checked={mode === "saved"} disabled={disabled} onChange={event => onChange({ mode: event.target.checked ? "saved" : "none", edits })} />Use saved preferences for this creation</label>
       {mode === "saved" && <fieldset className="writing-preferences-fields" disabled={disabled || !options}>
         <legend className="sr-only">Change preferences for this creation only</legend>
         <Field><FieldLabel htmlFor={`${prefix}-audience`}>Audience</FieldLabel><Textarea id={`${prefix}-audience`} rows={2} value={edits.audience ?? ""} placeholder="Use saved preference" maxLength={options?.limits.audience} onChange={event => set("audience", event.target.value)} /></Field>

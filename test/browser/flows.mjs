@@ -140,13 +140,13 @@ const threadOptions = {
   defaults:{x_posts:{mode:'thread',maxPosts:10,numbering:'include'}},builtins:{x_posts:{length:'auto',mode:'single'}},
   choices:{x_posts:{length:['auto','short','standard'],mode:['single','thread'],maxPosts:[2,3,4,5,6,7,8,9,10],numbering:['include','exclude']},
     linkedin_posts:{length:['auto','short','medium','long']},blogs:{length:['auto','short','medium','long']},newsletters:{length:['auto','short','medium','long']},
-    carousels:{density:['auto','standard','light'],theme:['auto','dark','light']},short_videos:{duration:['auto',15,30,45,60],editing:['auto','continuous'],captions:['clean','off']}}
+    carousels:{density:['auto','standard','light'],theme:['auto','dark','light']},short_videos:{duration:['auto',15,30,45,60,90],editing:['auto','continuous'],captions:[true,false]}}
 };
 const controlsFixture = {
   available:true, defaults:{}, defaultsStatus:'resolved', settingsReadFails:false, settingsSaveFails:false,
   settingsCalls:[], generationCalls:[], replies:[], accepted:new Map(), batch:null, outputs:[],
   builtins:{x_posts:{length:'auto',mode:'single'},linkedin_posts:{length:'auto'},blogs:{length:'auto'},newsletters:{length:'auto'},
-    carousels:{density:'auto',theme:'auto'},short_videos:{duration:'auto',editing:'auto',captions:'off'}},
+    carousels:{density:'auto',theme:'auto'},short_videos:{duration:'auto',editing:'auto',captions:false}},
 };
 const threadOutputs = [6,1].map(count => {
   const posts=Array.from({length:count},(_,index)=>`Supported thought ${index+1} in a ${count}-post result.`);
@@ -198,7 +198,7 @@ let brandFails = false;
 let sharedAccessFails = false;
 let brandSaveFails = false;
 const brandCalls = [];
-const brandLimits = {name:120,description:2000,audience:1000,voice:1000,language:80,spelling:80,writingExample:8000,avoidPhrases:{count:30,length:120},colours:{count:8,length:7},fonts:{count:5,length:100}};
+const brandLimits = {name:120,description:2000,audience:1000,voice:1000,language:80,spelling:80,writingExample:8000,avoidPhrases:{count:30,length:120},colours:{count:8,length:7},fonts:{count:1,length:100}};
 async function releaseReads(paths = [...holdReads]) {
   for (const path of paths) holdReads.delete(path);
   for (const event of heldReads.splice(0)) {
@@ -321,7 +321,7 @@ async function respond({request,requestId}) {
     body={defaults:{blogs:{length:'short'}},controls:{version:1,available:true,builtins:controlsFixture.builtins,choices:{
       x_posts:{length:['auto','short','standard'],mode:['single','thread'],maxPosts:[2,3,4,5,6,7,8,9,10],numbering:['include','exclude']},
       linkedin_posts:{length:['auto','short','medium','long']},blogs:{length:['auto','short','medium','long']},newsletters:{length:['auto','short','medium','long']},
-      carousels:{density:['auto','standard','light'],theme:['auto','dark','light']},short_videos:{duration:['auto',15,30,45,60],editing:['auto','continuous'],captions:['clean','off']},
+      carousels:{density:['auto','standard','light'],theme:['auto','dark','light']},short_videos:{duration:['auto',15,30,45,60,90],editing:['auto','continuous'],captions:[true,false]},
     }}};
   } else if(path==='/v1/generation-defaults') {
     body={defaults:{},controls:{version:1,available:false,builtins:controlsFixture.builtins,choices:threadOptions.choices}};

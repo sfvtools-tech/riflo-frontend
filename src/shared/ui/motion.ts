@@ -8,14 +8,18 @@ function enter(element: HTMLElement, kind: "route" | "content") {
   if (media.matches || typeof element.animate !== "function") return;
   // A loading boundary may resolve while its route/ancestor is still entering.
   if (kind === "content" && [element, ...ancestors(element)].some(node => node.getAnimations().some(animation => animation.playState === "running"))) return;
-  element.querySelectorAll("*").forEach(child => entrances.get(child)?.cancel());
   const tokens = getComputedStyle(document.documentElement);
+  const rawDuration = tokens.getPropertyValue(`--motion-${kind}`).trim();
+  const duration = parseFloat(rawDuration) * (/^(?:\d+\.?\d*|\.\d+)s$/i.test(rawDuration) ? 1000 : 1);
+  const easing = tokens.getPropertyValue("--ease").trim();
+  if (!Number.isFinite(duration) || duration <= 0 || !easing) return;
+  element.querySelectorAll("*").forEach(child => entrances.get(child)?.cancel());
   const animation = element.animate([
     { opacity: kind === "route" ? .65 : .72, transform: "translateY(4px)" },
     { opacity: 1, transform: "translateY(0)" },
   ], {
-    duration: parseFloat(tokens.getPropertyValue(`--motion-${kind}`)),
-    easing: tokens.getPropertyValue("--ease").trim(),
+    duration,
+    easing,
   });
   entrances.set(element, animation);
   const stop = () => animation.cancel();

@@ -58,12 +58,12 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
   await command('Emulation.setFocusEmulationEnabled',{enabled:true});
   await navigate('/settings');
   await waitUntil(`Boolean(document.getElementById('defaults-blogs-length'))`,'Defaults loaded');
-  const saved={x_posts:{length:'short',mode:'thread',maxPosts:6,numbering:'exclude'},linkedin_posts:{length:'short'},blogs:{length:'long'},newsletters:{length:'medium'},carousels:{density:'light',theme:'light'},short_videos:{duration:30,editing:'continuous',captions:'clean'}};
+  const saved={x_posts:{length:'short',mode:'thread',maxPosts:6,numbering:'exclude'},linkedin_posts:{length:'short'},blogs:{length:'long'},newsletters:{length:'medium'},carousels:{density:'light',theme:'light'},short_videos:{duration:30,editing:'continuous',captions:true}};
   for(const [format,fields] of Object.entries(saved)) for(const [field,value] of Object.entries(fields)) await edit(`defaults-${format}-${field}`,value);
   await click('Save defaults');await waitFor('Saved');
   assert.deepEqual(JSON.parse(fixture.settingsCalls.find(call=>call.method==='PUT').postData),saved,'Only durable format settings are saved');
   await reloadDocument();
-  await waitUntil(`document.getElementById('defaults-short_videos-captions')?.value==='clean'`,'Saved defaults survive reload');
+  await waitUntil(`document.getElementById('defaults-short_videos-captions')?.value==='true'`,'Saved defaults survive reload');
   assert.equal(await evaluate(`document.getElementById('defaults-x_posts-maxPosts').value`),'6');
   await evaluate(`document.getElementById('defaults-short_videos-captions').closest('details').open=true`);
   await shots('controls-settings');
@@ -184,7 +184,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
     ['linkedin_posts','LinkedIn post',{length:'medium'}],
     ['newsletters','Newsletter',{length:'short'}],
     ['carousels','Carousel',{density:'standard',theme:'dark'}],
-    ['short_videos','Short video',{duration:45,editing:'continuous',captions:'clean'}],
+    ['short_videos','Short video',{duration:45,editing:'continuous',captions:true}],
     ['x_posts','X post',{mode:'single',length:'standard'}],
   ]) {
     await open(format);

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readUsage, allowanceAmount, allowanceLabels} from '../src/features/account/usage-response.ts';
+import {readUsage, allowanceAmount, allowanceLabels, sourceAllowanceSummary} from '../src/features/account/usage-response.ts';
 const counts=Object.fromEntries(allowanceLabels.map(([key])=>[key,10]));
 const usage={startsAt:'2026-10-01T00:00:00Z',expiresAt:'2026-11-01T00:00:00.000Z',limits:counts,consumed:{...counts,sourceSeconds:1.25},reserved:counts,remaining:{...counts,x_posts:3}};
 test('usage keeps backend balances and fractional source time without inferring billing',()=>{
@@ -10,6 +10,9 @@ test('usage keeps backend balances and fractional source time without inferring 
  assert.equal(allowanceAmount('sourceSeconds',0),'0m');
  assert.equal(allowanceAmount('sourceSeconds',34975),'9h 42m');
  assert.equal(allowanceAmount('sourceSeconds',36000),'10h');
+ assert.equal(sourceAllowanceSummary({requiredSeconds:3645,remainingSeconds:3600}),'This import needs 1h 45s; 1h remain.');
+ assert.equal(sourceAllowanceSummary({requiredSeconds:120.4,remainingSeconds:119.6}),'This import needs 2m 1s; 1m 59s remain.');
+ assert.equal(sourceAllowanceSummary({requiredSeconds:1025,remainingSeconds:775}),'This import needs 17m 5s; 12m 55s remain.');
 });
 test('usage rejects impossible periods and missing, negative or nonfinite allowance values',()=>{
  for(const change of [{startsAt:'2026-02-30T00:00:00Z'},{expiresAt:usage.startsAt},{startsAt:'2027-01-01T00:00:00Z'},{startsAt:null},{expiresAt:'2026-11-01'}])assert.throws(()=>readUsage({...usage,...change}));

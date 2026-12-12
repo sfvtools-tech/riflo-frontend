@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readAuthConfig } from '../src/shared/auth/config.ts';
-import { ApiError, createApi, errorMessage, restorationErrorMessage } from '../src/shared/api/client.ts';
+import { ApiError, NetworkError, createApi, errorMessage, isNetworkError, restorationErrorMessage } from '../src/shared/api/client.ts';
 
 const env = {
   VITE_FIREBASE_API_KEY: 'web-key',
@@ -99,29 +99,27 @@ test('HTTP failures preserve status and error code without exposing server messa
   }
   await assert.rejects(createApi(session, async () => new Response('unavailable', { status: 503 }))('/v1/projects'), (error: unknown) => error instanceof ApiError && error.status === 503 && error.code === 'request_failed');
   const offline = new TypeError('offline');
-  await assert.rejects(createApi(session, async () => { throw offline; })('/v1/projects'), (error: unknown) => error === offline);
+  await assert.rejects(createApi(session, async () => { throw offline; })('/v1/projects'), (error: unknown) => error instanceof NetworkError && error.cause === offline);
 });
 
 
 test('account response rejects missing or non-text status reasons before rendering', async () => {
-  const { readAccountResponse } = await import('../src/features/account/account-response.ts');
-  const connection = { configured: true, connected: false };
+  const { readCapabilities } = await import('../src/features/account/account-response.ts');
   for (const reason of [undefined, null, 3, {}, []]) {
-    assert.throws(() => readAccountResponse({ subscription: { active: false, reason }, features: {} }, connection), /unexpected account details/);
+    assert.throws(() => readCapabilities({ subscription: { active: false, reason }, features: {} }), /unexpected account details/);
   }
   const capabilities = { subscription: { active: false, reason: 'subscription_expired', expiresAt: null }, features: {}, limits: null };
-  assert.deepEqual(readAccountResponse(capabilities, connection), { capabilities, connection });
+  assert.deepEqual(readCapabilities(capabilities), capabilities);
 });
 
 test('source availability follows backend flags and older responses enable only configured Drive', async () => {
-  const {readAccountResponse, sourceAvailability} = await import('../src/features/account/account-response.ts');
+  const {readCapabilities, sourceAvailability} = await import('../src/features/account/account-response.ts');
   const capabilities = {subscription: {active: true, reason: 'active', expiresAt: null}, features: {}, limits: {}, services: {drive: {configured: true}, intake: {configured: true}, generation: {configured: false}}};
-  const connection = {configured: true, connected: true};
-  assert.deepEqual(sourceAvailability(readAccountResponse(capabilities, connection).capabilities), {drive: {configured: true}, youtube: {configured: false}});
+  assert.deepEqual(sourceAvailability(readCapabilities(capabilities)), {drive: {configured: true}, youtube: {configured: false}});
   const sources = {drive: {configured: false}, youtube: {configured: true}};
-  assert.deepEqual(sourceAvailability(readAccountResponse({...capabilities, services: {...capabilities.services, sources}}, connection).capabilities), sources);
+  assert.deepEqual(sourceAvailability(readCapabilities({...capabilities, services: {...capabilities.services, sources}})), sources);
   for (const malformed of [null, {}, {drive: {configured: false}}, {drive: {configured: 'yes'}, youtube: {configured: true}}]) {
-    assert.throws(() => readAccountResponse({...capabilities, services: {...capabilities.services, sources: malformed}}, connection));
+    assert.throws(() => readCapabilities({...capabilities, services: {...capabilities.services, sources: malformed}}));
   }
 });
 
@@ -242,13 +240,42 @@ test('initial import quota names source allowance and accepts only safe optional
 });
 
 
-test('transport failures are readable without hiding API or integrity errors', () => {
-  for (const message of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) {
-    assert.match(errorMessage(new TypeError(message)), /couldn’t connect to Riflo/);
+test('transport failures wrap into NetworkError regardless of browser message without hiding API or integrity errors', async () => {
+  for (const message of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.', 'Connexion interrompue']) {
+    const raw = new TypeError(message);
+    const api = createApi(session, async () => { throw raw; });
+    await assert.rejects(api('/v1/projects'), (error: unknown) => {
+      assert.ok(error instanceof NetworkError);
+      assert.equal(isNetworkError(error), true);
+      assert.equal(error.cause, raw);
+      assert.match(errorMessage(error), /couldn’t connect to Riflo/);
+      return true;
+    });
+    await assert.rejects(api.blob('/v1/projects/p/outputs/o/download', 'image/png'), (error: unknown) => error instanceof NetworkError && error.cause === raw);
   }
-  for (const error of [new Error('Unexpected source details.'), new TypeError('Invalid API path.'), new ApiError(403, 'allowance_exceeded', 'Not enough allowance.')]) {
+  const authOffline = Object.assign(new Error('Token failed'), { code: 'auth/network-request-failed' });
+  const authApi = createApi({ getToken: async () => { throw authOffline; }, isCurrent: () => true }, async () => { assert.fail('network reached'); });
+  await assert.rejects(authApi('/v1/projects'), (error: unknown) => error instanceof NetworkError && error.cause === authOffline);
+  await assert.rejects(authApi.blob('/v1/projects/p/outputs/o/download', 'image/png'), (error: unknown) => error instanceof NetworkError && error.cause === authOffline);
+  assert.match(errorMessage(new NetworkError()), /couldn’t connect to Riflo/);
+  for (const error of [new Error('Unexpected source details.'), new TypeError('Invalid API path.'), new TypeError('Failed to fetch'), new ApiError(403, 'allowance_exceeded', 'Not enough allowance.')]) {
+    assert.equal(isNetworkError(error), false);
     assert.equal(errorMessage(error), error.message);
   }
+});
+
+test('mid-download and mid-stream disconnects surface as NetworkError', async () => {
+  const dropped = new TypeError('network error');
+  const blobApi = createApi(session, async () => ({ ok: true, headers: new Headers({ 'Content-Type': 'text/plain' }), blob: async () => { throw dropped; } } as unknown as Response));
+  await assert.rejects(blobApi.blob('/v1/projects/p/outputs/o/download', 'text/plain'), (error: unknown) => error instanceof NetworkError && error.cause === dropped);
+  const body = new ReadableStream<Uint8Array>({ pull(controller) { controller.error(dropped); } });
+  const streamApi = createApi(session, async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+  await assert.rejects(streamApi('/v1/projects/p/generation/stream', undefined, { method: 'GET', onEvent: () => {} }), (error: unknown) => {
+    assert.ok(error instanceof NetworkError);
+    assert.equal(error.cause, dropped);
+    assert.match(errorMessage(error), /couldn’t connect to Riflo/);
+    return true;
+  });
 });
 
 test('trial restrictions use safe recovery copy and the server retry delay across command and preflight paths', async () => {
@@ -346,4 +373,124 @@ test('configured HTTPS API origin applies to JSON, progress and protected downlo
   await api.blob('/v1/projects/p/outputs/o/download', 'image/png');
   assert.deepEqual(calls, [origin + '/v1/capabilities', origin + '/v1/projects/p/operations/import/o/events', origin + '/v1/projects/p/outputs/o/download']);
   for (const value of ['http://example.com', 'https://example.com/', 'https://example.com/path']) assert.throws(() => createApi({getToken: async () => '', isCurrent: () => true}, fetch, value));
+});
+
+test('401 forces a single token refresh retry and fails closed if still unauthorized', async () => {
+  const refreshFlags: boolean[] = [];
+  let calls = 0;
+  const recovering = createApi({
+    getToken: async (force = false) => { refreshFlags.push(force); return force ? 'fresh-token' : 'stale-token'; },
+    isCurrent: () => true,
+  }, async (_path, init) => {
+    calls++;
+    const auth = new Headers(init?.headers).get('Authorization');
+    if (auth === 'Bearer stale-token') return Response.json({ error: { code: 'token_expired' } }, { status: 401 });
+    return Response.json({ data: { ok: true } });
+  });
+  assert.deepEqual(await recovering('/v1/projects'), { ok: true });
+  assert.deepEqual(refreshFlags, [false, true]);
+  assert.equal(calls, 2);
+
+  let persistentCalls = 0;
+  const failing = createApi({
+    getToken: async (force = false) => force ? 'still-bad' : 'bad',
+    isCurrent: () => true,
+  }, async () => {
+    persistentCalls++;
+    return Response.json({ error: { code: 'unauthorized' } }, { status: 401 });
+  });
+  await assert.rejects(failing('/v1/projects'), (error: unknown) => error instanceof ApiError && error.status === 401);
+  assert.equal(persistentCalls, 2);
+});
+
+test('503 messages distinguish setup-pending codes from transient runtime outages and fontUrl sanitizes slugs', async () => {
+  const outageApi = createApi(session, async () => Response.json({ error: { code: 'service_unavailable' } }, { status: 503 }));
+  await assert.rejects(outageApi('/v1/projects'), (error: unknown) => error instanceof ApiError && /temporarily unavailable/.test(error.message));
+  const unknown503 = createApi(session, async () => Response.json({ error: { code: 'upstream_timeout' } }, { status: 503 }));
+  await assert.rejects(unknown503('/v1/projects'), (error: unknown) => error instanceof ApiError && /temporarily unavailable/.test(error.message));
+  const setup503 = createApi(session, async () => Response.json({ error: { code: 'drive_not_configured' } }, { status: 503 }));
+  await assert.rejects(setup503('/v1/projects'), (error: unknown) => error instanceof ApiError && /awaiting setup/.test(error.message));
+  const api = createApi(session, async () => Response.json({ data: {} }), 'https://api.example.com');
+  assert.equal(api.fontUrl('  --Plus Jakarta Sans--  ', 400), 'https://api.example.com/v1/brand/fonts/plus-jakarta-sans/400.ttf');
+  assert.throws(() => api.fontUrl('   ---   ', 400), /Invalid font family/);
+});
+
+test('readCapabilities validates brand options and readGenerationSettings validates threadAvailable', async () => {
+  const { readCapabilities, readGenerationSettings } = await import('../src/features/account/account-response.ts');
+  const base = { subscription: { active: true, reason: 'active', expiresAt: null }, features: {}, limits: {} };
+  assert.throws(() => readCapabilities({ ...base, brand: { available: true, languages: 'English' } }), /unexpected brand options/);
+  const { formats } = await import('../src/features/projects/generation-response.ts');
+  const choices = Object.fromEntries(formats.map(([key]) => [key, {}]));
+  const valid = { defaults: null, controls: { version: 1, available: true, choices, builtins: {}, threadAvailable: false } };
+  assert.equal(readGenerationSettings(valid).controls.threadAvailable, false);
+  assert.throws(() => readGenerationSettings({ ...valid, controls: { ...valid.controls, threadAvailable: 'yes' } }), /Generation defaults could not be read/);
+});
+
+test('api.blob limits concurrency to 2, frees aborted queued slots, parses structured errors and invalidates snapshots on 401/403', async () => {
+  let inFlight = 0, peak = 0;
+  const releases: Array<() => void> = [];
+  const queuedApi = createApi(session, async () => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    await new Promise<void>(resolve => releases.push(() => { inFlight--; resolve(); }));
+    return new Response('ok', { headers: { 'Content-Type': ' IMAGE/PNG ; charset=binary' } });
+  });
+  const path = '/v1/projects/p/outputs/o/download';
+  const aborted = new AbortController();
+  const calls = [
+    queuedApi.blob(path, 'image/png'),
+    queuedApi.blob(path, 'image/png'),
+    queuedApi.blob(path, 'image/png', aborted.signal),
+    queuedApi.blob(path, 'image/png'),
+  ];
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(peak, 2);
+  aborted.abort();
+  await assert.rejects(calls[2], abortError);
+  while (releases.length > 0 || inFlight > 0) {
+    releases.shift()?.();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  const results = await Promise.all([calls[0], calls[1], calls[3]]);
+  assert.equal(peak, 2);
+  assert.equal(await results[2].text(), 'ok');
+
+  let failBlob = false;
+  const errorApi = createApi(session, async input => {
+    if (String(input).endsWith('/download')) {
+      return failBlob
+        ? Response.json({ error: { code: 'asset_download_busy' } }, { status: 429, headers: { 'Retry-After': '9' } })
+        : Response.json({ error: { code: 'forbidden' } }, { status: 403 });
+    }
+    return Response.json({ data: { seeded: true } });
+  });
+  await errorApi('/v1/generation-defaults', undefined, { method: 'PUT', body: {} });
+  assert.deepEqual(errorApi.snapshot('/v1/generation-defaults', v => v), { seeded: true });
+  failBlob = true;
+  await assert.rejects(errorApi.blob(path, 'image/png'), (error: unknown) =>
+    error instanceof ApiError && error.status === 429 && error.code === 'asset_download_busy' && error.retryAfterSeconds === 9 && /Downloads are busy/.test(error.message));
+  failBlob = false;
+  await assert.rejects(errorApi.blob(path, 'image/png'), (error: unknown) => error instanceof ApiError && error.status === 403);
+  assert.equal(errorApi.snapshot('/v1/generation-defaults', v => v), null);
+  assert.equal(errorMessage(new ApiError(503, 'observation_unavailable', 'Progress connection interrupted. Checking saved progress again.')), 'Progress connection interrupted. Checking saved progress again.');
+});
+
+test('ApiError parses boolean idempotencyNotCommitted from error JSON and ignores non-boolean values', async () => {
+  const cases: Array<[unknown, boolean | undefined]> = [
+    [true, true],
+    [false, false],
+    ['true', undefined],
+    [1, undefined],
+    [null, undefined],
+    [{}, undefined],
+    [undefined, undefined],
+  ];
+  for (const [raw, expected] of cases) {
+    const api = createApi(session, async () => Response.json({ error: { code: 'allowance_exceeded', ...(raw !== undefined ? { idempotencyNotCommitted: raw } : {}) } }, { status: 403 }));
+    await assert.rejects(api('/v1/projects/p/generate', undefined, { method: 'POST', key: 'idem_key_1' }), (error: unknown) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.idempotencyNotCommitted, expected);
+      return true;
+    });
+  }
 });

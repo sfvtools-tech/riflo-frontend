@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { retentionRefreshDelay } from '../src/features/projects/retention.ts';
 
 // Execute the actual source-expiry hook with React's dependency comparison.
 // No DOM is needed: this regression concerns rearming after the native timer cap.
 const source = readFileSync(new URL('../src/features/projects/LiveProjectDetail.tsx', import.meta.url), 'utf8');
-const hook = source.match(/useEffect\(\(\) => \{\s*if \(!project\?\.sourceExpiresAt[\s\S]*?\}, \[[^\]]*\]\);/)?.[0];
+const hook = source.match(/useEffect\(\(\) => \{\s*if \(project\?\.status !== "source_ready"\)[\s\S]*?\}, \[[^\]]*\]\);/)?.[0];
 assert.ok(hook, 'source-expiry effect must be exercised');
-const runHook = new Function('project', 'attempt', 'setAttempt', 'useEffect', 'Date', 'setTimeout', 'clearTimeout', hook);
+const runHook = new Function('project', 'attempt', 'setAttempt', 'useEffect', 'Date', 'setTimeout', 'clearTimeout', 'retentionRefreshDelay', hook);
 
 test('paid source expiry rearms capped timers when canonical reads return unchanged dates', () => {
   const cap = 2_147_483_647;
@@ -33,7 +34,7 @@ test('paid source expiry rearms capped timers when canonical reads return unchan
     const id = ++serial;
     timers.set(id, { at: now + delay, callback });
     return id;
-  }, (id: number) => timers.delete(id));
+  }, (id: number) => timers.delete(id), retentionRefreshDelay);
   render();
   const fireNext = () => {
     const entry = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0];

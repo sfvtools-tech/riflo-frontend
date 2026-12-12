@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAction, formats, generationHeadline, generationWasReset, readAvailability, readBatch, readOutputs, readGenerationResults, formatProgress, pendingBatch, type Batch } from '../src/features/projects/generation-response.ts';
-import { ApiError, createApi } from '../src/shared/api/client.ts';
+import { formats, generationHeadline, generationWasReset, readAvailability, readBatch, readOutputs, readGenerationResults, pendingBatch, type Batch } from '../src/features/projects/generation-response.ts';
+import { ApiError, NetworkError, createApi } from '../src/shared/api/client.ts';
 import { canReleaseSubmission } from '../src/features/projects/submission-response.ts';
 
 const session = { getToken: async () => 'private-token', isCurrent: () => true };
@@ -57,32 +57,6 @@ test('only an entirely reset failed batch gets neutral reset feedback', () => {
   assert.equal(generationWasReset({...batch, slots: [...batch.slots, {...batch.slots[0], id: 'slot_2', errorCode: 'provider_unavailable'}]}), false);
 });
 
-test('only requested formats show submission or generation progress', () => {
-  const batch: Batch = {id: 'batch_1', status: 'generating', slots: [{id: 'slot_1', feature: 'x_posts', status: 'pending', errorCode: null}]};
-  for (const [feature] of formats) {
-    assert.equal(formatProgress(feature, batch, {blogs: 1}, true), feature === 'blogs' ? 'Sending…' : null, 'submission supersedes prior batch labels');
-    assert.equal(formatProgress(feature, batch, {blogs: 1}, false), null, 'uncertain acceptance does not claim processing');
-    assert.equal(formatProgress(feature, batch, null, false), feature === 'x_posts' ? 'Generating…' : null);
-    assert.equal(formatProgress(feature, null, null, false), null, 'a global availability lock does not identify an active format');
-  }
-  assert.equal(formatProgress('x_posts', {...batch, status: 'queued'}, null, false), 'Queued…');
-  assert.equal(formatProgress('x_posts', {...batch, status: 'transcribing'}, null, false), 'Transcribing…');
-  for (const status of ['completed', 'partial', 'failed'] as const) {
-    assert.equal(formatProgress('x_posts', {...batch, status}, null, false), null, 'terminal batches never show active progress');
-  }
-  const legacy: Batch = {...batch, slots: [
-    {...batch.slots[0], status: 'ready'},
-    {id: 'slot_2', feature: 'linkedin_posts', status: 'failed', errorCode: 'provider_unavailable'},
-    {id: 'slot_3', feature: 'blogs', status: 'pending', errorCode: null},
-    {id: 'slot_4', feature: 'newsletters', status: 'pending', errorCode: null},
-  ]};
-  assert.equal(formatProgress('x_posts', legacy, null, false), null);
-  assert.equal(formatProgress('linkedin_posts', legacy, null, false), null);
-  assert.equal(formatProgress('blogs', legacy, null, false), 'Waiting…', 'batch stage cannot identify which legacy slot is executing');
-  assert.equal(formatProgress('newsletters', legacy, null, false), 'Waiting…');
-  assert.equal(formatProgress('short_videos', legacy, null, false), null);
-});
-
 test('output responses accept the public projection and older cached provider metadata', () => {
   const text = { id: 'text_1', feature: 'x_posts', text: 'Saved post.', createdAt: '2026-10-18T12:00:00Z', expiresAt: '2026-11-18T12:00:00Z' };
   const media = { ...text, id: 'clip_1', feature: 'short_videos', data: { status: 'ok', segments: [{ startSeconds: 0, endSeconds: 12 }] }, assets: [{ id: 'clip', contentType: 'video/mp4', bytes: 240, width: 720, height: 1280, durationSeconds: 12, downloadPath: '/v1/projects/project_1/outputs/clip_1/assets/clip/download' }] };
@@ -117,12 +91,43 @@ test('only a known first rejection permits replacing an immutable submission', (
     }
   }
   assert.equal(canReleaseSubmission(new ApiError(409, 'generation_exists', 'existing'), 'generation', false), false);
-  assert.equal(canReleaseSubmission(new ApiError(409, 'source_allowance_expired', 'expired'), 'generation', false), true);
-  assert.equal(canReleaseSubmission(new ApiError(409, 'source_allowance_expired', 'expired'), 'import', false), false);
+  assert.equal(canReleaseSubmission(new ApiError(409, 'source_allowance_expired', 'dead'), 'generation', false), false);
+  assert.equal(canReleaseSubmission(new ApiError(409, 'source_allowance_expired', 'dead'), 'import', false), false);
+  for (const [status, code] of [
+    [400, 'invalid_lifecycle'],
+    [409, 'retention_unavailable'],
+    [409, 'lifecycle_conflict'],
+    [429, 'source_validation_busy'],
+    [503, 'source_validation_busy'],
+    [503, 'intake_not_configured'],
+    [503, 'source_not_configured'],
+    [503, 'youtube_not_configured'],
+    [503, 'generation_not_configured'],
+    [503, 'trial_not_configured'],
+    [503, 'observation_unavailable'],
+  ] as const) {
+    assert.equal(canReleaseSubmission(new ApiError(status, code, 'pre-commit'), 'generation', false), true, `${status} ${code}`);
+    assert.equal(canReleaseSubmission(new ApiError(status, code, 'pre-commit'), 'generation', true), false, `${status} ${code} pending`);
+  }
+  assert.equal(canReleaseSubmission(new ApiError(503, 'asset_download_busy', 'dead'), 'generation', false), false);
+  for (const operation of ['import', 'retry', 'restoration'] as const) {
+    for (const [status, code] of [
+      [422, 'invalid_video'],
+      [503, 'drive_unavailable'],
+      [502, 'drive_invalid_response'],
+      [502, 'youtube_invalid_response'],
+      [502, 'youtube_download_failed'],
+    ] as const) {
+      assert.equal(canReleaseSubmission(new ApiError(status, code, 'pre-commit'), operation, false), true, `${operation} ${status} ${code}`);
+      assert.equal(canReleaseSubmission(new ApiError(status, code, 'pre-commit'), operation, true), false, `${operation} ${status} ${code} pending`);
+    }
+  }
+  assert.equal(canReleaseSubmission(new ApiError(409, 'import_not_failed', 'pre-commit'), 'restoration', false), true);
+  assert.equal(canReleaseSubmission(new ApiError(409, 'import_not_failed', 'pre-commit'), 'restoration', true), false);
 });
 
 test('quota, queue and source-period errors have stable messages without provider details', async () => {
-  for (const [status, code, expected] of [[403, 'allowance_exceeded', /remaining allowance/], [429, 'queue_full', /queue is full/], [403, 'feature_not_in_plan', /not included/], [409, 'source_allowance_expired', /earlier allowance period/]] as const) {
+  for (const [status, code, expected] of [[403, 'allowance_exceeded', /remaining allowance/], [429, 'queue_full', /queue is full/], [403, 'feature_not_in_plan', /not included/], [409, 'requires_reimport', /Import it again/]] as const) {
     const api = createApi(session, async () => Response.json({error: {code, message: 'private provider detail'}}, {status}));
     await assert.rejects(api('/v1/projects/project_1/generate'), (error: unknown) => error instanceof ApiError && expected.test(error.message) && !error.message.includes('private'));
   }
@@ -145,7 +150,7 @@ test('uncertain generation requests preserve identity per account and project', 
     return Response.json({data: {status: 'queued', slots: []}});
   });
   const send = () => api('/v1/projects/project_1/generate', undefined, {method: 'POST', key: pending.read()!.key, body: pending.read()!.selection});
-  await assert.rejects(send(), /lost response/);
+  await assert.rejects(send(), (error: unknown) => error instanceof NetworkError && error.cause instanceof TypeError);
   await send();
   pending.clear();
   assert.equal(pending.read(), null);
@@ -231,17 +236,6 @@ test('retry allowance errors use source guidance and ignore untrusted server wor
 });
 
 
-test('format actions keep saved content accessible without permitting blocked generation', () => {
-  assert.equal(formatAction(true, false, false, false), 'create');
-  assert.equal(formatAction(true, false, false, true), 'create');
-  assert.equal(formatAction(false, false, false, true), 'view');
-  assert.equal(formatAction(false, false, false, false), 'unavailable');
-  assert.equal(formatAction(true, false, true, true), 'view');
-  assert.equal(formatAction(true, false, true, false), 'waiting');
-  assert.equal(formatAction(true, true, false, false), 'checking');
-  assert.equal(formatAction(true, true, false, true), 'checking');
-});
-
 test('progress notices skip unchanged snapshots and read saved content only for newly ready slots or final reconciliation', async () => {
   let batch: Batch = {id: 'batch_1', status: 'queued', slots: [{id: 'output_1', feature: 'carousels', status: 'pending', errorCode: null}]};
   const calls: string[] = [];
@@ -296,7 +290,6 @@ test('transcription retries are explicit zero-output operations and reject misle
   const retry = {id:'retry_1',intent:'transcription_retry',status:'transcribing',slots:[],errorCode:null};
   assert.equal(readBatch(retry).intent, 'transcription_retry');
   assert.equal(generationHeadline(readBatch(retry), ''), 'Preparing transcript…');
-  for (const [feature] of formats) assert.equal(formatProgress(feature, readBatch(retry), null, false), null);
   for (const change of [{intent:'unknown'}, {status:'generating'}, {status:'partial'}, {slots:[{id:'slot',feature:'blogs',status:'pending',errorCode:null}]}, {errorCode:{}}]) assert.throws(() => readBatch({...retry,...change}));
 });
 
@@ -372,7 +365,6 @@ test('minimal public generation snapshots preserve every stage, brand status and
     {id: 'third', feature: 'blogs', status: 'failed', errorCode: 'provider_unavailable'},
   ], errorCode: null};
   assert.deepEqual(readBatch(mixed), mixed);
-  assert.equal(formatProgress('x_posts', readBatch(mixed), null, false), null);
   const legacy = {...mixed, selection: {x_posts: 2, blogs: 1}, createdAt: 'old-cache', updatedAt: 'old-cache', slots: mixed.slots.map((slot, ordinal) => ({...slot, ordinal, attempts: 3}))};
   assert.deepEqual(readBatch(legacy), legacy, 'older cached snapshots remain readable without requiring removed metadata');
 });
@@ -382,7 +374,6 @@ test('minimal transcription retry snapshots keep zero outputs and failure refere
     const dto = {id: 'transcription_minimal', intent: 'transcription_retry', status, slots: [], errorCode: status === 'failed' ? 'no_audio' : null};
     const batch = readBatch(dto);
     assert.deepEqual(batch, dto);
-    for (const [feature] of formats) assert.equal(formatProgress(feature, batch, null, false), null);
     assert.equal(generationWasReset(batch), false);
   }
 });
@@ -405,7 +396,8 @@ test('trial admission rejection releases only a first command and never an uncer
       assert.equal(canReleaseSubmission(error, operation, true), false);
       assert.equal(canReleaseSubmission(new ApiError(500, code, 'unknown outcome'), operation, false), false);
     }
-    assert.equal(canReleaseSubmission(new ApiError(503, 'trial_not_configured', 'awaiting setup'), operation, false), false);
+    assert.equal(canReleaseSubmission(new ApiError(503, 'trial_not_configured', 'awaiting setup'), operation, false), true);
+    assert.equal(canReleaseSubmission(new ApiError(503, 'trial_not_configured', 'awaiting setup'), operation, true), false);
   }
 });
 
@@ -426,6 +418,23 @@ test('source-control failures use safe immediate and terminal messages without c
     assert.equal(batch.slots[0].status, 'failed');
   }
   assert.equal(generationFailureMessage({id:'batch_source',status:'failed',slots:[{id:'slot_source',feature:'blogs',status:'failed',errorCode:'unknown_provider_failure'}]}), 'Couldn’t create your content.');
+  for (const code of [
+    'insufficient_source',
+    'caption_render_failed',
+    'carousel_render_failed',
+    'video_render_failed',
+    'incomplete_generated_output',
+    'source_expired',
+    'generation_expired',
+    'generation_interrupted',
+    'length_correction_interrupted',
+    'attempts_exhausted',
+    'subscription_required',
+    'allowance_exceeded',
+  ]) {
+    const msg = generationFailureMessage({id:'batch_fail',status:'failed',slots:[{id:'slot_fail',feature:'short_videos',status:'failed',errorCode:code}]});
+    assert.notEqual(msg, 'Couldn’t create your content.', `${code} should have actionable copy`);
+  }
 });
 
 test('thread outputs validate grouped posts, actual delivery and canonical copy text alongside legacy outputs', async () => {
@@ -439,7 +448,7 @@ test('thread outputs validate grouped posts, actual delivery and canonical copy 
   const unnumbered={...thread,text:'First\n\nSecond',data:{...thread.data,numbering:'exclude'}};
   assert.equal(threadPostText(outputThread(readOutputs([unnumbered],'project_1')[0])!,0),'First');
   for(const changes of [
-    {feature:'blogs'}, {credits:6}, {deliveredPosts:3}, {requestedMaxPosts:1}, {requestedMaxPosts:11},
+    {feature:'blogs'}, {credits:6}, {deliveredPosts:3}, {requestedMaxPosts:1},
     {text:'1/6 First\n\n2/6 Second'}, {data:{...thread.data,posts:[]}}, {data:{...thread.data,posts:['First',' ']}},
     {data:{...thread.data,numbering:'auto'}}, {data:{...thread.data,status:'unsupported_focus'}},
     {data:undefined}, {assets:[{id:'a',contentType:'image/png',downloadPath:'/v1/projects/project_1/outputs/thread_1/assets/a/download'}]},
@@ -449,15 +458,18 @@ test('thread outputs validate grouped posts, actual delivery and canonical copy 
 test('thread slot metadata retains reservation and actual delivery while rejecting impossible credits',()=>{
   const slot={id:'thread_1',feature:'x_posts',status:'ready',errorCode:null,maxCredits:10,credits:6,deliveredPosts:6};
   assert.equal(readBatch({id:'batch_thread',status:'completed',slots:[slot]}).slots[0].deliveredPosts,6);
-  for(const change of [{credits:10},{deliveredPosts:11},{maxCredits:5},{status:'pending'},{feature:'blogs'}]) assert.throws(()=>readBatch({id:'batch_thread',status:'completed',slots:[{...slot,...change}]}));
+  for(const change of [{credits:10},{credits:undefined,deliveredPosts:undefined},{deliveredPosts:11},{maxCredits:5},{status:'pending'},{feature:'blogs'}]) assert.throws(()=>readBatch({id:'batch_thread',status:'completed',slots:[{...slot,...change}]}));
+  assert.equal(readOutputs([{...output,assets:undefined,credits:2}],'project_1')[0].credits,2);
+  for(const credits of [-1, 1.5, '2', null]) assert.throws(()=>readOutputs([{...output,assets:undefined,credits}],'project_1'));
 });
 
 test('only known first control rejections release submission; uncertain replay stays immutable',()=>{
-  for(const [status,code] of [[400,'invalid_generation_controls'],[403,'generation_threads_unavailable'],[503,'generation_controls_unavailable']] as const) {
+  for(const [status,code] of [[400,'invalid_generation_controls'],[403,'generation_threads_unavailable']] as const) {
     const error=new ApiError(status,code,'Rejected before acceptance');
     assert.equal(canReleaseSubmission(error,'generation',false),true);
     assert.equal(canReleaseSubmission(error,'generation',true),false);
   }
+  assert.equal(canReleaseSubmission(new ApiError(503,'generation_controls_unavailable','Dead code'),'generation',false),false);
   assert.equal(canReleaseSubmission(new ApiError(503,'service_unavailable','Uncertain'),'generation',false),false);
 });
 
@@ -476,4 +488,50 @@ test('transcript stage notices merge into known batches without extra reads', as
  assert.deepEqual(calls,[]);
  assert.equal(result.status,'fulfilled');
  if(result.status==='fulfilled') {assert.equal(result.value?.transcriptionStage,'transcribing');assert.equal(result.value?.transcriptReady,true);}
+ const [cleared]=await readGenerationResults(api,'project_1',new AbortController().signal,{batch:{...batch,transcriptionStage:'transcribing'},outputs:[],known:true},{event:'changed',operation:{projectId:'project_1',kind:'generation',id:'retry_1'},progress:{status:'transcribing',ready:0,failed:0,transcriptReady:true}});
+ assert.equal(cleared.status,'fulfilled');
+ if(cleared.status==='fulfilled') assert.equal(cleared.value?.transcriptionStage,undefined);
+});
+
+test('batch brand accepts optional writingStatus and visualStatus while rejecting invalid channel statuses', () => {
+  const base = { id: 'batch_brand', status: 'completed' as const, slots: [] };
+  for (const writingStatus of [undefined, 'applied', 'none', 'unavailable'] as const) {
+    for (const visualStatus of [undefined, 'applied', 'none', 'unavailable'] as const) {
+      const brand = {
+        status: 'applied' as const,
+        ...(writingStatus !== undefined ? { writingStatus } : {}),
+        ...(visualStatus !== undefined ? { visualStatus } : {}),
+      };
+      assert.deepEqual(readBatch({ ...base, brand }).brand, brand);
+    }
+  }
+  for (const brand of [
+    { status: 'applied', writingStatus: 'not_applicable' },
+    { status: 'applied', visualStatus: 'unknown' },
+    { status: 'applied', writingStatus: null },
+    { status: 'applied', visualStatus: 1 },
+  ]) {
+    assert.throws(() => readBatch({ ...base, brand }), /Unexpected generation preferences/);
+  }
+});
+
+test('pending submissions release only when the server proves idempotencyNotCommitted on a releasable error', () => {
+  const cases = [
+    ['import', 403, 'allowance_exceeded'],
+    ['retry', 429, 'retry_cooldown'],
+    ['restoration', 409, 'import_not_failed'],
+    ['generation', 403, 'allowance_exceeded'],
+    ['transcription', 409, 'transcription_not_retryable'],
+  ] as const;
+  for (const [operation, status, code] of cases) {
+    const proven = new ApiError(status, code, 'safe rejection', null, null, true);
+    const ambiguous = new ApiError(status, code, 'ambiguous rejection');
+    const explicitFalse = new ApiError(status, code, 'ambiguous rejection', null, null, false);
+    assert.equal(canReleaseSubmission(proven, operation, true), true, `${operation} proven`);
+    assert.equal(canReleaseSubmission(ambiguous, operation, true), false, `${operation} ambiguous`);
+    assert.equal(canReleaseSubmission(explicitFalse, operation, true), false, `${operation} false`);
+  }
+  for (const [status, code] of [[500, 'internal_error'], [401, 'unauthorized'], [409, 'request_unresolved'], [409, 'idempotency_conflict']] as const) {
+    assert.equal(canReleaseSubmission(new ApiError(status, code, 'never release', null, null, true), 'generation', true), false);
+  }
 });

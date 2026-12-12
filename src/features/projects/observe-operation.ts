@@ -1,8 +1,10 @@
-import { ApiError, type StudioApi } from "../../shared/api/client.ts";
+import { ApiError, isAbortError, isAccessDenied, isNetworkError, type StudioApi } from "../../shared/api/client.ts";
 import type { Operation, OperationEvent } from "../../shared/api/operation-stream.ts";
 
-export const transientObservationError = (cause: unknown) => cause instanceof TypeError ||
-  (cause instanceof Error && "code" in cause && cause.code === "auth/network-request-failed") ||
+const INITIAL_DELAY_MS = 3_000;
+
+export const transientObservationError = (cause: unknown) =>
+  isNetworkError(cause) ||
   (cause instanceof ApiError && ([408, 429].includes(cause.status) || cause.status >= 500));
 
 // Canonical reads run serially; notices arriving during a read require one follow-up.
@@ -27,7 +29,7 @@ export function observeOperation(
   let terminal = false;
   let blocked = false;
   let reconnectWait = false;
-  let delay = 3000;
+  let delay = INITIAL_DELAY_MS;
   const same = (a: Operation | null, b: Operation | null) => a?.id === b?.id && a?.kind === b?.kind && a?.projectId === b?.projectId;
   const visible = () => !stopped && !visibility?.hidden;
   const schedule = () => {
@@ -42,15 +44,22 @@ export function observeOperation(
     const controller = new AbortController();
     stream = controller;
     const activeRun = run;
+    let routineClose = false;
+    let reportedAuthError = false;
     let failure: unknown = new TypeError("Progress connection closed. Checking saved progress again.");
     void api.stream(`/v1/projects/${operation.projectId}/operations/${operation.kind}/${operation.id}/events`, controller.signal, event => {
       if (!visible() || blocked || activeRun !== run || controller.signal.aborted || !same(event.operation, current)) return;
       if (event.event === "stream_error") {
-        failure = new ApiError(event.code === "authentication_required" ? 401 : 503, event.code ?? "observation_unavailable", event.code === "authentication_required" ? "Your sign-in needs to be restored. Sign out and sign in again." : "Progress connection interrupted. Checking saved progress again.");
-        if (failure instanceof ApiError && failure.status === 401) { blocked = true; onError(failure, false); }
+        if (event.code === "stream_expired" || event.code === "server_shutdown") {
+          routineClose = true;
+          return;
+        }
+        const authError = event.code === "authentication_required";
+        failure = new ApiError(authError ? 401 : 503, event.code ?? "observation_unavailable", authError ? "Your sign-in needs to be restored. Sign out and sign in again." : "Progress connection interrupted. Checking saved progress again.");
+        if (authError) { blocked = true; reportedAuthError = true; onError(failure, false); controller.abort(); }
         return;
       }
-      delay = 3000;
+      delay = INITIAL_DELAY_MS;
       if (event.event === "terminal") { terminal = true; controller.abort(); }
       // Acceptance carries identity only; the following snapshot closes the read/subscribe gap.
       if (event.event === "accepted" || (event.event === "changed" && event.refresh)) return;
@@ -60,8 +69,13 @@ export function observeOperation(
       if (activeRun !== run || stream !== controller) return;
       stream = undefined;
       if (!visible()) return;
-      if (terminal) return;
-      if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) blocked = true;
+      if (terminal || reportedAuthError) return;
+      if (routineClose) {
+        delay = INITIAL_DELAY_MS;
+        void refresh();
+        return;
+      }
+      if (isAccessDenied(failure)) blocked = true;
       onError(failure, !blocked);
       reconnectWait = true;
       schedule();
@@ -90,7 +104,7 @@ export function observeOperation(
           stream?.abort(); stream = undefined;
           current = next; terminal = false;
         }
-        if (!next) { terminal = true; stream?.abort(); stream = undefined; clearTimeout(timer); if (pollWithoutIdentity()) { delay = 3000; schedule(); delay = 3000; } }
+        if (!next) { terminal = true; stream?.abort(); stream = undefined; clearTimeout(timer); if (pollWithoutIdentity()) { delay = INITIAL_DELAY_MS; schedule(); delay = INITIAL_DELAY_MS; } }
         else {
           // A terminal notice can be older than the canonical pending state.
           // Once reconciliation finishes, observe that current operation again.
@@ -99,7 +113,7 @@ export function observeOperation(
         }
       }
     } catch (cause) {
-      if (activeRun !== run || !visible() || (cause instanceof Error && cause.name === "AbortError")) return;
+      if (activeRun !== run || !visible() || isAbortError(cause, reads?.signal)) return;
       const retrying = transientObservationError(cause);
       onError(cause, retrying);
       if (retrying) schedule(); else { blocked = true; stream?.abort(); }
@@ -110,7 +124,7 @@ export function observeOperation(
   }
   const visibilityChanged = () => {
     run++; reads?.abort(); stream?.abort(); stream = undefined; clearTimeout(timer); dirty = false;
-    current = null; terminal = false; blocked = false; reconnectWait = false; delay = 3000;
+    current = null; terminal = false; blocked = false; reconnectWait = false; delay = INITIAL_DELAY_MS;
     if (visible()) void refresh();
   };
   visibility?.addEventListener("visibilitychange", visibilityChanged);

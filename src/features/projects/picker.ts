@@ -1,4 +1,18 @@
-import type { DriveFile } from "./project-response";
+import { isDate, isDriveId, isRecord } from "../../shared/lib/validate.ts";
+import type { DriveFile } from "./project-response.ts";
+
+export type PickerSession = { accessToken: string; expiresAt: string };
+export function readPickerSession(value: unknown): PickerSession {
+  if (
+    !isRecord(value) ||
+    typeof value.accessToken !== "string" ||
+    !value.accessToken.trim() ||
+    !isDate(value.expiresAt)
+  ) {
+    throw new Error("The server returned an unexpected Google Picker session.");
+  }
+  return { accessToken: value.accessToken, expiresAt: value.expiresAt };
+}
 
 type Picker = { setVisible: (visible: boolean) => void; dispose: () => void };
 type Builder = {
@@ -36,39 +50,49 @@ type GoogleSdk = {
     };
   };
 };
+const PICKER_LOAD_TIMEOUT_MS = 15_000;
+const DRIVE_ACCESS_EXPIRED = "Drive access expired. Open the Picker again.";
 const sdk = () => window as unknown as GoogleSdk;
 let loading: Promise<void> | undefined;
 function loadPicker() {
+  if (sdk().google?.picker) return Promise.resolve();
   if (!loading) {
     loading = new Promise<void>((resolve, reject) => {
-      const script = document.createElement("script");
-      const fail = () => {
-        script.remove();
+      const fail = (script?: HTMLScriptElement) => {
+        script?.remove();
         reject(
           new Error(
             "Google Picker could not load. Check your connection and try again.",
           ),
         );
       };
-      const timer = window.setTimeout(fail, 15000);
-      script.src = "https://apis.google.com/js/api.js";
-      script.async = true;
-      script.onerror = () => {
-        clearTimeout(timer);
-        fail();
-      };
-      script.onload = () => {
-        clearTimeout(timer);
+      const loadLibrary = (script?: HTMLScriptElement) => {
         if (!sdk().gapi) {
-          fail();
+          fail(script);
           return;
         }
         sdk().gapi!.load("picker", {
           callback: resolve,
-          onerror: fail,
-          timeout: 15000,
-          ontimeout: fail,
+          onerror: () => fail(script),
+          timeout: PICKER_LOAD_TIMEOUT_MS,
+          ontimeout: () => fail(script),
         });
+      };
+      if (sdk().gapi) {
+        loadLibrary();
+        return;
+      }
+      const script = document.createElement("script");
+      const timer = window.setTimeout(() => fail(script), PICKER_LOAD_TIMEOUT_MS);
+      script.src = "https://apis.google.com/js/api.js";
+      script.async = true;
+      script.onerror = () => {
+        clearTimeout(timer);
+        fail(script);
+      };
+      script.onload = () => {
+        clearTimeout(timer);
+        loadLibrary(script);
       };
       document.head.append(script);
     }).catch((error) => {
@@ -84,10 +108,25 @@ export const pickerConfigured = () =>
       /^\d+$/.test(import.meta.env.VITE_GOOGLE_PROJECT_NUMBER ?? ""),
   );
 export async function chooseDriveVideo(
-  access: { accessToken: string; expiresAt: string },
+  access: PickerSession,
   signal: AbortSignal,
 ): Promise<DriveFile | null> {
-  await loadPicker();
+  signal.throwIfAborted();
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () =>
+      reject(new DOMException("Selection cancelled.", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    loadPicker().then(
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      },
+      (cause) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(cause);
+      },
+    );
+  });
   signal.throwIfAborted();
   const expires = Date.parse(access.expiresAt);
   if (
@@ -95,19 +134,22 @@ export async function chooseDriveVideo(
     !Number.isFinite(expires) ||
     expires <= Date.now()
   ) {
-    throw new Error("Drive access expired. Open the Picker again.");
+    throw new Error(DRIVE_ACCESS_EXPIRED);
   }
   const library = sdk().google?.picker;
   if (!library) {
     throw new Error("Google Picker is unavailable.");
   }
   return new Promise((resolve, reject) => {
-    let picker: Picker;
+    let picker: Picker | undefined;
+    let settled = false;
     const finish = (file: DriveFile | null, error?: Error) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
-      picker?.setVisible(false);
-      picker?.dispose();
+      try { picker?.setVisible(false); } catch { /* ignore cleanup errors */ }
+      try { picker?.dispose(); } catch { /* ignore cleanup errors */ }
       if (error) {
         reject(error);
       } else {
@@ -118,7 +160,7 @@ export async function chooseDriveVideo(
       finish(null, new DOMException("Selection cancelled.", "AbortError"));
     const timer = window.setTimeout(
       () =>
-        finish(null, new Error("Drive access expired. Open the Picker again.")),
+        finish(null, new Error(DRIVE_ACCESS_EXPIRED)),
       Math.min(expires - Date.now(), 10 * 60 * 1000),
     );
     signal.addEventListener("abort", abort, { once: true });
@@ -136,14 +178,16 @@ export async function chooseDriveVideo(
         .setCallback((data) => {
           if (data.action === "cancel") {
             finish(null);
-          }
-          if (data.action === "picked") {
+          } else if (data.action === "error") {
+            finish(
+              null,
+              new Error("Google Picker encountered an error. Please try again."),
+            );
+          } else if (data.action === "picked") {
             const doc = data.docs?.[0];
             if (
-              !doc?.id ||
-              !/^[A-Za-z0-9_-]{1,256}$/.test(doc.id) ||
-              (doc.resourceKey &&
-                !/^[A-Za-z0-9_-]{1,256}$/.test(doc.resourceKey))
+              !isDriveId(doc?.id) ||
+              (doc.resourceKey && !isDriveId(doc.resourceKey))
             ) {
               finish(
                 null,

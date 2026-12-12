@@ -4,7 +4,13 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 
 const tokens=readFileSync(new URL('../src/styles/tokens.css',import.meta.url),'utf8');
-const startup=readFileSync(new URL('../index.html',import.meta.url),'utf8').match(/<script>([\s\S]*?)<\/script>/)![1];
+const indexHtml=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const startup=readFileSync(new URL('../public/appearance-init.js',import.meta.url),'utf8');
+test('index.html loads appearance bootstrap externally with zero inline scripts',()=>{
+  assert.ok(indexHtml.includes('<script src="/appearance-init.js"></script>'));
+  assert.equal(/<script\b(?![^>]*\bsrc=)/i.test(indexHtml),false,'no inline <script> without src');
+  assert.equal(/<script\b[^>]*>[^<]+<\/script>/i.test(indexHtml),false,'no inline script body');
+});
 test('synchronous startup resolves saved/system preference and blocked storage before rendering',()=>{
   for(const saved of ['system','light','dark','invalid',null,'blocked']) for(const dark of [true,false]) {
     const root={dataset:{},style:{}} as any;
@@ -31,7 +37,7 @@ test('both palettes meet text and meaningful control contrast across reading sur
   for(const colors of palettes) {
     const ratio=(a:string,b:string)=>{const x=luminance(colors[a]),y=luminance(colors[b]);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
     for(const background of ['paper','surface']) {
-      for(const foreground of ['ink','muted','primary','accent','editorial','brand-mark','heading-accent','output-label','error','success','warning']) assert.ok(ratio(foreground,background)>=4.5,`${foreground}/${background}: ${ratio(foreground,background)}`);
+      for(const foreground of ['ink','muted','primary','editorial','brand-mark','error','success','warning']) assert.ok(ratio(foreground,background)>=4.5,`${foreground}/${background}: ${ratio(foreground,background)}`);
       assert.ok(ratio('control-border',background)>=3);
     }
     for(const background of ['primary','primary-hover','primary-pressed']) assert.ok(ratio('on-primary',background)>=4.5);

@@ -1,29 +1,28 @@
-import { ChevronRight } from "lucide-react";
-import { FolderOpen } from "lucide-react";
+import { ChevronRight, FolderOpen } from "lucide-react";
 import { createId } from "../../shared/lib/id";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { Icon } from "../../shared/ui/Icon";
-import { ApiError, errorMessage, type StudioApi, type RetryAllowance } from "../../shared/api/client";
-import { pendingImport, type PendingImport } from "./pending-import";
-import { canReleaseSubmission } from "./submission-response";
+import { ApiError, errorMessage, isAbortError, type StudioApi, type RetryAllowance } from "../../shared/api/client";
+import { pluralize } from "../../shared/lib/format";
+import { pendingImport, readSessionStorage, type PendingImport } from "./pending-import";
+import { canReleaseSubmission, confirmDiscardPending, submitProjectCommand } from "./submission-response";
 import { useSession } from "../../shared/auth/session";
 import {
   sourceAvailability, intakeAvailable,
   type Capabilities,
   type Connection,
 } from "../account/account-response";
-import { allowanceAmount } from "../account/usage-response";
-import { chooseDriveVideo, pickerConfigured } from "./picker";
+import { sourceAllowanceSummary } from "../account/usage-response";
+import { chooseDriveVideo, pickerConfigured, readPickerSession } from "./picker";
 import {
+  driveFileUrl,
   parseDriveLink,
-  readProject,
+  youtubeVideoUrl,
   type DriveFile,
 } from "./project-response";
-
-type Selection = PendingImport;
 
 export function ImportVideo({
   api,
@@ -33,11 +32,17 @@ export function ImportVideo({
   onAccessChange,
   onConnectionRefresh,
   checkingAccess = false,
+  checkingConnection = false,
+  connectionError = "",
+  containerRef,
   onDriveRecoveryChange,
 }: {
   api: StudioApi;
   capabilities: Capabilities;
   checkingAccess?: boolean;
+  checkingConnection?: boolean;
+  connectionError?: string;
+  containerRef?: Ref<HTMLElement>;
   onDriveRecoveryChange: (visible: boolean) => void;
   connection: Connection | null;
   onComplete: (projectId: string) => void;
@@ -47,7 +52,7 @@ export function ImportVideo({
   const { user } = useSession();
   const available = sourceAvailability(capabilities);
   const pending = useMemo(
-    () => pendingImport(sessionStorage, user!.uid),
+    () => pendingImport(readSessionStorage(), user!.uid),
     [user],
   );
   const [restored] = useState(() => pending.read());
@@ -64,10 +69,10 @@ export function ImportVideo({
   );
   const [link, setLink] = useState(() => restoredIntent
     ? restoredIntent.submittedURL ?? ("source" in restoredIntent.input
-      ? "url" in restoredIntent.input ? restoredIntent.input.url : `https://www.youtube.com/watch?v=${restoredIntent.input.videoId}`
-      : `https://drive.google.com/file/d/${restoredIntent.input.fileId}/view`)
+      ? "url" in restoredIntent.input ? restoredIntent.input.url : youtubeVideoUrl(restoredIntent.input.videoId)
+      : driveFileUrl(restoredIntent.input.fileId, restoredIntent.input.resourceKey))
     : "");
-  const [selection, setSelection] = useState<Selection | null>(restoredIntent);
+  const [selection, setSelection] = useState<PendingImport | null>(restoredIntent);
   const [pickedFile, setPickedFile] = useState<DriveFile | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -83,12 +88,12 @@ export function ImportVideo({
     intakeAvailable(capabilities) &&
     capabilities.services?.intake.configured === true &&
     available[source].configured &&
-    (source === "youtube" || connection?.connected);
+    (source === "youtube" || (Boolean(connection?.connected) && !checkingConnection && !connectionError));
 
   useEffect(() => {
-    onDriveRecoveryChange(source === "drive" && available.drive.configured && !connection);
+    onDriveRecoveryChange(source === "drive" && available.drive.configured && (Boolean(connectionError) || !connection));
     return () => onDriveRecoveryChange(false);
-  }, [source, available.drive.configured, connection, onDriveRecoveryChange]);
+  }, [source, available.drive.configured, connection, connectionError, onDriveRecoveryChange]);
 
   async function pick() {
     if (inFlight.current || uncertain || !canImport) return;
@@ -101,21 +106,23 @@ export function ImportVideo({
     setQuota(null);
     setSelection(null);
     try {
-      const access = await api<{ accessToken: string; expiresAt: string }>(
-        "/v1/drive/picker-session",
-        controller.signal,
+      const access = readPickerSession(
+        await api("/v1/drive/picker-session", controller.signal),
       );
       const file = await chooseDriveVideo(access, controller.signal);
       if (file) {
         setPickedFile(file);
-        setLink(`https://drive.google.com/file/d/${file.fileId}/view${file.resourceKey ? `?resourcekey=${file.resourceKey}` : ""}`);
+        setLink(driveFileUrl(file.fileId, file.resourceKey));
       }
     } catch (cause) {
-      if (!controller.signal.aborted) {
+      if (!isAbortError(cause, controller.signal)) {
         setError(errorMessage(cause));
       }
     } finally {
-      inFlight.current = false;
+      if (operation.current === controller) {
+        operation.current = null;
+        inFlight.current = false;
+      }
       if (!controller.signal.aborted) {
         setBusy(false);
       }
@@ -136,6 +143,14 @@ export function ImportVideo({
       }
     }
     if (!draft) return;
+    const saved = pending.read();
+    if (saved && "invalid" in saved) {
+      setError("The saved import could not be read. Refresh before trying again.");
+      return;
+    }
+    const hadPending = uncertain || saved !== null;
+    const intent = saved ?? draft;
+    let persisted = false;
     inFlight.current = true;
     const controller = new AbortController();
     operation.current = controller;
@@ -145,40 +160,40 @@ export function ImportVideo({
     setError("");
     setQuota(null);
     setUncertain(true);
-    let hadPending = uncertain;
-    let persisted = false;
-    let intent = draft;
     try {
-      const saved = pending.read();
-      hadPending ||= saved !== null;
-      if (saved && "invalid" in saved) {
-        throw new Error(
-          "The saved import could not be read. Refresh before trying again.",
-        );
-      }
-      intent = saved ?? draft;
       // Restore the complete request; a new Picker selection could omit its resource key.
       pending.save(intent);
       persisted = true;
       setSelection(intent);
-      try {
-        await api.submit("/v1/projects", controller.signal, { body: intent.input, key: intent.key }, accepted => {
-          pending.clear(intent);
+      await submitProjectCommand(
+        api,
+        "/v1/projects",
+        controller.signal,
+        { body: intent.input, key: intent.key },
+        accepted => {
+          try {
+            pending.clear(intent);
+          } catch {
+            // The server already accepted the import; do not abort acceptance on storage failure.
+          }
           onComplete(accepted.projectId);
-        });
-      } catch (cause) {
-        if (!(cause instanceof ApiError) || cause.code !== "legacy_observation_unavailable") throw cause;
-        const saved = readProject(await api("/v1/projects", controller.signal, { method: "POST", body: intent.input, key: intent.key }));
-        pending.clear(intent);
-        onComplete(saved.id);
-      }
+        },
+        saved => {
+          try {
+            pending.clear(intent);
+          } catch {
+            // The server already created the project; proceed even if storage cleanup fails.
+          }
+          onComplete(saved.id);
+        },
+      );
     } catch (cause) {
-      if (!controller.signal.aborted) {
+      if (!isAbortError(cause, controller.signal)) {
         const exceeded = cause instanceof ApiError && cause.status === 403 && cause.code === "allowance_exceeded";
         setQuota(exceeded ? cause.allowance ?? true : null);
         setError(cause instanceof ApiError ? errorMessage(cause) : "We could not confirm whether your import started.");
-        if (!persisted && !hadPending) {
-          setUncertain(false);
+        if (!persisted) {
+          if (!hadPending) setUncertain(false);
           setError("We could not save your import request in this browser. Free up browser storage, then try again.");
         } else if (canReleaseSubmission(cause, "import", hadPending)) {
           try {
@@ -189,13 +204,16 @@ export function ImportVideo({
           }
           setUncertain(false);
           setError(errorMessage(cause));
-          setInvalidLink(cause instanceof ApiError && cause.code === "invalid_youtube_link");
+          setInvalidLink(cause instanceof ApiError && ["invalid_youtube_link", "invalid_source", "drive_file_unavailable", "youtube_video_unavailable"].includes(cause.code));
           setSelection(null);
           onAccessChange();
         }
       }
     } finally {
-      inFlight.current = false;
+      if (operation.current === controller) {
+        operation.current = null;
+        inFlight.current = false;
+      }
       if (!controller.signal.aborted) {
         setBusy(false);
       }
@@ -211,8 +229,24 @@ export function ImportVideo({
     setInvalidLink(false);
     setQuota(null);
   }
+  function discard() {
+    if (inFlight.current || busy || !selection || !confirmDiscardPending()) return;
+    try {
+      pending.clear(selection);
+    } catch {
+      setError("We could not clear the saved request in this browser. Check its status before choosing another video.");
+      return;
+    }
+    setUncertain(false);
+    setConfirming(false);
+    setSelection(null);
+    setError("");
+    setInvalidLink(false);
+    setQuota(null);
+  }
+  const hasPicker = source === "drive" && pickerConfigured();
   return (
-    <section id="project-import" className="import-sheet" aria-label="Import a video">
+    <section ref={containerRef} id="project-import" className="import-sheet" aria-label="Import a video">
       <div className="import-fields">
         {invalidPending && (
           <p className="form-feedback" role="alert">
@@ -237,7 +271,7 @@ export function ImportVideo({
               key={key}
               data-selected={source === key}
               data-unavailable={!available[key].configured}
-              className="has-checked:border-primary has-checked:bg-secondary has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:outline-offset-2has-focus-visible:outline-ring forced-colors:has-focus-visible:outline-[Highlight] motion-reduce:transition-none"
+              className="has-checked:border-primary has-checked:bg-secondary has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:outline-offset-2 has-focus-visible:outline-ring forced-colors:has-focus-visible:outline-[Highlight] motion-reduce:transition-none"
             >
               <input
                 className="accent-primary"
@@ -262,11 +296,15 @@ export function ImportVideo({
             This video source is awaiting setup. Choose another available
             source.
           </p>
-        ) : source === "drive" && !connection ? (
+        ) : source === "drive" && checkingConnection && !connection ? (
+          <div className="inline-notice" role="status">
+            <p>Checking Google Drive connection…</p>
+          </div>
+        ) : source === "drive" && (connectionError || !connection) ? (
           <div className="inline-notice">
             <p>Google Drive status is unavailable. Check it again or choose YouTube.</p>
-            <Button variant="outline" disabled={checkingAccess} onClick={onConnectionRefresh}>
-              {checkingAccess ? "Checking connection…" : "Try again"}
+            <Button variant="outline" disabled={checkingConnection || checkingAccess} onClick={onConnectionRefresh}>
+              {checkingConnection || checkingAccess ? "Checking connection…" : "Try again"}
             </Button>
           </div>
         ) : source === "drive" && !connection?.connected ? (
@@ -293,10 +331,10 @@ export function ImportVideo({
                     ? "Google Drive link"
                     : "YouTube link"}
                 </FieldLabel>
-                <div className="link-field max-[601px]:grid! max-[601px]:grid-cols-2">
+                <div className="link-field max-[600px]:grid! max-[600px]:grid-cols-2">
                   <div className="contents min-[601px]:relative min-[601px]:block min-[601px]:min-w-0 min-[601px]:flex-1">
                     <Input
-                      className={source === "drive" && pickerConfigured() ? "col-span-2 h-11 rounded-lg px-4 shadow-none min-[601px]:pr-48" : "col-span-2 h-11 rounded-lg px-4 shadow-none"}
+                      className={hasPicker ? "col-span-2 h-11 rounded-lg px-4 shadow-none max-[760px]:text-base min-[601px]:pr-48" : "col-span-2 h-11 rounded-lg px-4 shadow-none max-[760px]:text-base"}
                       id={source === "drive" ? "drive-link" : "youtube-link"}
                       type="url"
                       value={link}
@@ -318,7 +356,7 @@ export function ImportVideo({
                       required
                       aria-describedby={invalidLink ? "source-link-help source-link-error" : "source-link-help"}
                     />
-                    {source === "drive" && pickerConfigured() && (
+                    {hasPicker && (
                       <Button
                         type="button"
                         variant="secondary"
@@ -333,7 +371,7 @@ export function ImportVideo({
                     )}
                   </div>
                   <Button
-                    className={source === "drive" && pickerConfigured() ? "min-w-0 rounded-lg min-[601px]:px-5 max-[601px]:whitespace-normal! max-[601px]:px-2 max-[601px]:leading-4" : "col-span-2 rounded-lg min-[601px]:px-5"}
+                    className={hasPicker ? "min-w-0 rounded-lg min-[601px]:px-5 max-[600px]:whitespace-normal! max-[600px]:px-2 max-[600px]:leading-4" : "col-span-2 rounded-lg min-[601px]:px-5"}
                     disabled={busy || uncertain || !canImport}
                     aria-busy={busy || undefined}
                   >
@@ -342,7 +380,7 @@ export function ImportVideo({
                 </div>
                 <FieldDescription className="m-0 leading-relaxed" id="source-link-help">
                   {source === "drive"
-                    ? pickerConfigured()
+                    ? hasPicker
                       ? "If Riflo cannot open the link, use Choose from Drive"
                       : "Use a video already shared with Riflo. If access fails, check the file’s permissions or choose another source."
                     : "Use a video you own or have permission to reuse. Public or unlisted videos only; no sign-in, live or age-restricted videos."}
@@ -359,31 +397,34 @@ export function ImportVideo({
               <strong>{selection.details?.name ?? "Your saved video"}</strong>
               <p className="saved-source-url">{link}</p>
               <p>Check this saved import before starting another</p>
+              {!busy && (
+                <Button type="button" variant="link" size="sm" className="h-auto justify-self-start p-0" onClick={discard}>
+                  Discard saved request
+                </Button>
+              )}
             </div>
             <Button disabled={busy} onClick={submit}>
               {busy ? "Checking import status…" : "Check import status"}
             </Button>
           </div>
         )}
-        {busy && (
-          <p role="status">
-            {uncertain
+        <p role="status" className={busy ? undefined : "sr-only"}>
+          {busy
+            ? uncertain
               ? confirming ? "Checking import status…" : "Checking video…"
-              : source === "youtube"
-                ? "Checking your YouTube video…"
-                : "Checking with Google Drive…"}
-          </p>
-        )}
+              : "Checking with Google Drive…"
+            : ""}
+        </p>
         {error && (
           <p className="form-feedback" id={invalidLink ? "source-link-error" : undefined} role="alert">
             {error}
-            {quota && typeof quota === "object" && ` This import needs ${allowanceAmount("sourceSeconds", quota.requiredSeconds)}; ${allowanceAmount("sourceSeconds", quota.remainingSeconds)} remain.`}
+            {quota && typeof quota === "object" && ` ${sourceAllowanceSummary(quota)}`}
             {quota && <> <a className="text-link" href="/usage">Check usage</a></>}
           </p>
         )}
         {capabilities.operationalLimits && (
           <p className="source-limits">
-            Up to {Math.floor(capabilities.operationalLimits.maxSourceSeconds / 60)} minutes ·{" "}
+            Up to {pluralize(Math.floor(capabilities.operationalLimits.maxSourceSeconds / 60), "minute")} ·{" "}
             {(capabilities.operationalLimits.maxSourceBytes / 1e9).toLocaleString()} GB
           </p>
         )}

@@ -30,8 +30,11 @@ test('eligible facts never bypass the explicit runtime intake gate or start a tr
   const capability = { lifecycle: eligible, intake: {available: false, reason: 'trial_activation_disabled'}, subscription: {active: false, reason: 'subscription_required', expiresAt: null}, features: {}, limits: null };
   assert.equal(intakeAvailable(readCapabilities(capability)), false);
   assert.equal(intakeAvailable(readCapabilities({...capability, intake: {available: true, reason: 'trial_eligible'}})), true);
-  assert.equal(accessMessage(capability.subscription, readLifecycle(eligible))?.label, 'Trial not started');
-  assert.match(accessMessage(capability.subscription, readLifecycle(eligible))!.detail, /including an import that fails/);
+  assert.equal(accessMessage(capability.subscription, readLifecycle(eligible))?.label, 'Access needed');
+  assert.equal(accessMessage({ ...capability.subscription, reason: 'trial_eligible' }, readLifecycle(eligible))?.label, 'Trial not started');
+  assert.match(accessMessage({ ...capability.subscription, reason: 'trial_eligible' }, readLifecycle(eligible))!.detail, /including an import that fails/);
+  assert.equal(accessMessage(capability.subscription, readLifecycle(eligible), readCapabilities(capability).intake)?.label, 'Access needed');
+  assert.equal(accessMessage(capability.subscription, readLifecycle(eligible), readCapabilities({...capability, intake: {available: true, reason: 'trial_eligible'}}).intake)?.label, 'Trial not started');
   assert.equal(intakeAvailable({...capability, intake: undefined}), false);
   assert.throws(() => readCapabilities({...capability, intake: {available: 'true', reason: 'trial_eligible'}}));
 });

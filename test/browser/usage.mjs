@@ -50,7 +50,7 @@ export async function checkUsage({command,evaluate,navigate,waitFor,waitUntil,ca
   await screenshot('shared-credits');
   delete usage.accounting;Object.assign(usage,previous);
   setExpired(true);const before=commands.filter(r=>r==='GET /v1/usage').length;
-  await navigate('/usage');await waitFor('Access paused');assert.equal(await evaluate(`document.querySelectorAll('.usage-page .allowance-count').length`),0);assert.equal(await evaluate(`document.querySelector('.usage-page a[href="/projects"]').dataset.slot`),'button');
+  await navigate('/usage');await waitFor('Access expired');assert.equal(await evaluate(`document.querySelectorAll('.usage-page .allowance-count').length`),0);assert.equal(await evaluate(`document.querySelector('.usage-page a[href="/projects"]').dataset.slot`),'button');
   await screenshot('expired');await ready();holdReads.add('/v1/capabilities');await click('Refresh access');await waitFor('Refreshing access…');assert.equal(await evaluate(`document.querySelector('.usage-page .page-heading button').disabled`),true);await screenshot('refreshing-access');await releaseReads();await ready();assert.ok(commands.filter(r=>r==='GET /v1/usage').length>before,'inactive usage is read without activating access');
   const counts={sourceSeconds:2700,creationCredits:15},zero={sourceSeconds:0,creationCredits:0};
   const lifecycle={trial:{state:'eligible',startsAt:null,expiresAt:null},paid:{state:'none',plan:null,startsAt:null,expiresAt:null,cancelAtPeriodEnd:false,nextPlan:null},nextChangeAt:null};

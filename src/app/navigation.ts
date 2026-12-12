@@ -10,20 +10,28 @@ export function navigate(path: string, replace = false) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+function clickedLink(event: MouseEvent): URL | null {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return null;
+  }
+  const link = event.target instanceof Element ? event.target.closest("a") : null;
+  if (!link || !link.href || link.hasAttribute("download") || (link.target && link.target !== "_self")) {
+    return null;
+  }
+  const url = new URL(link.href);
+  return url.hash ? null : url;
+}
+
+const isSpaUrl = (url: URL) =>
+  url.origin === window.location.origin && readLocation(url).route !== "missing";
+
 export function useLocation() {
   const [href, setHref] = useState(window.location.href);
   useEffect(() => {
     const changed = () => setHref(window.location.href);
     const clicked = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return;
-      }
-      const link = event.target instanceof Element ? event.target.closest("a") : null;
-      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) {
-        return;
-      }
-      const url = new URL(link.href);
-      if (url.origin !== window.location.origin || url.hash || readLocation(url).route === "missing") {
+      const url = clickedLink(event);
+      if (!url || !isSpaUrl(url)) {
         return;
       }
       event.preventDefault();
@@ -39,4 +47,19 @@ export function useLocation() {
     };
   }, []);
   return new URL(href);
+}
+
+export function useUnsavedGuard(active: boolean, message: string) {
+  useEffect(() => {
+    if (!active) return;
+    const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    const leave = (event: MouseEvent) => {
+      const url = clickedLink(event);
+      if (!url || !isSpaUrl(url) || url.href === window.location.href) return;
+      if (!window.confirm(message)) { event.preventDefault(); event.stopPropagation(); }
+    };
+    window.addEventListener("beforeunload", unload);
+    document.addEventListener("click", leave, true);
+    return () => { window.removeEventListener("beforeunload", unload); document.removeEventListener("click", leave, true); };
+  }, [active, message]);
 }

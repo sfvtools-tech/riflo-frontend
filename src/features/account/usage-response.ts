@@ -1,10 +1,18 @@
-import { readLifecycle, validDate, type Lifecycle } from "./lifecycle-response.ts";
+import { formatDuration } from "../../shared/lib/format.ts";
+import { isDate, isKey, isNonNegativeInt, isNonNegativeNumber, isOneOf, isRecord } from "../../shared/lib/validate.ts";
+import type { RetryAllowance } from "../../shared/api/client.ts";
+import { readLifecycle, type Lifecycle } from "./lifecycle-response.ts";
 import { formats } from "../projects/generation-response.ts";
 
 export const allowanceLabels = [
   ["sourceSeconds", "Source video"],
   ...formats.map(([key, label]) => [key, label]),
 ] as readonly (readonly string[])[];
+export const sharedCreditLabels = [
+  ["sourceSeconds", "Source video"],
+  ["creationCredits", "Creation credits"],
+] as const;
+const meterFields = ["limits", "consumed", "reserved", "remaining"] as const;
 const periodKinds = ["trial", "paid"] as const;
 type PeriodKind = typeof periodKinds[number];
 type UsageMeters = {
@@ -28,74 +36,70 @@ export type Usage = UsageMeters & {
   expiresAt: string | null;
 };
 export const usageLabels = (usage: Usage) => usage.accounting?.mode === "shared_credits"
-  ? [["sourceSeconds", "Source video"], ["creationCredits", "Creation credits"]] as const
+  ? sharedCreditLabels
   : allowanceLabels;
-const record = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
+export function isSharedAccounting(value: unknown, allowMissingPeriodId = false): value is { mode: "shared_credits"; periodId?: string } {
+  return isRecord(value) && value.mode === "shared_credits" &&
+    ((allowMissingPeriodId && value.periodId === undefined) || isKey(value.periodId));
+}
 export function readUsage(value: unknown): Usage {
-  const lifecycle = record(value) && value.lifecycle !== undefined ? readLifecycle(value.lifecycle) : undefined;
-  const empty = lifecycle && record(value) && value.startsAt === null && value.expiresAt === null;
+  if (!isRecord(value)) {
+    throw new Error("The server returned unexpected usage details.");
+  }
+  const lifecycle = value.lifecycle !== undefined ? readLifecycle(value.lifecycle) : undefined;
+  const empty = Boolean(lifecycle && value.startsAt === null && value.expiresAt === null);
   if (
-    !record(value) ||
-    (!empty && (!validDate(value.startsAt) ||
-    !validDate(value.expiresAt) ||
-    Date.parse(value.startsAt) >= Date.parse(value.expiresAt)))
+    !empty && (!isDate(value.startsAt) ||
+    !isDate(value.expiresAt) ||
+    Date.parse(value.startsAt) >= Date.parse(value.expiresAt))
   ) {
     throw new Error("The server returned unexpected usage details.");
   }
-  if (value.accounting !== undefined && (
-    !record(value.accounting) || value.accounting.mode !== "shared_credits" ||
-    (!(lifecycle && value.accounting.periodId === undefined) && (typeof value.accounting.periodId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(value.accounting.periodId)))
-  )) {
+  if (value.accounting !== undefined && !isSharedAccounting(value.accounting, Boolean(lifecycle))) {
     throw new Error("The server returned unexpected usage accounting.");
   }
-  const labels = value.accounting === undefined ? allowanceLabels : [["sourceSeconds"], ["creationCredits"]];
-  for (const field of ["limits", "consumed", "reserved", "remaining"]) {
+  const labels = value.accounting === undefined ? allowanceLabels : sharedCreditLabels;
+  for (const field of meterFields) {
     const counts = value[field];
-    if (
-      !record(counts) ||
-      labels.some(
-        ([key]) =>
-          typeof counts[key] !== "number" ||
-          !Number.isFinite(counts[key]) ||
-          (counts[key] as number) < 0,
-      )
-    ) {
+    if (!isRecord(counts) || labels.some(([key]) => !isNonNegativeNumber(counts[key]))) {
       throw new Error("The server returned unexpected usage details.");
     }
-    if (value.accounting !== undefined && !Number.isSafeInteger(counts.creationCredits)) {
+    if (value.accounting !== undefined && !isNonNegativeInt(counts.creationCredits)) {
       throw new Error("The server returned unexpected creation credits.");
     }
   }
   if (lifecycle) {
-    if (!record(value.accounting) || value.accounting.mode !== "shared_credits" || !Array.isArray(value.periods) || value.periods.length > 2) throw new Error("Unexpected lifecycle allowance periods.");
-    const kinds = new Set();
+    if (value.accounting === undefined || !Array.isArray(value.periods) || value.periods.length > 2) throw new Error("Unexpected lifecycle allowance periods.");
+    const kinds = new Set<PeriodKind>();
     for (const period of value.periods) {
-      if (!record(period) || typeof period.kind !== "string" || !periodKinds.some(kind => kind === period.kind) || typeof period.active !== "boolean" || !record(period.accounting) || period.accounting.mode !== "shared_credits" || typeof period.accounting.periodId !== "string" || period.lifecycle !== undefined || period.periods !== undefined || kinds.has(period.kind)) throw new Error("Unexpected lifecycle allowance period.");
+      if (!isRecord(period) || !isOneOf(period.kind, periodKinds) || typeof period.active !== "boolean" || !isSharedAccounting(period.accounting) || period.lifecycle !== undefined || period.periods !== undefined || kinds.has(period.kind)) throw new Error("Unexpected lifecycle allowance period.");
       kinds.add(period.kind);
       readUsage(period);
-      for (const field of ["limits", "consumed", "reserved", "remaining"]) {
-        if (!Object.values(period[field] as Record<string, number>).every(Number.isSafeInteger)) throw new Error("Unexpected lifecycle allowance counts.");
-      }
     }
-    for (const field of ["limits", "consumed", "reserved", "remaining"]) {
-      if (!Object.values(value[field] as Record<string, number>).every(Number.isSafeInteger)) throw new Error("Unexpected lifecycle allowance counts.");
+    for (const item of [value, ...value.periods]) {
+      for (const field of meterFields) {
+        if (!Object.values(item[field] as Record<string, number>).every(Number.isSafeInteger)) throw new Error("Unexpected lifecycle allowance counts.");
+      }
     }
   } else if (value.periods !== undefined) throw new Error("Unexpected allowance periods.");
   return value as Usage;
 }
 export function allowanceAmount(key: string, value: number): string {
-  if (key !== "sourceSeconds") {
-    return value.toLocaleString();
+  return key === "sourceSeconds" ? formatDuration(value) : value.toLocaleString();
+}
+function exactDuration(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = whole % 60;
+  return [hours ? `${hours}h` : "", minutes ? `${minutes}m` : "", secs ? `${secs}s` : ""].filter(Boolean).join(" ") || "0s";
+}
+export function sourceAllowanceSummary(allowance: RetryAllowance): string {
+  let required = allowanceAmount("sourceSeconds", allowance.requiredSeconds);
+  let remaining = allowanceAmount("sourceSeconds", allowance.remainingSeconds);
+  if (required === remaining && allowance.requiredSeconds !== allowance.remainingSeconds) {
+    required = exactDuration(Math.ceil(allowance.requiredSeconds));
+    remaining = exactDuration(Math.floor(allowance.remainingSeconds));
   }
-  // Whole seconds everywhere, so every figure on a screen shares one format.
-  const rounded = Math.round(value);
-  // An hour or more reads in hours and whole minutes; seconds only matter below that.
-  if (rounded >= 3600) {
-    const left = Math.floor(rounded / 60) % 60;
-    return `${Math.floor(rounded / 3600).toLocaleString()}h${left ? ` ${left}m` : ""}`;
-  }
-  const minutes = Math.floor(rounded / 60);
-  const seconds = rounded % 60;
-  return `${minutes.toLocaleString()}m${seconds ? ` ${seconds}s` : ""}`;
+  return `This import needs ${required}; ${remaining} remain.`;
 }

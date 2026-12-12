@@ -1,6 +1,25 @@
-import { readImportProgress, type ImportProgress } from "../../shared/api/import-progress.ts";
+import { formatTimestamp } from "../../shared/lib/format.ts";
+import { isDate, isDriveId, isId, isNonNegativeNumber, isNullableDate, isOneOf, isPositiveInt, isRecord, isYouTubeId } from "../../shared/lib/validate.ts";
+import { importStages, readImportProgress, type ImportProgress } from "../../shared/api/import-progress.ts";
 export { readImportProgress, type ImportProgress } from "../../shared/api/import-progress.ts";
-import { readRetryAllowance } from "../../shared/api/client.ts";
+import { isPreparationState, isTranscriptionStage, type PreparationState, type TranscriptionStage } from "../../shared/api/operation-stream.ts";
+import { readRetryAllowance, type RetryAllowance } from "../../shared/api/client.ts";
+export const transcriptionStageMessages: Record<TranscriptionStage, string> = {
+  preparing_audio: "Preparing audio for transcription.",
+  transcribing: "Transcribing your video.",
+};
+export const projectLabels = {
+  queued: "Waiting to import",
+  importing: "Importing video",
+  source_ready: "Ready",
+  source_expired: "Video expired",
+  failed: "Import failed",
+  deleted: "Project deleted",
+};
+export const driveFileUrl = (fileId: string, resourceKey?: string) =>
+  `https://drive.google.com/file/d/${fileId}/view${resourceKey ? `?resourcekey=${resourceKey}` : ""}`;
+export const youtubeVideoUrl = (videoId: string) =>
+  `https://www.youtube.com/watch?v=${videoId}`;
 export type DriveFile = { fileId: string; resourceKey?: string };
 export type YouTubeInput = { source: "youtube"; videoId: string };
 export type SourceInput = DriveFile | YouTubeInput | { source: "youtube"; url: string };
@@ -10,21 +29,22 @@ export type ProjectSource = {
   durationSeconds: number | null;
 } & ({ source?: "drive"; fileId: string } | { source: "youtube"; videoId: string });
 export type VideoDetails = ProjectSource & { mimeType: string };
+export type RetryAvailability = { available: boolean; reason: string; availableAt: string | null };
 export type Project = {
-  transcriptionStage?: "preparing_audio" | "transcribing";
-  preparation?: "pending" | "transcribing" | "ready" | "failed";
+  transcriptionStage?: TranscriptionStage;
+  preparation?: PreparationState;
   importProgress?: ImportProgress | null;
   id: string;
   importOperationId?: string | null;
   importIntent?: "source_restore";
-  sourceRestore?: { available: boolean; reason: string; availableAt: string | null };
-  status: string;
+  sourceRestore?: RetryAvailability;
+  status: keyof typeof projectLabels;
   source: ProjectSource;
   sourceUrl?: string | null;
   createdAt: string;
   sourceExpiresAt: string | null;
   errorCode: string | null;
-  importRetry?: { available: boolean; reason: string; availableAt: string | null; allowance?: { requiredSeconds: number; remainingSeconds: number } };
+  importRetry?: RetryAvailability & { allowance?: RetryAllowance };
 };
 export function parseDriveLink(value: string): DriveFile {
   let url: URL;
@@ -43,32 +63,32 @@ export function parseDriveLink(value: string): DriveFile {
     throw new Error("Use an https://drive.google.com video link.");
   }
   const fileId =
-    /^\/file\/d\/([A-Za-z0-9_-]+)(?:\/|$)/.exec(url.pathname)?.[1] ??
+    /^\/(?:u\/\d+\/)?file\/d\/([A-Za-z0-9_-]+)(?:\/|$)/.exec(url.pathname)?.[1] ??
     (url.pathname === "/open" ? url.searchParams.get("id") : null);
   const resourceKey = url.searchParams.get("resourcekey");
   if (
-    !fileId ||
-    !/^[A-Za-z0-9_-]{1,256}$/.test(fileId) ||
-    (resourceKey !== null && !/^[A-Za-z0-9_-]{1,256}$/.test(resourceKey))
+    !isDriveId(fileId) ||
+    (resourceKey !== null && !isDriveId(resourceKey))
   ) {
     throw new Error("This link does not identify a Drive file.");
   }
   return { fileId, ...(resourceKey ? { resourceKey } : {}) };
 }
 function readProjectSource(value: unknown): ProjectSource {
-  const v = value as ProjectSource | null;
+  if (!isRecord(value)) {
+    throw new Error("The server returned unexpected video details.");
+  }
+  const v = value as ProjectSource;
   if (
-    !v ||
     (v.source === "youtube"
-      ? typeof v.videoId !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(v.videoId) || "fileId" in v
-      : (v.source !== undefined && v.source !== "drive") || typeof v.fileId !== "string" || !/^[A-Za-z0-9_-]{1,256}$/.test(v.fileId) || "videoId" in v) ||
+      ? !isYouTubeId(v.videoId) || "fileId" in v
+      : (v.source !== undefined && v.source !== "drive") || !isDriveId(v.fileId) || "videoId" in v) ||
     typeof v.name !== "string" ||
     !v.name ||
     v.name.length > 4096 ||
-    (v.bytes !== null && (!Number.isSafeInteger(v.bytes) || v.bytes <= 0)) ||
+    (v.bytes !== null && !isPositiveInt(v.bytes)) ||
     (v.source !== "youtube" && v.bytes === null) ||
-    (v.durationSeconds !== null &&
-      (!Number.isFinite(v.durationSeconds) || v.durationSeconds <= 0))
+    (v.durationSeconds !== null && (!isNonNegativeNumber(v.durationSeconds) || v.durationSeconds === 0))
   ) {
     throw new Error("The server returned unexpected video details.");
   }
@@ -81,47 +101,38 @@ export function readVideo(value: unknown): VideoDetails {
   }
   return v;
 }
-const statuses = [
-  "queued",
-  "importing",
-  "source_ready",
-  "source_expired",
-  "failed",
-  "deleted",
-];
+const importRetryReasons = ["import_not_failed", "source_access_required", "revalidation_required", "retry_cooldown", "allowance_exceeded", "subscription_required"] as const;
+const sourceRestoreReasons = ["source_restore_not_available", "source_access_required", "retry_cooldown", "revalidation_required", "allowance_exceeded", "subscription_required"] as const;
+
+function validateRetryAvailability(value: unknown, reasons: readonly string[], availableReasons: readonly string[], unexpected: string, inconsistent = unexpected) {
+  if (!isRecord(value) || typeof value.available !== "boolean" || !isOneOf(value.reason, reasons) || !isNullableDate(value.availableAt)) throw new Error(unexpected);
+  if (value.available && !availableReasons.includes(value.reason)) throw new Error(inconsistent);
+}
+
 export function readProject(value: unknown): Project {
-  const p = value as Project | null;
+  if (!isRecord(value)) throw new Error("The server returned unexpected project details.");
+  const p = value as Project;
   if (
-    !p ||
-    typeof p.id !== "string" ||
-    !/^[A-Za-z0-9_-]+$/.test(p.id) ||
-    !statuses.includes(p.status) ||
-    (p.importOperationId !== undefined && p.importOperationId !== null && (typeof p.importOperationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(p.importOperationId))) ||
+    !isId(p.id) ||
+    typeof p.status !== "string" ||
+    !Object.hasOwn(projectLabels, p.status) ||
+    (p.importOperationId !== undefined && p.importOperationId !== null && !isId(p.importOperationId)) ||
     (p.importIntent !== undefined && p.importIntent !== "source_restore") ||
-    typeof p.createdAt !== "string" ||
-    !Number.isFinite(Date.parse(p.createdAt)) ||
-    (p.sourceExpiresAt !== null &&
-      (typeof p.sourceExpiresAt !== "string" ||
-        !Number.isFinite(Date.parse(p.sourceExpiresAt)))) ||
+    !isDate(p.createdAt) ||
+    !isNullableDate(p.sourceExpiresAt) ||
     (p.errorCode !== null && typeof p.errorCode !== "string")
   ) {
     throw new Error("The server returned unexpected project details.");
   }
-  if (p.importRetry !== undefined && (!p.importRetry || typeof p.importRetry.available !== "boolean" || !["import_not_failed", "source_access_required", "revalidation_required", "retry_cooldown", "allowance_exceeded", "subscription_required"].includes(p.importRetry.reason) || (p.importRetry.availableAt !== null && (typeof p.importRetry.availableAt !== "string" || !Number.isFinite(Date.parse(p.importRetry.availableAt)))))) {
-    throw new Error("The server returned unexpected retry details.");
+  if (p.importRetry !== undefined) {
+    validateRetryAvailability(p.importRetry, importRetryReasons, ["source_access_required", "revalidation_required"], "The server returned unexpected retry details.", "The server returned inconsistent retry availability.");
+    if (p.importRetry.allowance !== undefined && !readRetryAllowance(p.importRetry.allowance)) throw new Error("The server returned unexpected retry allowance.");
   }
-  if (p.sourceRestore !== undefined && (!p.sourceRestore || typeof p.sourceRestore.available !== "boolean" || !["source_restore_not_available", "retry_cooldown", "revalidation_required", "allowance_exceeded", "subscription_required"].includes(p.sourceRestore.reason) || (p.sourceRestore.availableAt !== null && (typeof p.sourceRestore.availableAt !== "string" || !Number.isFinite(Date.parse(p.sourceRestore.availableAt)))) || (p.sourceRestore.available && p.sourceRestore.reason !== "revalidation_required"))) {
-    throw new Error("The server returned unexpected source restoration details.");
+  if (p.sourceRestore !== undefined) {
+    validateRetryAvailability(p.sourceRestore, sourceRestoreReasons, ["source_access_required", "revalidation_required"], "The server returned unexpected source restoration details.");
   }
-  const allowance = p.importRetry?.allowance;
-  if (allowance !== undefined && !readRetryAllowance(allowance)) {
-    throw new Error("The server returned unexpected retry allowance.");
-  }
-  if (p.importRetry?.available && ["allowance_exceeded", "subscription_required", "retry_cooldown", "import_not_failed"].includes(p.importRetry.reason)) {
-    throw new Error("The server returned inconsistent retry availability.");
-  }
-  if (p.transcriptionStage !== undefined && !["preparing_audio", "transcribing"].includes(p.transcriptionStage)) throw new Error("Unexpected transcription stage.");
-  if (p.preparation !== undefined && !["pending", "transcribing", "ready", "failed"].includes(p.preparation)) throw new Error("Unexpected project preparation.");
+  if (p.transcriptionStage !== undefined && !isTranscriptionStage(p.transcriptionStage)) throw new Error("Unexpected transcription stage.");
+  if (p.preparation !== undefined && !isPreparationState(p.preparation)) throw new Error("Unexpected project preparation.");
   readProjectSource(p.source);
   if (p.sourceUrl !== undefined && p.sourceUrl !== null) {
     let url: URL;
@@ -131,10 +142,10 @@ export function readProject(value: unknown): Project {
       throw new Error("The server returned an unexpected original video link.");
     }
     const expected = p.source.source === "youtube"
-      ? `https://www.youtube.com/watch?v=${p.source.videoId}`
-      : `https://drive.google.com/file/d/${p.source.fileId}/view`;
+      ? youtubeVideoUrl(p.source.videoId)
+      : driveFileUrl(p.source.fileId);
     const resourceKey = url.searchParams.get("resourcekey");
-    if (p.source.source !== "youtube" && resourceKey !== null && url.searchParams.getAll("resourcekey").length === 1 && /^[A-Za-z0-9_-]{1,256}$/.test(resourceKey)) {
+    if (p.source.source !== "youtube" && resourceKey !== null && url.searchParams.getAll("resourcekey").length === 1 && isDriveId(resourceKey)) {
       url.searchParams.delete("resourcekey");
     }
     if (url.href !== expected) {
@@ -157,18 +168,8 @@ export function readProjects(value: unknown): Project[] {
 }
 export const importPending = (project: Project) =>
   project.status === "queued" || project.status === "importing";
-export const projectLabels: Record<string, string> = {
-  queued: "Waiting to import",
-  importing: "Importing video",
-  source_ready: "Ready",
-  source_expired: "Video expired",
-  failed: "Import failed",
-  deleted: "Project deleted",
-};
 export function videoDuration(seconds: number | null) {
-  return seconds === null
-    ? "—"
-    : `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+  return seconds === null ? "—" : formatTimestamp(Math.floor(seconds));
 }
 
 export const sourceLabel = (video: ProjectSource) => video.source === "youtube" ? "YouTube" : "Google Drive";
@@ -177,7 +178,7 @@ export function videoSize(bytes: number | null) {
   const units = ["B", "KB", "MB", "GB"];
   let amount = bytes;
   let unit = 0;
-  while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
+  while (amount >= 1000 && unit < units.length - 1) { amount /= 1000; unit++; }
   return `${amount.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${units[unit]}`;
 }
 export const importIntentKey = (uid: string, input: SourceInput) => "source" in input
@@ -193,14 +194,12 @@ export function importProgressView(project: Project) {
     progress.stage === "download" ? `${bytes} received` :
     `${bytes} queued for upload${percent === 100 ? ". Waiting for storage confirmation." : ""}`;
   if (progress?.stage === "upload" && project.preparation) {
-    label = project.preparation === "ready" ? "Saving video" : project.preparation === "transcribing" ? "Processing video" : "Saving video";
+    label = project.preparation === "transcribing" ? "Processing video" : "Saving video";
   }
-  if (project.status === "importing" && progress?.stage === "transcribe") {
-    label = "Preparing transcript";
-    detail = project.preparation === "pending" ? "Your transcript is in the queue." :
-      project.transcriptionStage === "preparing_audio" ? "Preparing audio for transcription." :
-      project.transcriptionStage === "transcribing" ? "Transcribing your video." :
-      detail;
+  if (progress?.stage === "transcribe") {
+    detail = project.preparation === "pending"
+      ? "Your transcript is in the queue."
+      : (project.transcriptionStage && transcriptionStageMessages[project.transcriptionStage]) || detail;
   }
   return { label, percent, detail };
 }
@@ -209,9 +208,8 @@ export function reconcileImportProgress(previous: Project | null, next: Project)
   if (!previous || next.status !== "importing" || previous.status !== "importing" || previous.importOperationId !== next.importOperationId) return next;
   const before = readImportProgress(previous.importProgress), after = readImportProgress(next.importProgress);
   if (!before || !after) return next;
-  const stages = ["download", "prepare", "upload", "transcribe"];
   if (after.attempt < before.attempt || (after.attempt === before.attempt &&
-      (stages.indexOf(after.stage) < stages.indexOf(before.stage) ||
+      (importStages.indexOf(after.stage) < importStages.indexOf(before.stage) ||
        (after.stage === before.stage && after.transferredBytes < before.transferredBytes)))) {
     return { ...next, importProgress: before };
   }

@@ -1,12 +1,15 @@
 import { ChevronLeft } from "lucide-react";
-import { Button } from "../../components/ui/button";
+import { Button } from "@/components/ui/button";
 import { useContentMotion, useHeightMotion, useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Icon } from "../../shared/ui/Icon";
 import { importErrorMessage, restorationErrorMessage, errorMessage, type StudioApi } from "../../shared/api/client";
+import { isOneOf } from "../../shared/lib/validate";
 import { ImportRetry } from "./ImportRetry";
+import { driveReconnectCodes } from "./submission-response";
 import { pollProject } from "./project-poll";
+import { retentionRefreshDelay } from "./retention";
 import {
   importPending,
   importProgressView,
@@ -16,13 +19,15 @@ import {
 
 export function LiveProjectDetail({
   api,
+  projectId: id,
   children,
 }: {
   api: StudioApi;
-  children?: (project: Project) => ReactNode;
+  projectId: string;
+  children?: (project: Project, createMount: HTMLElement | null) => ReactNode;
 }) {
-  const id = window.location.pathname.split("/")[2];
   const [project, setProject] = useState<Project | null>(() => api.snapshot(`/v1/projects/${id}`, readProject));
+  const [createMount, setCreateMount] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -36,10 +41,10 @@ export function LiveProjectDetail({
     });
   }, [api, id, attempt]);
   useEffect(() => {
-    if (!project?.sourceExpiresAt || project.status !== "source_ready") return;
-    const delay = Date.parse(project.sourceExpiresAt) - Date.now();
-    if (delay <= 0) return;
-    const timer = setTimeout(() => setAttempt(value => value + 1), Math.min(delay + 50, 2_147_483_647));
+    if (project?.status !== "source_ready") return;
+    const delay = retentionRefreshDelay([project.sourceExpiresAt], Date.now());
+    if (delay === null) return;
+    const timer = setTimeout(() => setAttempt(value => value + 1), delay);
     return () => clearTimeout(timer);
   }, [project?.sourceExpiresAt, project?.status, attempt]);
   const refreshProject = useCallback(() => setAttempt(value => value + 1), []);
@@ -52,13 +57,18 @@ export function LiveProjectDetail({
       {error && (
         <div className="inline-notice" role="alert">
           <p>{error}</p>
-          <Button variant="outline" size="sm" className="button" onClick={() => setAttempt(attempt + 1)}>
+          <Button variant="outline" size="sm" onClick={() => setAttempt(attempt + 1)}>
             Refresh project
           </Button>
         </div>
       )}
       {!project && !error && <PageSkeleton kind="project" />}
-      {project && (
+      {project && (project.status === "deleted" ? (
+        <section role="status">
+          <h1>This project is no longer available</h1>
+          <p className="mt-3 text-sm text-muted-foreground">It may have been deleted, or you may not have access to it.</p>
+        </section>
+      ) : (
         <>
           <header className="project-source-summary">
             <div className="page-heading project-detail-heading">
@@ -71,14 +81,14 @@ export function LiveProjectDetail({
                 </div>
               </div>
             </div>
-            <div id="project-create-content" className="project-create-content" />
+            <div ref={setCreateMount} id="project-create-content" className="project-create-content" />
             <div className="project-source-footer">
               <SourceActivity api={api} project={project} onRetried={next => { setProject(next); refreshProject(); }} onRefresh={refreshProject} />
             </div>
           </header>
-          {children?.(project)}
+          {children?.(project, createMount)}
         </>
-      )}
+      ))}
     </div>
   );
 }
@@ -120,13 +130,13 @@ function SourceActivity({ api, project, onRetried, onRefresh }: {
           {restoring ? "You can leave this page; restoration continues in the background." : "You can leave this page; the import continues in the background."} This page updates automatically.
         </p>}
         {failed && <>
-          <p>{restoring ? "Restoration could not finish. Check the original video and the reason below before trying again." : importErrorMessage(project.errorCode)}</p>
+          <p>{restoring ? (project.errorCode ? "Restoration could not finish. Check the original video and the reason below before trying again." : "Restoration could not finish. Check the original video before trying again.") : importErrorMessage(project.errorCode)}</p>
           <details className="source-error-details"><summary>Error details</summary><p>Error reference: {project.errorCode ?? "unknown"}</p></details>
         </>}
         {project.status === "source_expired" && <p>Your stored video copy has expired. Saved transcripts and outputs follow their own expiry dates.</p>}
         {restoring && project.errorCode && <p className="state-error" role="alert">{restorationErrorMessage(project.errorCode)}</p>}
         {(failed || restoring && project.errorCode || (project.sourceRestore?.reason === "source_access_required" || project.importRetry?.reason === "source_access_required")) && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={16} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
-        {failed && project.source.source === "drive" && (["drive_reconnect_required", "stale_connection"].includes(project.errorCode ?? "") || (restoring ? project.sourceRestore : project.importRetry)?.reason === "source_access_required") && <a className="text-link" href="/connections">Reconnect Google Drive</a>}
+        {(failed || project.status === "source_expired") && project.source.source !== "youtube" && (isOneOf(project.errorCode, driveReconnectCodes) || (restoring || project.status === "source_expired" ? project.sourceRestore : project.importRetry)?.reason === "source_access_required") && <a className="text-link" href="/connections">Reconnect Google Drive</a>}
         <ImportRetry restore api={api} project={project} onRetried={onRetried} onRefresh={onRefresh} />
         <ImportRetry api={api} project={project} onRetried={onRetried} onRefresh={onRefresh} />
       </div>

@@ -5,7 +5,8 @@ import { navigate } from "../../app/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../shared/ui/Icon";
 import { Sheets } from "../../shared/ui/Sheets";
-import { ApiError, errorMessage, type StudioApi } from "../../shared/api/client";
+import { errorMessage, isAccessDenied, type StudioApi } from "../../shared/api/client";
+import { formatDate } from "../../shared/lib/format";
 import { intakeAvailable, type Capabilities, type Connection } from "../account/account-response";
 import {
   importPending,
@@ -19,7 +20,7 @@ import {
 import { ImportVideo } from "./ImportVideo";
 import { useSession } from "../../shared/auth/session";
 import { observeOperation } from "./observe-operation";
-import { pendingImport } from "./pending-import";
+import { pendingImport, readSessionStorage } from "./pending-import";
 
 export function ProjectLibrary({
   api,
@@ -28,6 +29,8 @@ export function ProjectLibrary({
   onAccessChange,
   onConnectionRefresh,
   checkingAccess = false,
+  checkingConnection = false,
+  connectionError = "",
   onDriveRecoveryChange,
 }: {
   api: StudioApi;
@@ -36,19 +39,27 @@ export function ProjectLibrary({
   onAccessChange: () => void;
   onConnectionRefresh: () => void;
   checkingAccess?: boolean;
+  checkingConnection?: boolean;
+  connectionError?: string;
   onDriveRecoveryChange: (open: boolean) => void;
 }) {
   const { user } = useSession();
-  const hasPendingImport = !!user && pendingImport(sessionStorage, user.uid).read() !== null;
+  const [hasPendingImport, setHasPendingImport] = useState(
+    () => !!user && pendingImport(readSessionStorage(), user.uid).read() !== null,
+  );
   const [projects, setProjects] = useState<Project[] | null>(() => api.snapshot("/v1/projects", readProjects));
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [adding, setAdding] = useState(false);
   const [focusImport, setFocusImport] = useState(false);
   const importToggle = useRef<HTMLButtonElement>(null);
+  const importRegion = useRef<HTMLElement>(null);
+  useEffect(() => {
+    setHasPendingImport(!!user && pendingImport(readSessionStorage(), user.uid).read() !== null);
+  }, [user, adding]);
   useEffect(() => {
     if (focusImport && adding) {
-      document.querySelector<HTMLElement>('#project-import input:not(:disabled), #project-import a, #project-import button:not(:disabled)')?.focus();
+      importRegion.current?.querySelector<HTMLElement>("input:not(:disabled), a, button:not(:disabled)")?.focus();
       setFocusImport(false);
     }
   }, [focusImport, adding]);
@@ -62,7 +73,7 @@ export function ProjectLibrary({
         setProjects(list);
         return null;
       } catch (cause) {
-        if (!signal.aborted && cause instanceof ApiError && [401, 403, 404].includes(cause.status)) setProjects(null);
+        if (!signal.aborted && isAccessDenied(cause)) setProjects(null);
         throw cause;
       }
     }, cause => setError(cause === null ? "" : errorMessage(cause)), () => !!known?.some(importPending));
@@ -89,10 +100,10 @@ export function ProjectLibrary({
         <Button
           ref={importToggle}
           variant={adding ? "outline" : "default"}
-          className={hasPendingImport ? "library-pending" : undefined}
+          className={hasPendingImport ? "library-pending max-[360px]:px-2 max-[360px]:has-[>svg]:px-2" : "max-[360px]:px-2 max-[360px]:has-[>svg]:px-2"}
           aria-expanded={adding}
           aria-controls="project-import"
-          disabled={!adding && !canImport && !hasPendingImport}
+          disabled={!adding && (!capabilities || (!canImport && !hasPendingImport))}
           onClick={event => { setFocusImport(!adding && event.detail === 0); setAdding(!adding); }}
         >
           <Icon name={adding ? "close" : "plus"} size={16} />
@@ -107,12 +118,15 @@ export function ProjectLibrary({
         </p>
       )}
       <div ref={importMotion} className="import-region"><div className="import-region-content">
-      {adding && capabilities && (
+      {adding && (capabilities ? (
         <ImportVideo
           api={api}
+          containerRef={importRegion}
           onDriveRecoveryChange={onDriveRecoveryChange}
           capabilities={capabilities}
           checkingAccess={checkingAccess}
+          checkingConnection={checkingConnection}
+          connectionError={connectionError}
           connection={connection}
           onAccessChange={onAccessChange}
           onConnectionRefresh={onConnectionRefresh}
@@ -120,7 +134,11 @@ export function ProjectLibrary({
             navigate(`/projects/${projectId}`);
           }}
         />
-      )}
+      ) : (
+        <section ref={importRegion} id="project-import" className="import-sheet" aria-label="Import a video" role="status">
+          <p className="inline-notice">Checking import availability…</p>
+        </section>
+      ))}
       </div></div>
       {error && (
         <div className="inline-notice library-error" role="alert">
@@ -140,7 +158,7 @@ export function ProjectLibrary({
             Import one video from Google Drive or YouTube, then create posts,
             articles and clips from it
           </p>
-          {canImport && !adding && (
+          {canImport && (
             <Button
               onClick={(event) => { setFocusImport(event.detail === 0); setAdding(true); }}
             >
@@ -168,7 +186,7 @@ export function ProjectLibrary({
                     </span>
                     <span>{sourceLabel(project.source)}</span>
                     <span className="library-figure">{videoDuration(project.source.durationSeconds)}</span>
-                    <span className="library-figure">{new Date(project.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
+                    <span className="library-figure">{formatDate(project.createdAt)}</span>
                   </a>
                 </li>
                 );

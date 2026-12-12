@@ -1,7 +1,8 @@
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button } from "../../components/ui/button";
-import { ApiError, errorMessage, type StudioApi } from "../../shared/api/client";
+import { Button } from "@/components/ui/button";
+import { ApiError, errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../../shared/api/client";
+import { formatDateTime } from "../../shared/lib/format";
 import { Icon } from "../../shared/ui/Icon";
 import { retentionRefreshDelay } from "./retention";
 import { DeleteProject } from "./DeleteProject";
@@ -11,8 +12,7 @@ import { readAvailability, type Availability } from "./generation-response";
 // Label and value rows shared by the source and storage sections.
 const details = "grid grid-cols-[160px_minmax(0,1fr)] items-center gap-x-6 gap-y-4 text-sm leading-5 tabular-nums";
 
-export function ProjectSettings({ api }: { api: StudioApi }) {
-  const id = window.location.pathname.split("/")[2];
+export function ProjectSettings({ api, projectId: id }: { api: StudioApi; projectId: string }) {
   const path = `/v1/projects/${id}`;
   const [project, setProject] = useState<Project | null>(() => api.snapshot(path, readProject));
   const [error, setError] = useState("");
@@ -27,8 +27,8 @@ export function ProjectSettings({ api }: { api: StudioApi }) {
       setProject(value.status === "deleted" ? null : value);
       setMissing(value.status === "deleted");
     }).catch(cause => {
-      if (controller.signal.aborted) return;
-      setProject(null);
+      if (isAbortError(cause, controller.signal)) return;
+      if (isAccessDenied(cause)) setProject(null);
       if (cause instanceof ApiError && cause.status === 404) setMissing(true);
       else setError(errorMessage(cause));
     });
@@ -40,9 +40,10 @@ export function ProjectSettings({ api }: { api: StudioApi }) {
       <h1>Project settings</h1>
     </header>
     {missing ? <section role="status"><h2 className="font-sans text-xl font-medium tracking-normal">This project is no longer available</h2><p className="mt-3 text-sm text-muted-foreground">It may have been deleted, or you may not have access to it.</p></section>
-      : error ? <section role="alert"><h2 className="font-sans text-xl font-medium tracking-normal">Could not load project settings</h2><p className="mt-3 mb-4 text-sm text-muted-foreground">{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></section>
+      : error && !project ? <section role="alert"><h2 className="font-sans text-xl font-medium tracking-normal">Could not load project settings</h2><p className="mt-3 mb-4 text-sm text-muted-foreground">{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></section>
       : !project ? <div role="status" className="py-8 text-sm text-muted-foreground">Loading project settings…</div>
       : <>
+        {error && <div className="inline-notice mb-6 flex flex-wrap items-center justify-between gap-4" role="alert"><p>{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div>}
         <section aria-labelledby="project-source-heading">
           <h2 id="project-source-heading" className="font-sans text-base font-medium tracking-normal">Source video</h2>
           <dl className={`mt-5 ${details}`}>
@@ -76,29 +77,37 @@ function ProjectRetention({ api, id }: { api: StudioApi; id: string }) {
     setError("");
     api(path, controller.signal).then(readAvailability).then(value => {
       if (!controller.signal.aborted) setAvailability(value);
-    }).catch(cause => { if (!controller.signal.aborted) { setAvailability(null); setError(errorMessage(cause)); } });
+    }).catch(cause => {
+      if (isAbortError(cause, controller.signal)) return;
+      if (isAccessDenied(cause)) setAvailability(null);
+      setError(errorMessage(cause));
+    });
     return () => controller.abort();
   }, [api, path, attempt]);
   useEffect(() => {
-    const refresh = () => setAttempt(value => value + 1);
-    const visible = () => { if (!document.hidden) refresh(); };
+    const visible = () => { if (!document.hidden) setAttempt(value => value + 1); };
     document.addEventListener("visibilitychange", visible);
-    const delay = retentionRefreshDelay([availability?.sourceExpiresAt, availability?.transcriptExpiresAt, availability?.access.expiresAt, availability?.lifecycle?.nextChangeAt], Date.now());
-    const timer = delay === null ? undefined : setTimeout(refresh, delay);
-    return () => { document.removeEventListener("visibilitychange", visible); clearTimeout(timer); };
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, []);
+  useEffect(() => {
+    const delay = retentionRefreshDelay([availability?.sourceExpiresAt, availability?.transcriptExpiresAt, availability?.access.expiresAt, availability?.lifecycle?.nextChangeAt, availability?.lifecycle?.trial.expiresAt], Date.now());
+    if (delay === null) return;
+    const timer = setTimeout(() => setAttempt(value => value + 1), delay);
+    return () => clearTimeout(timer);
   }, [availability, attempt]);
-  if (error) return <div role="alert"><p>Availability could not be checked. {error}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => setAttempt(value => value + 1)}>Retry availability</Button></div>;
+  if (error && !availability) return <div role="alert"><p>Availability could not be checked. {error}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => setAttempt(value => value + 1)}>Retry availability</Button></div>;
   if (!availability) return <p role="status">Checking availability…</p>;
-  const when = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const transcriptProcessing = !availability.transcriptAvailable && availability.transcription?.status === "processing";
   const transcriptPending = !availability.transcriptAvailable && availability.sourceAvailable && availability.transcription?.status === "not_started";
   return <>
+    {error && <div role="alert"><p>Availability could not be checked. {error}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => setAttempt(value => value + 1)}>Retry availability</Button></div>}
     <dl className={details}>
       <dt>Stored video</dt>
-      <dd className="m-0 text-foreground">{availability.sourceAvailable ? `Available${availability.sourceExpiresAt ? ` until ${when(availability.sourceExpiresAt)}` : ""}` : "Not available"}</dd>
+      <dd className="m-0 text-foreground">{availability.sourceAvailable ? `Available${availability.sourceExpiresAt ? ` until ${formatDateTime(availability.sourceExpiresAt)}` : ""}` : "Not available"}</dd>
       <dt>Transcript</dt>
       <dd className="m-0 text-foreground">{availability.transcriptAvailable
-        ? `Available${availability.transcriptRetentionMode === "while_paid" ? " while your paid access continues" : availability.transcriptExpiresAt ? ` until ${when(availability.transcriptExpiresAt)}` : ""}`
-        : transcriptPending ? "Not prepared yet" : "Not available"}</dd>
+        ? `Available${availability.transcriptRetentionMode === "while_paid" ? " while your paid access continues" : availability.transcriptExpiresAt ? ` until ${formatDateTime(availability.transcriptExpiresAt)}` : ""}`
+        : transcriptProcessing ? "Preparing…" : transcriptPending ? "Not prepared yet" : "Not available"}</dd>
     </dl>
     {transcriptPending && <p>A transcript is prepared during import for new projects. Older projects prepare it when you first generate eligible content.</p>}
     {!availability.sourceAvailable && availability.transcriptAvailable && <p>You can still create eligible formats from your transcript. New video clips require importing the original again.</p>}

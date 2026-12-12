@@ -35,7 +35,6 @@
   --on-primary: #ffffff;
   --on-selected: var(--ink);
   --editorial: var(--kingfisher-copper);
-  --accent: var(--editorial);
   --error: var(--status-red);
   --error-surface: color-mix(in srgb, var(--error) 7%, var(--surface));
   --error-surface-hover: color-mix(in srgb, var(--error) 12%, var(--surface));
@@ -47,13 +46,10 @@
   --success: var(--status-green);
   --warning: var(--status-orange);
   --shadow-color: #2a221633;
-  --orbit: #00000040;
   --orbit-soft: #2a22160f;
   --sheen: #ffffff33;
   /* Shared editorial marks stay small; large reading surfaces remain neutral. */
   --brand-mark: var(--editorial);
-  --heading-accent: var(--editorial);
-  --output-label: var(--editorial);
   --display: "Calistoga", Georgia, serif;
   --body: "Inter Variable", Arial, sans-serif;
   --shadow: 0 24px 64px -16px var(--shadow-color), 0 2px 6px var(--orbit-soft);
@@ -94,7 +90,6 @@
   --scrim: #000000a6;
   --on-primary: #171614;
   --shadow-color: #00000066;
-  --orbit: #ffffff40;
   --orbit-soft: #00000040;
   color-scheme: dark;
 }

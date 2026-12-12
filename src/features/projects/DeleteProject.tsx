@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/ui/button";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { navigate } from "../../app/navigation";
-import { ApiError, errorMessage, type StudioApi } from "../../shared/api/client";
+import { ApiError, errorMessage, isAbortError, type StudioApi } from "../../shared/api/client";
+import { isRecord } from "../../shared/lib/validate";
 import type { Project } from "./project-response";
 
 export function DeleteProject({ api, project }: { api: StudioApi; project: Project | null }) {
@@ -16,6 +17,12 @@ export function DeleteProject({ api, project }: { api: StudioApi; project: Proje
   const [error, setError] = useState("");
   const [setupRequired, setSetupRequired] = useState(false);
   useEffect(() => () => operation.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (!selected) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = overflow; };
+  }, [selected]);
   useEffect(() => {
     if (!busy) {
       if (error) (setupRequired ? cancel : confirm).current?.focus();
@@ -34,11 +41,11 @@ export function DeleteProject({ api, project }: { api: StudioApi; project: Proje
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ deleted: boolean; cleanup: string }>(`/v1/projects/${target.id}`, controller.signal, { method: "DELETE" });
-      if (result?.deleted !== true || result.cleanup !== "pending") throw new Error("Could not confirm deletion. Try again to check and finish deleting this project.");
+      const result = await api<unknown>(`/v1/projects/${target.id}`, controller.signal, { method: "DELETE" });
+      if (!isRecord(result) || result.deleted !== true || result.cleanup !== "pending") throw new Error("Could not confirm deletion. Try again to check and finish deleting this project.");
       navigate("/projects", true);
     } catch (cause) {
-      if (!controller.signal.aborted) {
+      if (!isAbortError(cause, controller.signal)) {
         const needsSetup = cause instanceof ApiError && cause.code === "intake_not_configured";
         setSetupRequired(needsSetup);
         setError(needsSetup ? "Project deletion is awaiting setup by the Riflo team. Your project has not been deleted. Close this dialog and try again later." : cause instanceof ApiError && cause.status === 503 ? "Project deletion is temporarily unavailable. Try again in a moment." : errorMessage(cause));
@@ -60,6 +67,11 @@ export function DeleteProject({ api, project }: { api: StudioApi; project: Proje
       cancel.current?.focus();
     }}>Delete project</Button>}
     <dialog ref={dialog} tabIndex={-1} aria-labelledby="delete-project-title" aria-describedby="delete-project-description" className="project-delete-dialog m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl bg-background p-6 text-foreground"
+      onClick={event => {
+        if (operation.current || event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.current?.close();
+      }}
       onCancel={event => { if (operation.current) event.preventDefault(); }}
       onClose={() => { setSelected(null); trigger.current?.focus(); }}>
       <h2 id="delete-project-title" className="text-2xl">Delete this project?</h2>

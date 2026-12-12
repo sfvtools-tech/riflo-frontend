@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, sourceLabel, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
-import { createApi } from '../src/shared/api/client.ts';
+import { readPickerSession } from '../src/features/projects/picker.ts';
+import { formatDuration } from '../src/shared/lib/format.ts';
+import { NetworkError, createApi } from '../src/shared/api/client.ts';
 import { pendingImport } from '../src/features/projects/pending-import.ts';
 
 const video = {fileId: 'test_video-123', name: '<script>test fixture</script>', mimeType: 'video/mp4', bytes: 4096, durationSeconds: null};
@@ -42,8 +44,9 @@ test('pending imports restore the complete canonical input and stay account scop
 
 test('Drive links extract file identity without fetching user supplied URLs', () => {
   assert.deepEqual(parseDriveLink('https://drive.google.com/file/d/test_video-123/view?resourcekey=key_123'), {fileId: 'test_video-123', resourceKey: 'key_123'});
+  assert.deepEqual(parseDriveLink('https://drive.google.com/u/1/file/d/test_video-123/view?resourcekey=key_123'), {fileId: 'test_video-123', resourceKey: 'key_123'});
   assert.deepEqual(parseDriveLink('https://drive.google.com/open?id=test_video-123'), {fileId: 'test_video-123'});
-  for (const link of ['javascript:alert(1)', 'http://drive.google.com/file/d/a', 'https://drive.google.com.evil.test/file/d/a', 'https://evil.test@drive.google.com/file/d/a', 'https://drive.google.com:444/file/d/a', 'https://drive.google.com/drive/folders/a', 'https://drive.google.com/open?id=../secret', 'https://drive.google.com/file/d/a?resourcekey=', `https://drive.google.com/file/d/${'a'.repeat(257)}`]) {
+  for (const link of ['javascript:alert(1)', 'http://drive.google.com/file/d/a', 'https://drive.google.com.evil.test/file/d/a', 'https://evil.test@drive.google.com/file/d/a', 'https://drive.google.com:444/file/d/a', 'https://drive.google.com/drive/folders/a', 'https://drive.google.com/u/abc/file/d/a', 'https://drive.google.com/open?id=../secret', 'https://drive.google.com/file/d/a?resourcekey=', `https://drive.google.com/file/d/${'a'.repeat(257)}`]) {
     assert.throws(() => parseDriveLink(link), undefined, link);
   }
 });
@@ -79,7 +82,7 @@ test('uncertain import retries preserve request identity and private JSON transp
     return Response.json({data: project});
   });
   const options = {method: 'POST' as const, body: {fileId: video.fileId}, key: 'test-import-key'};
-  await assert.rejects(api('/v1/projects', undefined, options), /lost acknowledgement/);
+  await assert.rejects(api('/v1/projects', undefined, options), (error: unknown) => error instanceof NetworkError && error.cause instanceof TypeError);
   assert.deepEqual(await api('/v1/projects', undefined, options), project);
   assert.equal(calls, 2);
 });
@@ -98,11 +101,12 @@ test('YouTube source responses retain provider identity and reject malformed met
   assert.equal(sourceLabel(video), 'Google Drive');
   assert.equal(videoSize(null), 'Size checked during import');
   assert.equal(videoSize(1), '1 B');
-  assert.equal(videoSize(1023), `${(1023).toLocaleString()} B`);
-  assert.equal(videoSize(1024), '1 KB');
-  assert.equal(videoSize(12000), `${(11.7).toLocaleString()} KB`);
-  assert.equal(videoSize(1024 ** 2), '1 MB');
-  assert.equal(videoSize(1024 ** 3), '1 GB');
+  assert.equal(videoSize(999), '999 B');
+  assert.equal(videoSize(1000), '1 KB');
+  assert.equal(videoSize(12_000), '12 KB');
+  assert.equal(videoSize(1_500_000), `${(1.5).toLocaleString()} MB`);
+  assert.equal(videoSize(1e6), '1 MB');
+  assert.equal(videoSize(3e9), '3 GB');
   for (const details of [
     {...source, videoId: 'short'}, {...source, fileId: 'drive-file'}, {...source, source: 'unknown'},
     {...source, bytes: -1}, {...source, bytes: Infinity}, {...source, bytes: '123'},
@@ -207,12 +211,44 @@ test('minimal project responses parse across list, create and same-project retry
 test('restoration response contract is additive and rejects unsafe availability or intent', () => {
   const sourceRestore = {available:true,reason:'revalidation_required',availableAt:null};
   assert.deepEqual(readProject({...project,importIntent:'source_restore',sourceRestore}).sourceRestore,sourceRestore);
+  for(const available of [true, false]) {
+    assert.deepEqual(
+      readProject({...project,importIntent:'source_restore',sourceRestore:{available,reason:'source_access_required',availableAt:null}}).sourceRestore,
+      {available,reason:'source_access_required',availableAt:null},
+    );
+  }
   for(const reason of ['source_restore_not_available','retry_cooldown','allowance_exceeded','subscription_required']) {
     assert.equal(readProject({...project,sourceRestore:{...sourceRestore,available:false,reason}}).sourceRestore?.reason,reason);
     assert.throws(()=>readProject({...project,sourceRestore:{...sourceRestore,reason}}));
   }
   for(const change of [{available:'true'},{availableAt:'yesterday'},{reason:'unknown'}]) assert.throws(()=>readProject({...project,sourceRestore:{...sourceRestore,...change}}));
   assert.throws(()=>readProject({...project,importIntent:'restore_anything'}));
+});
+
+test('readPickerSession validates non-empty token and ISO expiry date', () => {
+  const valid = { accessToken: 'ya29.test-token', expiresAt: '2026-10-18T01:00:00.000Z' };
+  assert.deepEqual(readPickerSession(valid), valid);
+  for (const bad of [
+    null,
+    {},
+    { accessToken: '', expiresAt: valid.expiresAt },
+    { accessToken: '   ', expiresAt: valid.expiresAt },
+    { accessToken: 123, expiresAt: valid.expiresAt },
+    { accessToken: valid.accessToken, expiresAt: 'not-a-date' },
+    { accessToken: valid.accessToken, expiresAt: '2026-02-30T00:00:00Z' },
+  ]) {
+    assert.throws(() => readPickerSession(bad), /unexpected Google Picker session/i);
+  }
+});
+
+test('formatDuration omits zero minutes for sub-minute positive durations', () => {
+  assert.equal(formatDuration(0), '0m');
+  assert.equal(formatDuration(30), '30s');
+  assert.equal(formatDuration(59), '59s');
+  assert.equal(formatDuration(60), '1m');
+  assert.equal(formatDuration(125), '2m 5s');
+  assert.equal(formatDuration(3600), '1h');
+  assert.equal(formatDuration(3660), '1h 1m');
 });
 
 test('restoration recovery keeps a distinct account/project key across reload and uncertain rejection', async () => {
