@@ -3,10 +3,10 @@ import { Button } from "@/components/ui/button";
 import { useRouteMotion } from "../shared/ui/motion";
 import { SignIn } from "../features/signin/SignIn";
 import { Brand } from "../shared/ui/Brand";
-import { Icon } from "../shared/ui/Icon";
 import { useAppearanceTheme } from "../shared/ui/Appearance";
 import { BrandSettings } from "../features/brand/BrandSettings";
-import { Avatar, Settings, SettingsFrame } from "../features/account/Settings";
+import { Settings, SettingsFrame } from "../features/account/Settings";
+import { Shell } from "./Shell";
 import { readLocation, readReturnPath, type Route } from "./routes";
 import { Workspace } from "./Workspace";
 
@@ -88,7 +88,7 @@ function LiveStudio({ location }: { location: URL }) {
         <Brand />
         <div className="studio-loading-status">
           <span className="generation-spinner" aria-hidden="true" />
-          <span>Loading…</span>
+          <span>Loading</span>
         </div>
       </main>
     );
@@ -149,70 +149,25 @@ function Studio({
   }, [page]);
   useEffect(() => {
     const titles: Partial<Record<Route, string>> = {
-      "project-settings": "Project settings — Riflo",
-      project: "Project — Riflo",
-      missing: "Page not found — Riflo",
+      "project-settings": "Project settings - Riflo",
+      project: "Project - Riflo",
+      brand: "Brand Studio - Riflo",
+      missing: "Page not found - Riflo",
     };
-    document.title = titles[route] ?? `${route[0].toUpperCase() + route.slice(1)} — Riflo`;
+    document.title = titles[route] ?? `${route[0].toUpperCase() + route.slice(1)} - Riflo`;
   }, [route]);
-  const navigation = [
-    { path: "/projects", label: "Projects", icon: "projects" },
-    { path: "/usage", label: "Usage", icon: "usage" },
-    { path: "/connections", label: "Connections", icon: "link" },
-  ] as const;
   return (
-    <>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
-      <div className="workspace">
-        <aside className="sidebar">
-          <a
-            className="brand-link"
-            href="/projects"
-            aria-label="Riflo projects"
-          >
-            <Brand />
-          </a>
-          <nav aria-label="Main navigation">
-            {navigation.map((item) => (
-              <a
-                key={item.path}
-                href={item.path}
-                aria-current={
-                  (route === "project" || route === "project-settings" ? "/projects" : `/${route}`) ===
-                  item.path
-                    ? "page"
-                    : undefined
-                }
-              >
-                <Icon name={item.icon} />
-                <span>{item.label}</span>
-              </a>
-            ))}
-          </nav>
-          <div className="sidebar-bottom">
-            <Avatar identity={identity} photoURL={photoURL} />
-            <div>
-              <strong title={identity}>{identity}</strong>
-              <span>Google account</span>
-            </div>
-            <a className="settings-trigger" href="/settings" aria-label="Settings" title="Settings" aria-current={settings ? "page" : undefined}><Icon name="settings" /></a>
-          </div>
-        </aside>
-        <div className="workspace-body">
-          <main ref={main} id="main" className="page" tabIndex={-1}>
-            {settings ? (
-              <StudioSettings section={route === "brand" ? "brand" : "general"} api={api} identity={identity} email={email} photoURL={photoURL} logout={logout} busy={busy} error={error} />
-            ) : (route === "project" || route === "project-settings") && projectId ? (
-              <LiveProjects api={api} route={route} projectId={projectId} />
-            ) : (
-              <Workspace api={api} route={route === "projects" || route === "usage" || route === "connections" ? route : "missing"} />
-            )}
-          </main>
-        </div>
-      </div>
-    </>
+    <Shell api={api} route={route} projectId={projectId} path={location.pathname} identity={identity} email={email} photoURL={photoURL} logout={logout} busy={busy}>
+      <main ref={main} id="main" className="page" tabIndex={-1}>
+        {settings ? (
+          <StudioSettings section={route === "brand" ? "brand" : "general"} api={api} identity={identity} email={email} photoURL={photoURL} logout={logout} busy={busy} error={error} />
+        ) : (route === "project" || route === "project-settings") && projectId ? (
+          <LiveProjects api={api} route={route} projectId={projectId} />
+        ) : (
+          <Workspace api={api} route={route === "projects" || route === "usage" || route === "connections" ? route : "missing"} />
+        )}
+      </main>
+    </Shell>
   );
 }
 

@@ -76,7 +76,7 @@ export function LiveProjectDetail({
                 <div className="project-title-row">
                   <h1 className="project-title">{project.source.name}</h1>
                   <Button asChild variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground">
-                    <a href={`/projects/${project.id}/settings`} aria-label="Project settings" title="Project settings"><Icon name="settings" size={16} /></a>
+                    <a href={`/projects/${project.id}/settings`} aria-label="Project settings" title="Project settings"><Icon name="sliders" size={16} /></a>
                   </Button>
                 </div>
               </div>

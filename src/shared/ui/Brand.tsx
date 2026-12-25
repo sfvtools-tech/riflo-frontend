@@ -1,3 +1,5 @@
+import { Feather } from "lucide-react";
+
 export function Brand() {
   return (
     <span className="brand">
@@ -16,6 +18,18 @@ export function Brand() {
         />
       </svg>
       riflo<span className="brand-dot">.</span>
+    </span>
+  );
+}
+
+/** App shell lockup: feather mark tile + Calistoga wordmark (Figma 04 App Shell). */
+export function BrandLockup({ markOnly = false }: { markOnly?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-ink">
+      <span aria-hidden="true" className="grid size-[22px] shrink-0 place-items-center rounded-xs bg-primary text-primary-foreground">
+        <Feather size={13} strokeWidth={1.75} />
+      </span>
+      {!markOnly && <span className="font-display text-[18px] leading-none">Riflo</span>}
     </span>
   );
 }

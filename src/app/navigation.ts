@@ -63,3 +63,16 @@ export function useUnsavedGuard(active: boolean, message: string) {
     return () => { window.removeEventListener("beforeunload", unload); document.removeEventListener("click", leave, true); };
   }, [active, message]);
 }
+
+// "New project" in the shell opens the import panel on /projects, even when the library mounts later.
+let importRequested = false;
+export function requestImport() {
+  importRequested = true;
+  navigate("/projects", window.location.pathname === "/projects");
+  window.dispatchEvent(new Event("riflo:import"));
+}
+export function takeImportRequest() {
+  const requested = importRequested;
+  importRequested = false;
+  return requested;
+}

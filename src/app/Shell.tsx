@@ -1,0 +1,205 @@
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { CreditsPill } from "@/components/ui/credits-pill";
+import { cn } from "@/lib/utils";
+import { BrandLockup } from "../shared/ui/Brand";
+import { Icon, type IconName } from "../shared/ui/Icon";
+import type { StudioApi } from "../shared/api/client";
+import { readProjects } from "../features/projects/project-response";
+import { readUsage } from "../features/account/usage-response";
+import { requestImport } from "./navigation";
+import type { Route } from "./routes";
+
+const destinations: readonly { path: string; label: string; icon: IconName; routes: readonly Route[] }[] = [
+  { path: "/projects", label: "Projects", icon: "projects", routes: ["projects", "project", "project-settings"] },
+  { path: "/settings/brand", label: "Brand Studio", icon: "palette", routes: ["brand"] },
+  { path: "/usage", label: "Usage", icon: "usage", routes: ["usage"] },
+  { path: "/connections", label: "Connections", icon: "link", routes: ["connections"] },
+  { path: "/settings", label: "Settings", icon: "settings", routes: ["settings"] },
+];
+const COLLAPSED_KEY = "riflo:sidebar-collapsed";
+
+type Account = { identity?: string; email?: string; photoURL?: string; logout?: () => Promise<void>; busy?: boolean };
+type ShellProps = Account & { api: StudioApi; route: Route; projectId?: string; path: string; children: ReactNode };
+
+/** Reads cached display snapshots only; pages own every request. */
+function useShellData(api: StudioApi) {
+  const [, refresh] = useReducer((value: number) => value + 1, 0);
+  useEffect(() => api.onSnapshot(refresh), [api]);
+  const recents = (api.snapshot("/v1/projects", readProjects) ?? []).slice(0, 4);
+  const usage = api.snapshot("/v1/usage", readUsage);
+  const credits = usage?.accounting?.mode === "shared_credits"
+    ? { remaining: usage.remaining.creationCredits, limit: usage.limits.creationCredits }
+    : null;
+  return { recents, credits };
+}
+
+export function Shell({ api, route, projectId, path, children, ...account }: ShellProps) {
+  const { recents, credits } = useShellData(api);
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
+  });
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = drawer.current;
+    if (!node) return;
+    if (drawerOpen && !node.open) node.showModal();
+    if (!drawerOpen && node.open) node.close();
+  }, [drawerOpen]);
+  useEffect(() => setDrawerOpen(false), [path]);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const close = () => { if (desktop.matches) setDrawerOpen(false); };
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  }, []);
+  function toggleCollapsed() {
+    const next = !collapsed;
+    setCollapsed(next);
+    try { localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0"); } catch { /* storage blocked: keep in memory */ }
+  }
+  const low = !!credits && credits.remaining <= Math.max(1, credits.limit * 0.2);
+  const panel = { route, projectId, recents, credits, account };
+  return (
+    <>
+      <a className="skip-link" href="#main">Skip to content</a>
+      <div className="workspace">
+        <aside
+          className={cn("sidebar sticky top-0 hidden h-svh shrink-0 flex-col overflow-y-auto overscroll-contain border-0 border-r border-solid border-rail-border bg-rail transition-[width] duration-[var(--motion-content)] ease-[var(--ease)] motion-reduce:transition-none lg:flex", collapsed ? "w-16" : "w-60")}
+          data-collapsed={collapsed || undefined}
+        >
+          <NavPanel {...panel} collapsed={collapsed} control={
+            <Button variant="ghost" size="icon-sm" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} onClick={toggleCollapsed}>
+              <Icon name="panel-left" />
+            </Button>
+          } />
+        </aside>
+        <div className="workspace-body">
+          <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-soft bg-paper/95 px-3 backdrop-blur md:h-[60px] md:px-5 lg:hidden">
+            <Button variant="ghost" size="icon" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
+              <Icon name="menu" size={18} />
+            </Button>
+            <a href="/projects" aria-label="Riflo projects" className="flex min-h-11 items-center"><BrandLockup /></a>
+            <div className="ml-auto flex items-center gap-2">
+              {credits && <CreditsPill credits={credits.remaining} low={low} className="max-md:hidden" />}
+              <Button size="compact" onClick={requestImport}><Icon name="plus" />New</Button>
+            </div>
+          </header>
+          <dialog
+            ref={drawer}
+            className="nav-drawer"
+            aria-label="Navigation"
+            onClose={() => setDrawerOpen(false)}
+            onClick={event => { if (event.target === event.currentTarget) setDrawerOpen(false); }}
+          >
+            <NavPanel {...panel} collapsed={false} control={
+              <Button variant="ghost" size="icon" ref={(button: HTMLButtonElement | null) => button?.setAttribute("autofocus", "")} aria-label="Close navigation" onClick={() => setDrawerOpen(false)}>
+                <Icon name="close" size={18} />
+              </Button>
+            } />
+          </dialog>
+          {children}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function NavPanel({ route, projectId, recents, credits, account, collapsed, control }: {
+  route: Route;
+  projectId?: string;
+  recents: ReturnType<typeof useShellData>["recents"];
+  credits: ReturnType<typeof useShellData>["credits"];
+  account: Account;
+  collapsed: boolean;
+  control: ReactNode;
+}) {
+  const row = "flex items-center rounded-sm text-ui text-muted-foreground no-underline transition-colors duration-[var(--motion-control)] ease-[var(--ease)] hover:bg-rail-hover hover:text-ink aria-[current=page]:bg-rail-selected aria-[current=page]:font-medium aria-[current=page]:text-ink max-lg:text-body";
+  return (
+    <div className={cn("flex min-h-full flex-col px-3 pt-4 pb-3", collapsed && "items-center")}>
+      <div className={cn("flex h-9 items-center justify-between", collapsed ? "justify-center" : "pl-1")}>
+        <a href="/projects" aria-label="Riflo projects" className="flex min-h-9 items-center rounded-sm"><BrandLockup markOnly={collapsed} /></a>
+        {!collapsed && control}
+      </div>
+      {collapsed ? (
+        <Button variant="outline" size="icon" className="mt-4 rounded-sm" aria-label="New project" title="New project" onClick={requestImport}><Icon name="plus" /></Button>
+      ) : (
+        <Button className="mt-4 w-full" onClick={requestImport}><Icon name="plus" />New project</Button>
+      )}
+      <nav aria-label="Main navigation" className="mt-4 flex flex-col gap-0.5">
+        {destinations.map(item => (
+          <a
+            key={item.path}
+            href={item.path}
+            title={collapsed ? item.label : undefined}
+            aria-current={item.routes.includes(route) ? "page" : undefined}
+            className={cn(row, collapsed ? "size-9 justify-center" : "h-9 gap-2.5 px-2.5 max-lg:h-11")}
+          >
+            <Icon name={item.icon} />
+            <span className={collapsed ? "sr-only" : undefined}>{item.label}</span>
+          </a>
+        ))}
+      </nav>
+      {!collapsed && recents.length > 0 && (
+        <section aria-labelledby="recent-projects" className="mt-6">
+          <h2 id="recent-projects" className="m-0 px-2.5 pb-1.5 font-[inherit] text-caption font-medium tracking-[0.04em] text-text-subtle uppercase">Recents</h2>
+          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+            {recents.map(project => {
+              const current = project.id === projectId;
+              return (
+                <li key={project.id}>
+                  <a href={`/projects/${project.id}`} aria-current={current ? "page" : undefined} title={project.source.name} className={cn(row, "group h-[34px] gap-2 px-2.5 max-lg:h-11")}>
+                    <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", current ? "bg-primary" : "bg-success")} />
+                    <span className="truncate">{project.source.name}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <div className={cn("mt-auto flex w-full flex-col gap-3 pt-6", collapsed && "items-center")}>
+        {collapsed && control}
+        {!collapsed && credits && (
+          <div className="rounded-md border border-solid border-border-soft bg-surface px-3 py-2.5">
+            <div className="flex items-center justify-between text-label text-muted-foreground">
+              <span>Creation credits</span>
+              <span className="font-mono text-mono font-medium slashed-zero tabular-nums text-ink">{credits.remaining} / {credits.limit}</span>
+            </div>
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-subtle" role="presentation">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${credits.limit ? Math.min(100, (credits.remaining / credits.limit) * 100) : 0}%` }} />
+            </div>
+          </div>
+        )}
+        <div className={cn("flex items-center gap-2.5", !collapsed && "pl-1")}>
+          <Initials identity={account.identity} photoURL={account.photoURL} />
+          {!collapsed && (
+            <>
+              <div className="min-w-0 flex-1">
+                <strong className="block truncate text-ui font-medium text-ink" title={account.identity}>{account.identity}</strong>
+                {account.email && account.email !== account.identity && <span className="block truncate text-label text-muted-foreground">{account.email}</span>}
+              </div>
+              {account.logout && (
+                <Button variant="ghost" size="icon-sm" aria-label="Sign out" title="Sign out" disabled={account.busy} onClick={() => void account.logout?.()}>
+                  <Icon name="log-out" />
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Initials({ identity, photoURL }: { identity?: string; photoURL?: string }) {
+  const words = (identity || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+  const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "JA").slice(0, 2)).toUpperCase();
+  return (
+    <span aria-hidden="true" className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-caption font-semibold text-primary">
+      {initials}
+      {photoURL && <img src={photoURL} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={event => { event.currentTarget.style.display = "none"; }} />}
+    </span>
+  );
+}

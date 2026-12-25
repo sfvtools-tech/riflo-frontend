@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useHeightMotion, useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
-import { navigate } from "../../app/navigation";
+import { navigate, takeImportRequest } from "../../app/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../shared/ui/Icon";
 import { Sheets } from "../../shared/ui/Sheets";
@@ -57,6 +57,12 @@ export function ProjectLibrary({
   useEffect(() => {
     setHasPendingImport(!!user && pendingImport(readSessionStorage(), user.uid).read() !== null);
   }, [user, adding]);
+  useEffect(() => {
+    const open = () => { if (takeImportRequest()) { setFocusImport(true); setAdding(true); } };
+    open();
+    window.addEventListener("riflo:import", open);
+    return () => window.removeEventListener("riflo:import", open);
+  }, []);
   useEffect(() => {
     if (focusImport && adding) {
       importRegion.current?.querySelector<HTMLElement>("input:not(:disabled), a, button:not(:disabled)")?.focus();

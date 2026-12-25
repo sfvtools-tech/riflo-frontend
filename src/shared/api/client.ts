@@ -158,7 +158,10 @@ export function createApi(
   const reads = new Map<string, number>();
   let readSeq = 0;
   let revision = 0;
-  const invalidate = () => { revision++; snapshots.clear(); };
+  // Passive listeners (the app shell) re-read snapshots after they change; they never trigger reads.
+  const snapshotListeners = new Set<() => void>();
+  const notify = () => { for (const listener of snapshotListeners) listener(); };
+  const invalidate = () => { revision++; snapshots.clear(); notify(); };
   const operationKey = (operation: Operation) => `${operation.projectId}/${operation.kind}/${operation.id}`;
   const commands = new Map<string, { listeners: Set<(event: OperationEvent) => void>; latest?: OperationEvent; done: Promise<void>; abort: () => void }>();
   let activeBlobs = 0;
@@ -317,11 +320,13 @@ export function createApi(
       if (snapshots.size > 50) {
         snapshots.delete(snapshots.keys().next().value!);
       }
+      notify();
     }
     if (options && options.method !== "GET") {
       invalidate();
       if (options.method === "PUT" && (path === "/v1/brand" || path === "/v1/generation-defaults")) {
         snapshots.set(path, body.data);
+        notify();
       }
     }
     return body.data as T;
@@ -399,6 +404,10 @@ export function createApi(
         active.listeners.delete(onEvent);
         signal.removeEventListener("abort", onAbort);
       }
+    },
+    onSnapshot(listener: () => void) {
+      snapshotListeners.add(listener);
+      return () => { snapshotListeners.delete(listener); };
     },
     snapshot<T>(path: string, parse: (value: unknown) => T): T | null {
       if (!session.isCurrent()) {
