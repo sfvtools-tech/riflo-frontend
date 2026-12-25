@@ -10,25 +10,19 @@ import type { Output } from "../generation-response";
 export type ViewerProps = { api: StudioApi; projectId: string; output: Output };
 export type Notice = { message: string; tone: "success" | "error" } | null;
 
-/** Copy and TXT download for one output. Aborts and revokes on output change or unmount. */
+/** Copy and TXT download for one output. Aborts on output or api change; a started download survives unmount (api.blob rejects a changed account). */
 export function useTextActions(api: StudioApi, projectId: string, output: Output) {
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const downloadOperation = useRef<AbortController | null>(null);
-  const downloadTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const copyVersion = useRef(0);
-  useEffect(() => () => {
+  useEffect(() => () => { copyVersion.current++; clearTimeout(copyTimer.current); }, []);
+  useEffect(() => {
     downloadOperation.current?.abort();
     downloadOperation.current = null;
+    copyVersion.current++; clearTimeout(copyTimer.current); setBusy(false); setNotice(null);
   }, [api, output.id, output.expiresAt]);
-  useEffect(() => () => {
-    copyVersion.current++;
-    clearTimeout(copyTimer.current);
-    downloadTimers.current.forEach((timer, url) => { clearTimeout(timer); URL.revokeObjectURL(url); });
-    downloadTimers.current.clear();
-  }, []);
-  useEffect(() => { copyVersion.current++; clearTimeout(copyTimer.current); setBusy(false); setNotice(null); }, [api, output.id, output.expiresAt]);
   async function copy(text: string, message = "Copied") {
     const version = ++copyVersion.current;
     clearTimeout(copyTimer.current);
@@ -52,7 +46,7 @@ export function useTextActions(api: StudioApi, projectId: string, output: Output
     try {
       const blob = await api.blob(`/v1/projects/${projectId}/outputs/${output.id}/download`, "text/plain", controller.signal);
       if (controller.signal.aborted || Date.parse(output.expiresAt) <= Date.now()) return;
-      saveBlob(blob, `${output.feature}.txt`, downloadTimers.current);
+      saveBlob(blob, `${output.feature}.txt`);
     } catch (cause) {
       if (!isAbortError(cause, controller.signal)) setNotice({ message: errorMessage(cause), tone: "error" });
     } finally {
@@ -62,18 +56,17 @@ export function useTextActions(api: StudioApi, projectId: string, output: Output
       }
     }
   }
-  return { notice, setNotice, busy, copy, download, timers: downloadTimers.current };
+  return { notice, setNotice, busy, copy, download };
 }
 
-/** Clicks a temporary object URL and revokes it shortly after. */
-export function saveBlob(blob: Blob, name: string, timers?: Map<string, ReturnType<typeof setTimeout>>) {
+/** Clicks a temporary object URL and revokes it shortly after, even if the caller unmounts. */
+export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
   a.click();
-  const timer = setTimeout(() => { URL.revokeObjectURL(url); timers?.delete(url); }, 1000);
-  timers?.set(url, timer);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Fetches a private asset as a blob and owns its object URL. */

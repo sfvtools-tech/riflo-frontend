@@ -82,7 +82,7 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
     ['partial','partial',[saved,{id:'failed_blog',feature:'blogs',status:'failed',errorCode:'provider_unavailable'}],'Some content could not finish'],
     ['failed','failed',[{...saved,status:'failed',errorCode:'provider_unavailable'}],"X post couldn't finish"],
     ['reset','failed',[{...saved,status:'failed',errorCode:'generation_reset'}],'Previous generation was reset. You can create again.'],
-    ['duplicate','failed',[{...saved,status:'failed',errorCode:'duplicate_generated_output'}],"X post couldn't finish"],
+    ['duplicate','failed',[{...saved,status:'failed',errorCode:'duplicate_generated_output'}],'The result repeated existing content. Try another focus.'],
   ]) {
     // Deliberate old storage extras verify only the JSON response boundary changes.
     await open({mode:'ready',batch:{id:'public_'+name,status,slots:slots.map((slot,ordinal)=>({...slot,ordinal,attempts:2})),selection:{x_posts:1},createdAt:'private-created',updatedAt:'private-updated',brand:{status:'applied',privateSnapshot:'removed'}}});

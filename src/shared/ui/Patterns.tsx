@@ -80,7 +80,7 @@ export function FloatingStatusPill({ status, label, action, onDismiss, className
     <div
       role={status === "failed" ? "alert" : "status"}
       className={cn(
-        "inline-flex h-10 w-fit items-center gap-2.5 rounded-full border border-solid bg-surface pr-3 pl-3.5 text-ui font-medium text-ink shadow-[var(--elev-2)]",
+        "inline-flex min-h-10 w-fit max-w-full items-center gap-2.5 rounded-full border border-solid bg-surface py-2 pr-3 pl-3.5 text-ui font-medium text-ink shadow-[var(--elev-2)]",
         status === "failed" ? "border-destructive-border" : "border-border-soft",
         className,
       )}
@@ -88,7 +88,7 @@ export function FloatingStatusPill({ status, label, action, onDismiss, className
       {status === "generating" && <Icon name="loader" className="animate-spin text-primary motion-reduce:animate-none" />}
       {status === "ready" && <Icon name="circle-check" className="text-success" />}
       {status === "failed" && <Icon name="circle-alert" className="text-destructive" />}
-      <span className="whitespace-nowrap">{label}</span>
+      <span className="min-w-0">{label}</span>
       {action && (
         <>
           <span aria-hidden="true" className="h-4 w-px bg-border" />

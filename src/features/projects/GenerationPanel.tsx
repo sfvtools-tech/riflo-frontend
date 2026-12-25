@@ -516,10 +516,11 @@ export function GenerationPanel({
   const creditsLeft = availability?.credits ? <span className={selectedFormat && lowCredits(selectedFormat) ? "text-destructive" : undefined}>{pluralize(availability.credits.remaining, "credit")} left</span> : undefined;
   // With saved outputs on screen, simple progress and failure move into the floating pill.
   const failedFeature = batch?.slots.find(slot => slot.status === "failed")?.feature ?? null;
+  const failureHint = generationFailureMessage(batch);
   const pill = outputs.length > 0 && generationFeedback && !(request && !busy) && !(error && observationRetrying)
     ? temporary
       ? <FloatingStatusPill status="generating" label={request ? `Starting ${activeFormats || "your content"}...` : active ? generationHeadline(batch!, latestFormats) : "Generating content..."} />
-      : <FloatingStatusPill status="failed" label={reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : `${failedFeature ? formatSingularLabel(failedFeature) : "Content"} couldn't finish`}
+      : <FloatingStatusPill status="failed" label={reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : failureHint !== generationFailureMessage(null) ? failureHint : `${failedFeature ? formatSingularLabel(failedFeature) : "Content"} couldn't finish`}
           action={failedFeature && !reset ? { label: "Retry", onClick: () => openCreate(failedFeature) } : undefined} />
     : null;
   const generatingFormats = active && batch ? [...new Set(batch.slots.filter(slot => slot.status === "pending").map(slot => slot.feature))] : [];
