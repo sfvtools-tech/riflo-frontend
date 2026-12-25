@@ -110,14 +110,14 @@ export function UsagePage({
   };
   const refreshButton = <Button variant="outline" size="compact" onClick={refresh} disabled={busy} aria-busy={busy}>
     <Icon name="rotate-cw" className={busy ? "animate-spin motion-reduce:animate-none" : undefined} />
-    {busy ? active ? "Refreshing usage…" : "Refreshing access…" : active ? "Refresh usage" : "Refresh access"}
+    {busy ? active ? "Refreshing usage..." : "Refreshing access..." : active ? "Refresh usage" : "Refresh access"}
   </Button>;
   return (
-    <div ref={motion} className="mx-auto w-full max-w-[860px]" aria-busy={busy}>
-      <PageHeader title="Usage" subtitle="What you’ve used, what’s in progress and what’s left" action={!(error && !usage && active) && refreshButton} />
+    <div ref={motion} className="w-full max-w-[860px]" aria-busy={busy}>
+      <PageHeader title="Usage" subtitle="What you've used, what's in progress and what's left" action={!(error && !usage && active) && refreshButton} />
       {error && usage && <InlineNoticeBanner tone="danger" className="mb-4" action={<Button variant="outline" size="compact" onClick={refresh} disabled={busy}>Try again</Button>}>{error} Showing the last loaded allowance.</InlineNoticeBanner>}
       {error && !usage && active ? (
-        <LoadErrorState title="Couldn’t load your usage" busy={busy} onRetry={refresh} detail={<>Your allowance and credits are safe. Try again in a moment.<span className="mt-1 block text-destructive">{error}</span></>} />
+        <LoadErrorState title="Couldn't load your usage" busy={busy} onRetry={refresh} detail={<>Your allowance and credits are safe. Try again in a moment.<span className="mt-1 block text-destructive">{error}</span></>} />
       ) : !active && !usage ? (
         <AccessCard access={access!}>
           {error && <p className="mt-1 mb-0 text-label text-destructive" role="alert">{error}</p>}
@@ -157,7 +157,7 @@ export function UsagePage({
                 </div>
                 <p className="mt-1 mb-0 text-label text-muted-foreground tabular-nums">{date(period.startsAt)} - {date(period.expiresAt)}</p>
                 <p className="mt-0.5 mb-0 text-caption text-text-subtle">
-                  Dates and times shown in your local timezone{"active" in period && !period.active && ". This allowance can’t be used for new work."}
+                  Dates and times shown in your local timezone{"active" in period && !period.active && ". This allowance can't be used for new work."}
                 </p>
               </section>
               <div className="grid gap-4 sm:grid-cols-2" aria-label="Allowance breakdown" role="group">

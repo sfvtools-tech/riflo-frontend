@@ -19,6 +19,8 @@ import {
   projectFilter,
   videoDuration,
   sourceLabel,
+  readImportProgress,
+  videoSize,
   type Project,
 } from "./project-response";
 import { ImportVideo } from "./ImportVideo";
@@ -201,7 +203,7 @@ export function ProjectLibrary({
                 placeholder="Search projects"
                 value={query}
                 onChange={event => setQuery(event.target.value)}
-                className="h-10 rounded-md border-border pr-10 pl-9 shadow-none md:h-9 [&::-webkit-search-cancel-button]:appearance-none"
+                className="h-10 rounded-md border-border pr-10 pl-9 shadow-none md:h-9 md:rounded-full [&::-webkit-search-cancel-button]:appearance-none"
               />
               {query && (
                 <Button variant="ghost" size="icon-sm" aria-label="Clear search" className="absolute top-1/2 right-1 -translate-y-1/2" onClick={() => setQuery("")}>
@@ -209,7 +211,7 @@ export function ProjectLibrary({
                 </Button>
               )}
             </div>
-            <div role="group" aria-label="Filter by status" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 py-0.5">
+            <div role="group" aria-label="Filter by status" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 py-0.5 md:mx-0 md:gap-0.5 md:rounded-full md:bg-subtle md:p-1">
               {filters.map(([key, label]) => (
                 <button
                   key={key}
@@ -217,8 +219,9 @@ export function ProjectLibrary({
                   aria-pressed={filter === key}
                   onClick={() => setFilter(key)}
                   className={cn(
-                    "h-8 shrink-0 cursor-pointer rounded-full border border-solid px-3 font-[inherit] text-ui whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring",
-                    filter === key ? "border-ink bg-ink font-medium text-paper" : "border-border bg-surface text-muted-foreground hover:border-border-hover hover:text-ink",
+                    "h-8 shrink-0 cursor-pointer rounded-full border border-solid px-3 font-[inherit] text-ui whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring md:h-7 md:border-transparent md:text-label",
+                    // Mobile: separate pills; desktop/tablet: segmented track (Figma Projects).
+                    filter === key ? "border-ink bg-ink font-medium text-paper md:bg-surface md:text-ink md:shadow-[var(--elev-1)]" : "border-border bg-surface text-muted-foreground hover:border-border-hover hover:text-ink md:bg-transparent",
                   )}
                 >
                   {label}
@@ -283,7 +286,7 @@ export function ProjectLibrary({
               />
             ) : (
               <section ref={importRegion} id="project-import" className="px-5 pb-5" aria-label="Import a video">
-                <InlineNoticeBanner>Checking import availability…</InlineNoticeBanner>
+                <InlineNoticeBanner>Checking import availability...</InlineNoticeBanner>
               </section>
             )}
           </>
@@ -320,8 +323,17 @@ function ProjectCard({ project }: { project: Project }) {
   const percent = project.status === "importing" ? importProgressView(project).percent : null;
   // Ready projects get a stable per-project tint so the grid does not read as one colour.
   const poster = status?.poster ?? posterTones[[...project.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % posterTones.length];
+  const progress = project.status === "importing" ? readImportProgress(project.importProgress) : null;
+  const pending = projectFilter(project) === "progress";
   const next = project.status === "failed" ? "Open to try again" : project.status === "source_expired" ? "Restore video for clips" : formatDate(project.createdAt);
+  // In-progress cards show live progress instead of the source and date.
+  const meta = !pending ? `${sourceLabel(project.source)} · ${next}`
+    : progress?.totalBytes ? `${videoSize(progress.transferredBytes)} of ${videoSize(progress.totalBytes)}` : importProgressView(project).label;
   const badge = status && <StatusBadge tone={status.tone}>{status.label}</StatusBadge>;
+  const darkPoster = status?.poster === "blue" || status?.poster === "copper";
+  const posterBadge = status && (darkPoster
+    ? <span className="poster-chip inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-caption font-medium whitespace-nowrap"><span aria-hidden="true" className="size-1.5 rounded-full bg-[color-mix(in_srgb,var(--primary)_55%,white)]" />{status.label}</span>
+    : <StatusBadge tone={status.tone} className="gap-1.5 rounded-full bg-surface"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{status.label}</StatusBadge>);
   return (
     <a
       href={`/projects/${project.id}`}
@@ -338,7 +350,7 @@ function ProjectCard({ project }: { project: Project }) {
             {bars.map((height, index) => <i key={index} className="block w-[0.28em] min-w-0.5 rounded-full bg-current" style={{ height: `${height}em` }} />)}
           </span>
         )}
-        {badge && <span className="absolute top-2.5 left-2.5 max-md:hidden">{badge}</span>}
+        {posterBadge && <span className="absolute top-2.5 left-2.5 max-md:hidden">{posterBadge}</span>}
         {project.source.durationSeconds !== null && (
           <span className="poster-chip absolute right-1 bottom-1 rounded-xs px-1 font-mono text-mono slashed-zero tabular-nums md:right-2 md:bottom-2 md:px-1.5">
             {videoDuration(project.source.durationSeconds)}
@@ -354,7 +366,7 @@ function ProjectCard({ project }: { project: Project }) {
         {badge && <span className="md:hidden">{badge}</span>}
         <strong className="truncate text-body-sm font-medium md:line-clamp-2 md:text-body md:whitespace-normal">{project.source.name}</strong>
         <span className={cn("truncate text-label", failed ? "text-destructive" : "text-muted-foreground")}>
-          {sourceLabel(project.source)} · {next}
+          {meta}
         </span>
       </span>
     </a>

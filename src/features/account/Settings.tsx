@@ -18,7 +18,7 @@ export function SettingsFrame({ section, children }: { section: "general" | "bra
     if (previous.current !== section) content.current?.focus({ preventScroll: true });
     previous.current = section;
   }, [section, content]);
-  return <section ref={content} tabIndex={-1} aria-label={section === "general" ? "General settings" : "Brand settings"} className={cn("mx-auto w-full outline-none", section === "general" ? "max-w-[760px]" : "max-w-[1080px]")}>
+  return <section ref={content} tabIndex={-1} aria-label={section === "general" ? "General settings" : "Brand settings"} className={cn("w-full outline-none", section === "general" ? "max-w-[760px]" : "max-w-[1080px]")}>
     {section === "general" ? <PageHeader title="Settings" /> : <PageHeader title="Brand" subtitle="Voice and visual style applied to your drafts." />}
     {children}
   </section>;
@@ -63,7 +63,7 @@ export function Settings({ api, identity, email, photoURL, logout, busy, error }
     <Appearance />
     <GenerationDefaultsSection api={api} />
     <SettingsRow id="session-heading" title="Session" detail="Signed in on this browser">
-      <Button variant="outline" size="compact" onClick={logout} disabled={busy} aria-busy={busy}><Icon name="log-out" />{busy ? "Signing out…" : "Sign out"}</Button>
+      <Button variant="outline" size="compact" onClick={logout} disabled={busy} aria-busy={busy}><Icon name="log-out" />{busy ? "Signing out..." : "Sign out"}</Button>
       {error && <InlineNoticeBanner tone="danger" className="basis-full">{error}</InlineNoticeBanner>}
     </SettingsRow>
   </div>;

@@ -70,7 +70,7 @@ export function SignIn() {
               <img className="h-3 w-auto" src="/google-g.png" alt="" width={70} height={72} />
             </span>
           )}
-          {session.busy ? "Opening Google…" : "Continue with Google"}
+          {session.busy ? "Opening Google..." : "Continue with Google"}
         </Button>
         {session.error && (
           <InlineNoticeBanner tone="danger" className="mt-3">
@@ -79,8 +79,8 @@ export function SignIn() {
         )}
         <p id="signin-status" className="mt-3 text-label text-muted-foreground text-pretty" role="status">
           {session.busy
-            ? "Finish signing in in the Google window. If you can’t see it, check behind this one."
-            : "Signing in doesn’t connect Google Drive. You connect it later and choose which videos Riflo can see."}
+            ? "Finish signing in in the Google window. If you can't see it, check behind this one."
+            : "Signing in doesn't connect Google Drive. You connect it later and choose which videos Riflo can see."}
         </p>
       </div>
     </main>

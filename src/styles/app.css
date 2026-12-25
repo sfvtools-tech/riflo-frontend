@@ -517,7 +517,7 @@ svg.generation-feedback-symbol { border: 0; }
   .project-source-summary { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 24px; }
   .project-workspace-page .project-title { font-size: 24px; line-height: 30px; }
   .project-workspace-page .project-detail-heading p:not(.eyebrow) { font-size: 12px; }
-  .project-workspace { padding-top: 24px; }
+  .project-workspace:not(:has(> .output-workspace:first-child)) { padding-top: 24px; }
   .project-workspace .section-heading { margin-bottom: 16px; }
   .project-workspace .section-heading h2 { font-size: 20px; }
   .project-workspace .output-index { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-inline: contain; gap: 4px; padding: 4px 0 8px; margin: -4px 0 16px; }

@@ -96,7 +96,7 @@ export function DriveConnection({
     setBusy(true);
     setMessageTone("");
     setMessage(
-      "Complete Google’s permission screen, then return here. We will check the connection.",
+      "Complete Google's permission screen, then return here. We will check the connection.",
     );
     try {
       const result = await api<unknown>(
@@ -186,7 +186,7 @@ export function DriveConnection({
       setMessageTone(failed ? "warning" : "success");
       setMessage(
         failed
-          ? "Riflo removed its saved access. Google could not confirm revocation; remove Riflo in your Google account’s third-party connections too."
+          ? "Riflo removed its saved access. Google could not confirm revocation; remove Riflo in your Google account's third-party connections too."
           : "Google Drive disconnected.",
       );
       // Keep the revocation result until a validated status replaces it.
@@ -207,8 +207,8 @@ export function DriveConnection({
   const showRevocationLink = revocationFailed && disconnectionMessageAt.current === connection;
   const authorizing = busy && !connected;
   // Not connected is the normal starting state, so it stays quiet.
-  const [statusLabel, statusTone]: [string, StatusTone] = busy ? [connected ? "Disconnecting…" : "Waiting for Google…", "primary"]
-    : checking ? ["Checking status…", "primary"]
+  const [statusLabel, statusTone]: [string, StatusTone] = busy ? [connected ? "Disconnecting..." : "Waiting for Google...", "primary"]
+    : checking ? ["Checking status...", "primary"]
     : unverified ? ["Status unavailable", "warning"]
     : connected ? ["Connected", "success"]
     : configured ? ["Not connected", "neutral"]
@@ -224,12 +224,12 @@ export function DriveConnection({
         danger={failed}
         title="Google Drive"
         status={<ConnectionStatus tone={statusTone} busy={busy || checking}>{statusLabel}</ConnectionStatus>}
-        description={authorizing ? "Complete Google’s permission screen in the popup, then return here." : "Import private videos you pick. Riflo only sees files you choose."}
+        description={authorizing ? "Complete Google's permission screen in the popup, then return here." : "Import private videos you pick. Riflo only sees files you choose."}
         actions={<>
           {connected
-            ? <Button variant="outline" size="compact" disabled={busy || checking || unverified} onClick={disconnect}>{busy ? "Disconnecting…" : "Disconnect"}</Button>
-            : <Button size="compact" aria-label={busy ? undefined : "Connect Google Drive"} disabled={busy || checking || unverified || !active || !configured} onClick={connect}>{busy ? "Waiting for Google…" : "Connect"}</Button>}
-          {!statusFailed && <Button variant="ghost" size="compact" disabled={busy || checking} onClick={onChange} aria-label={checking ? undefined : "Refresh connection"}><Icon name="rotate-cw" className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />{checking ? "Checking connection…" : "Refresh"}</Button>}
+            ? <Button variant="outline" size="compact" disabled={busy || checking || unverified} onClick={disconnect}>{busy ? "Disconnecting..." : "Disconnect"}</Button>
+            : <Button size="compact" aria-label={busy ? undefined : "Connect Google Drive"} disabled={busy || checking || unverified || !active || !configured} onClick={connect}>{busy ? "Waiting for Google..." : "Connect"}</Button>}
+          {!statusFailed && <Button variant="ghost" size="compact" disabled={busy || checking} onClick={onChange} aria-label={checking ? undefined : "Refresh connection"}><Icon name="rotate-cw" className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />{checking ? "Checking connection..." : "Refresh"}</Button>}
         </>}
       >
         {!connected && !active && <p className="m-0 text-label text-warning">New connections need active account access. You can still disconnect an existing connection.</p>}
@@ -240,7 +240,7 @@ export function DriveConnection({
         role="none"
         tone={messageTone === "warning" ? "warning" : "info"}
         action={showRevocationLink && <a className="inline-flex min-h-11 items-center gap-1.5 text-primary underline-offset-4 hover:underline md:min-h-0" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={14} /></a>}
-      >{showRevocationLink ? "Disconnected in Riflo, but Google couldn’t confirm revocation. Remove Riflo from your Google account’s third-party access too." : feedback}</InlineNoticeBanner>}</div>
+      >{showRevocationLink ? "Disconnected in Riflo, but Google couldn't confirm revocation. Remove Riflo from your Google account's third-party access too." : feedback}</InlineNoticeBanner>}</div>
     </ConnectionsLayout>
   );
 }
@@ -280,7 +280,7 @@ const publishing = [
 ] as const;
 
 export function ConnectionsLayout({ busy = false, children }: { busy?: boolean; children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-[760px]">
+  return <div className="w-full max-w-[760px]">
     <PageHeader title="Connections" subtitle="Import sources and publishing accounts." />
     <section aria-labelledby="video-sources-heading" aria-busy={busy} className="flex flex-col gap-2">
       <h2 id="video-sources-heading" className="m-0 font-sans text-label font-medium tracking-normal text-muted-foreground">Video sources</h2>

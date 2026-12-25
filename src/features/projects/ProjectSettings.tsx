@@ -78,7 +78,7 @@ export function ProjectSettings({ api, projectId: id }: { api: StudioApi; projec
     </header>
     {missing ? <section role="status"><h2 className="font-sans text-xl font-medium tracking-normal">This project is no longer available</h2><p className="mt-3 text-sm text-muted-foreground">It may have been deleted, or you may not have access to it.</p></section>
       : error && !project ? <section role="alert"><h2 className="font-sans text-xl font-medium tracking-normal">Could not load project settings</h2><p className="mt-3 mb-4 text-sm text-muted-foreground">{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></section>
-      : !project ? <div role="status" className="py-8 text-sm text-muted-foreground">Loading project settings…</div>
+      : !project ? <div role="status" className="py-8 text-sm text-muted-foreground">Loading project settings...</div>
       : <>
         {error && <div className="inline-notice mb-6 flex flex-wrap items-center justify-between gap-4" role="alert"><p>{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div>}
         <div className="flex flex-col gap-3">

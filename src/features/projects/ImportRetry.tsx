@@ -155,12 +155,12 @@ export function ImportRetry({ api, project, onRetried, onRefresh, restore = fals
     {waitLabel && <p className="state-warning" role="status">Try again in about {waitLabel}.</p>}
     {error && <p className="state-error" role="alert">{error.message}{error.allowance && ` ${sourceAllowanceSummary(error.allowance)}`}{error.noImport && (restore ? " No restoration was started." : " No new import was started.")}{error.quota && <> Open an existing ready project or <a className="text-link" href="/usage">check usage</a>.</>}</p>}
     {request && !busy && !error && <p>{restore ? "We could not confirm whether restoration started. Check its status before trying again." : "We could not confirm whether your retry started. Check its status before trying again."}</p>}
-    <p role="status" className={busy ? undefined : "sr-only"}>{busy ? (restore ? "Checking restoration status…" : "Checking import status…") : ""}</p>
+    <p role="status" className={busy ? undefined : "sr-only"}>{busy ? (restore ? "Checking restoration status..." : "Checking import status...") : ""}</p>
     <div className="flex flex-wrap items-center gap-3">
-      <Button disabled={busy || remainingMs > 0 || (!request && !availability?.available)} onClick={() => void retry()}>{busy ? restore ? "Checking restoration status…" : "Checking import status…" : request ? restore ? "Check restoration status" : "Check import status" : restore ? "Restore source" : "Retry import"}</Button>
+      <Button disabled={busy || remainingMs > 0 || (!request && !availability?.available)} onClick={() => void retry()}>{busy ? restore ? "Checking restoration status..." : "Checking import status..." : request ? restore ? "Check restoration status" : "Check import status" : restore ? "Restore source" : "Retry import"}</Button>
       {request && !busy && <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={discard}>Discard saved request</Button>}
     </div>
-    <p className="quiet-note">{restore ? "Restoration starts only when you choose Restore source. It does not start content generation or recover expired transcripts." : "We’ll check the original link again. This does not start content generation."}</p>
+    <p className="quiet-note">{restore ? "Restoration starts only when you choose Restore source. It does not start content generation or recover expired transcripts." : "We'll check the original link again. This does not start content generation."}</p>
     <a className="text-link" href="/projects">{restore ? "Import as a new project" : "Choose another source"}</a>
   </div>;
 }

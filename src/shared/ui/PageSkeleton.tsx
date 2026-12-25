@@ -52,7 +52,7 @@ export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; conten
     <SkeletonBlock className="h-8 w-20 shrink-0 rounded-sm" />
   </div>;
   return (
-    <div role="status" aria-label={`Loading ${kind}`} className={cn("mx-auto w-full", kind === "usage" ? "max-w-[860px]" : "max-w-[760px]")}>
+    <div role="status" aria-label={`Loading ${kind}`} className={cn("w-full", kind === "usage" ? "max-w-[860px]" : "max-w-[760px]")}>
       <div aria-hidden="true" className="flex flex-col gap-4">
         {!contentOnly && <div className="mb-2 flex flex-col gap-2.5"><SkeletonBlock kind="heading" className="h-7 w-32" /><SkeletonBlock className="w-60" /></div>}
         {kind === "usage" ? <>

@@ -86,7 +86,7 @@ export function FormatFields({
                 ? 'Not set'
                 : 'Use built-in default')
               : inherited === undefined
-                ? 'Choose…'
+                ? 'Choose...'
                 : controlLabel(inherited, key)}
           </NativeSelectOption>
           {choices.map(choice => <NativeSelectOption
@@ -283,7 +283,7 @@ export function CreationControlsSummary({ controls, selection }: {
     </ul>
     {controls.focus && <p className="mt-2 break-words text-muted-foreground">Focus: {controls.focus}</p>}
     <p className="mt-2 text-muted-foreground">
-      {controls.sourceWindow ? `Source: ${formatTimestamp(controls.sourceWindow.startSeconds)}–${formatTimestamp(controls.sourceWindow.endSeconds)}.` : 'Source: full eligible source.'}
+      {controls.sourceWindow ? `Source: ${formatTimestamp(controls.sourceWindow.startSeconds)}-${formatTimestamp(controls.sourceWindow.endSeconds)}.` : 'Source: full eligible source.'}
       {' Unchanged controls inherit the defaults resolved when this request is accepted.'}
     </p>
   </section>;

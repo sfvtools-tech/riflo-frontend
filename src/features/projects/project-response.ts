@@ -175,7 +175,7 @@ export function projectFilter(project: Project): "ready" | "progress" | "attenti
   return project.status === "source_ready" ? "ready" : null;
 }
 export function videoDuration(seconds: number | null) {
-  return seconds === null ? "—" : formatTimestamp(Math.floor(seconds));
+  return seconds === null ? "-" : formatTimestamp(Math.floor(seconds));
 }
 
 export const sourceLabel = (video: ProjectSource) => video.source === "youtube" ? "YouTube" : "Google Drive";

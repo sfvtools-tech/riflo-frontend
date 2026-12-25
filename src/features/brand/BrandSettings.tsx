@@ -258,7 +258,7 @@ export function BrandSettings({ api }: { api: StudioApi }) {
   return <div className="min-w-0">
     {loading ? <BrandSettingsSkeleton /> : <>
       {error && <InlineNoticeBanner tone="danger" className="mb-5" action={(!loaded || refreshState === "failed") && <Button variant="outline" size="compact" onClick={() => setRetry(value => value + 1)}>Try again</Button>}>{error}</InlineNoticeBanner>}
-      {saveError && <InlineNoticeBanner id="brand-save-error" tone="danger" className="mb-5" action={<Button variant="outline" size="compact" disabled={locked} onClick={() => formRef.current?.requestSubmit()}>Try again</Button>}>Couldn’t save your brand settings. Your edits are still here. <span className="text-muted-foreground">{saveError}</span></InlineNoticeBanner>}
+      {saveError && <InlineNoticeBanner id="brand-save-error" tone="danger" className="mb-5" action={<Button variant="outline" size="compact" disabled={locked} onClick={() => formRef.current?.requestSubmit()}>Try again</Button>}>Couldn't save your brand settings. Your edits are still here. <span className="text-muted-foreground">{saveError}</span></InlineNoticeBanner>}
       {loaded && <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <aside aria-labelledby="brand-preview-heading" className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
         <h2 id="brand-preview-heading" className="m-0 font-sans text-label font-medium tracking-normal text-muted-foreground max-lg:sr-only">Live preview</h2>
@@ -270,13 +270,13 @@ export function BrandSettings({ api }: { api: StudioApi }) {
             </div>
             <p className="m-0 text-heading-lg leading-tight font-bold">Three alignment lines beat ten animations</p>
             <p className="m-0 text-label opacity-80 max-lg:hidden">Start from what you actually said in your video, styled in your own palette.</p>
-            <span className="m-0 w-fit rounded-xs bg-black/25 px-2 py-1 text-label lg:hidden">“Fix the alignment first.”</span>
+            <span className="m-0 w-fit rounded-xs bg-black/25 px-2 py-1 text-label lg:hidden">"Fix the alignment first."</span>
             <div className="flex h-0.5 justify-end max-lg:hidden" aria-hidden="true"><span className="w-1/3" style={{ backgroundColor: ink }} /><span className="w-[6%]" style={{ backgroundColor: accent }} /></div>
             <p className="m-0 truncate font-mono text-[10px] leading-4 max-lg:hidden" style={{ color: accent }}>{selectedFont || "Noto Sans"} · {bg.toUpperCase()} / {ink.toUpperCase()} / {accent.toUpperCase()}</p>
           </div>
           <div className="flex flex-col gap-2 rounded-md border border-solid border-border-soft p-3 max-lg:hidden">
             <span className="flex items-center gap-1.5 text-label text-muted-foreground"><Icon name="play" size={12} />Clip caption style</span>
-            <span className="w-fit rounded-xs px-2.5 py-1.5 text-body-sm font-bold" style={{ backgroundColor: bg, color: ink, fontFamily }}>“Fix the alignment first.”</span>
+            <span className="w-fit rounded-xs px-2.5 py-1.5 text-body-sm font-bold" style={{ backgroundColor: bg, color: ink, fontFamily }}>"Fix the alignment first."</span>
           </div>
         </div>
       </aside>
@@ -363,17 +363,17 @@ export function BrandSettings({ api }: { api: StudioApi }) {
         </Group>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="ghost" size="compact" className="-ml-3 text-destructive hover:bg-destructive-bg hover:text-destructive" type="button" disabled={locked || (!hasSaved && !hasDraft)} onClick={() => setConfirmClear(true)}><Icon name="trash" />Clear preferences</Button>
-          <span role="status" className="text-label text-muted-foreground">{busy ? "" : refreshState === "checking" ? "Checking saved preferences…" : dirty ? "" : notice}</span>
+          <span role="status" className="text-label text-muted-foreground">{busy ? "" : refreshState === "checking" ? "Checking saved preferences..." : dirty ? "" : notice}</span>
         </div>
         {(dirty || busy) && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-solid border-border bg-surface px-4 py-2.5 shadow-[var(--elev-2)] max-md:bottom-2">
           <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />
           <span className="min-w-0 flex-1 text-ui text-ink">{notice || "You have unsaved changes"}</span>
           <Button type="button" variant="ghost" size="compact" disabled={busy} onClick={discard}>Discard</Button>
-          <Button type="submit" size="compact" disabled={locked || !dirty || refreshState !== "ready"} aria-busy={busy}>{busy ? "Saving…" : "Save changes"}</Button>
+          <Button type="submit" size="compact" disabled={locked || !dirty || refreshState !== "ready"} aria-busy={busy}>{busy ? "Saving..." : "Save changes"}</Button>
         </div>}
       </form>
       </div>}
     </>}
-    <ConfirmDialog open={confirmClear} title="Clear brand preferences?" description="This clears your writing and brand details. Existing content won’t change." confirmLabel="Clear preferences" destructive onConfirm={clearPreferences} onCancel={() => setConfirmClear(false)} />
+    <ConfirmDialog open={confirmClear} title="Clear brand preferences?" description="This clears your writing and brand details. Existing content won't change." confirmLabel="Clear preferences" destructive onConfirm={clearPreferences} onCancel={() => setConfirmClear(false)} />
   </div>;
 }

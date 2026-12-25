@@ -62,7 +62,7 @@ export function LiveProjectDetail({
   return (
     <div ref={motion} className="project-workspace-page flex min-h-svh flex-col">
       <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-3 border-0 border-b border-solid border-border-soft bg-paper/95 px-6 py-2.5 backdrop-blur max-md:h-[54px] max-md:gap-2 max-md:px-3">
-        <Button asChild variant="ghost" size="icon-sm" className="lg:hidden"><a href="/projects" aria-label="Back to projects"><Icon name="arrow-left" /></a></Button>
+        <Button asChild variant="ghost" size="icon-sm" className="lg:hidden md:w-auto md:gap-1.5 md:bg-subtle md:px-2.5"><a href="/projects" aria-label="Back to projects"><Icon name="arrow-left" /><span aria-hidden="true" className="max-md:hidden">Projects</span></a></Button>
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-ui text-muted-foreground max-lg:hidden">
           <a href="/projects" className="text-muted-foreground no-underline hover:text-ink">Projects</a><span aria-hidden="true" className="text-text-subtle">/</span>
         </nav>

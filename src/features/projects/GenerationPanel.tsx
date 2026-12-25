@@ -415,7 +415,7 @@ export function GenerationPanel({
   } : sourceBlocked ? {
     title: "The stored video copy has expired", detail: "Import the original into a new project to create the affected formats. Your saved content is still available.", href: "/projects", action: "Import a video",
   } : excluded ? {
-    title: "Some formats aren’t included in your access", detail: "You can create the available formats and open any saved content.", href: "/usage", action: "View access details",
+    title: "Some formats aren't included in your access", detail: "You can create the available formats and open any saved content.", href: "/usage", action: "View access details",
   } : null : null;
   function viewSaved(feature: Format) {
     setViewRequest(current => ({ feature, sequence: (current?.sequence ?? 0) + 1 }));
@@ -440,7 +440,7 @@ export function GenerationPanel({
   const descriptions: Record<Format, string> = {
     x_posts: "Single post or thread", linkedin_posts: "A post written for LinkedIn",
     blogs: "A long-form editorial article", newsletters: "The highlights as an email",
-    carousels: "Slides as square images", short_videos: "A vertical clip cut from video",
+    carousels: "A swipeable slide deck", short_videos: "A vertical clip cut from video",
   };
   const lowCredits = (key: Format) => !temporary && !!availability?.credits && costFor(key) > availability.credits.remaining;
   // Short card copy for H1-C2; the full reason shows in Step 2.
@@ -517,7 +517,7 @@ export function GenerationPanel({
   const failedFeature = batch?.slots.find(slot => slot.status === "failed")?.feature ?? null;
   const pill = outputs.length > 0 && generationFeedback && !(request && !busy) && !(error && observationRetrying)
     ? temporary
-      ? <FloatingStatusPill status="generating" label={request ? `Starting ${activeFormats || "your content"}…` : active ? generationHeadline(batch!, latestFormats) : "Generating content…"} />
+      ? <FloatingStatusPill status="generating" label={request ? `Starting ${activeFormats || "your content"}...` : active ? generationHeadline(batch!, latestFormats) : "Generating content..."} />
       : <FloatingStatusPill status="failed" label={reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : `${failedFeature ? formatSingularLabel(failedFeature) : "Content"} couldn't finish`}
           action={failedFeature && !reset ? { label: "Retry", onClick: () => openCreate(failedFeature) } : undefined} />
     : null;
@@ -558,7 +558,7 @@ export function GenerationPanel({
         </div>
       )}
 
-      {batch?.id === acceptedBatchId && batch.brand?.status === "unavailable" && <p className="quiet-note" role="status">Saved brand preferences couldn’t be loaded for this creation. Any changes you supplied for this creation were kept.</p>}
+      {batch?.id === acceptedBatchId && batch.brand?.status === "unavailable" && <p className="quiet-note" role="status">Saved brand preferences couldn't be loaded for this creation. Any changes you supplied for this creation were kept.</p>}
       {submissionError && !request && !creationOpen && <div className="inline-notice" role="alert"><p>{submissionError}</p></div>}
       {availabilityError && <div className="inline-notice" role="alert">
         <p>We could not check which formats are available. Saved results remain available.</p>
@@ -566,8 +566,8 @@ export function GenerationPanel({
       </div>}
       {!importPending(project) && (transcriptRecovery || transcriptionConfigFailed || !!transcriptError || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !transcriptError || availability?.transcription?.reason === "transcription_not_retryable") && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${(availability?.transcription?.status === "failed" || transcriptionConfigFailed) && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing")}>
         {transcriptRequest && !transcriptBusy ? <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" /> : !transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
-        <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry…" : "We couldn’t confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "The transcript could not be prepared" : "Transcript ready"}</p>
-          <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won’t start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "This page updates automatically when your transcript is ready." : transcriptionConfigFailed ? "Transcription isn’t configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Retry uses the imported video, with no extra source allowance or content outputs." : "Choose a format in Create content when you’re ready."}</small>
+        <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry..." : "We couldn't confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "The transcript could not be prepared" : "Transcript ready"}</p>
+          <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won't start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "This page updates automatically when your transcript is ready." : transcriptionConfigFailed ? "Transcription isn't configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Retry uses the imported video, with no extra source allowance or content outputs." : "Choose a format in Create content when you're ready."}</small>
           {transcriptError && <small className="state-error">{transcriptError}</small>}
           {!transcriptionConfigFailed && availability?.transcription?.reason === "transcription_not_retryable" && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={16} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
           {error && observationRetrying && <small className="state-warning">Progress could not be updated. Reconnecting to check progress.</small>}
@@ -575,7 +575,7 @@ export function GenerationPanel({
         {(transcriptRequest || (!transcriptionConfigFailed && availability?.transcription?.retryAvailable)) && (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button size="sm" variant="outline" disabled={transcriptBusy || confirmingTranscript || busy || active || checkingAvailability} onClick={() => void retryTranscript()}>
-              {transcriptBusy ? "Starting retry…" : transcriptRequest ? "Check retry status" : "Retry transcription"}
+              {transcriptBusy ? "Starting retry..." : transcriptRequest ? "Check retry status" : "Retry transcription"}
             </Button>
             {transcriptRequest && !transcriptBusy && (
               <Button type="button" size="sm" variant="link" className="h-auto px-1" onClick={discardTranscriptRequest}>
@@ -590,10 +590,10 @@ export function GenerationPanel({
         {temporary && !(request && !busy) ? <span className="generation-spinner" aria-hidden="true" />
           : reset ? <RotateCcw className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" />
           : <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" />}
-        <div className="generation-feedback-copy"><p>{request ? busy ? `Starting ${activeFormats || "your content"}…` : "We couldn’t confirm whether it started"
+        <div className="generation-feedback-copy"><p>{request ? busy ? `Starting ${activeFormats || "your content"}...` : "We couldn't confirm whether it started"
           : active ? generationHeadline(batch!, latestFormats)
-          : busy || availability?.activeBatch || confirmingGeneration ? "Generating content…" : reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : generationFailureMessage(batch)}</p>
-          <small>{request && !busy ? "Retrying this request won’t create a duplicate"
+          : busy || availability?.activeBatch || confirmingGeneration ? "Generating content..." : reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : generationFailureMessage(batch)}</p>
+          <small>{request && !busy ? "Retrying this request won't create a duplicate"
             : active ? batch?.status === "queued" ? "Waiting to start" : batch?.status === "transcribing" ? "Preparing transcript" : outputs.length ? "You can keep reading your saved content" : "Your first output will appear here when it is ready. This page updates automatically."
             : busy || availability?.activeBatch || confirmingGeneration ? "Checking its progress" : reset ? "Your video and saved content are unchanged" : outputs.length ? "Your saved content is still available. You can choose a format to try a new request." : "Choose a format in Create content to try again"}</small>
           {error && temporary && observationRetrying && <small className="state-warning">Progress or results could not be updated. Reconnecting to check progress.</small>}

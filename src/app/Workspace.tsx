@@ -110,7 +110,7 @@ function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "miss
   const access = capabilities && accessMessage(capabilities.subscription, capabilities.lifecycle, capabilities.intake);
   if (error && !capabilities && route !== "projects") {
     return (
-      <LoadErrorState title="Couldn’t load your account" detail={error} onRetry={() => setRefresh(value => value + 1)} />
+      <LoadErrorState title="Couldn't load your account" detail={error} onRetry={() => setRefresh(value => value + 1)} />
     );
   }
   if (!capabilities && route !== "projects") {
@@ -143,7 +143,7 @@ function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "miss
             onChange={() => setConnectionRefresh((value) => value + 1)}
           />
         ) : connectionError ? (
-          <><PageHeader title="Connections" /><LoadErrorState title="Couldn’t load your connections" detail={<>Your projects and accounts are safe. Try again in a moment.<span className="mt-1 block">Google Drive status unavailable</span></>} onRetry={() => setConnectionRefresh(value => value + 1)} /></>
+          <><PageHeader title="Connections" /><LoadErrorState title="Couldn't load your connections" detail={<>Your projects and accounts are safe. Try again in a moment.<span className="mt-1 block">Google Drive status unavailable</span></>} onRetry={() => setConnectionRefresh(value => value + 1)} /></>
         ) : (
           <PageSkeleton kind="connections" />
         )

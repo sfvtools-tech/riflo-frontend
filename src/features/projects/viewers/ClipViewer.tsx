@@ -75,7 +75,7 @@ export function ClipViewer({ api, output }: ViewerProps) {
             <Button ref={closeButton} variant="outline" size="icon-sm" aria-label="Exit theater mode" onClick={() => enterTheater(false)}><Icon name="close" /></Button>
           </div>
         )}
-        <div className={cn("relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-media", theater ? "max-h-[calc(100svh-180px)] w-auto" : "max-w-[360px] max-md:max-w-[260px]")}>
+        <div className={cn("relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-media", theater ? "max-h-[calc(100svh-180px)] w-auto" : "max-w-[300px] max-md:max-w-[260px]")}>
           {error ? (
             <div role="alert" className="grid h-full place-content-center gap-3 p-6 text-center text-ui text-[var(--on-story)]">
               <p className="m-0">{error}</p>

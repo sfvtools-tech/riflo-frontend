@@ -89,7 +89,7 @@ function Slide({ api, asset, index, total, expiresAt, format, setNotice, classNa
   }
   return (
     <figure className={cn("m-0 flex min-w-0 flex-col gap-2", className)}>
-      <div className="relative aspect-square overflow-hidden rounded-lg border border-solid border-border-soft bg-subtle">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-lg border border-solid border-border-soft bg-subtle">
         {error ? (
           <div role="alert" className="grid h-full place-content-center gap-2 p-4 text-center text-label text-muted-foreground">
             <p className="m-0">{error}</p>

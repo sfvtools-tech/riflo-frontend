@@ -60,7 +60,7 @@ export function DeleteProject({ api, project, className }: { api: StudioApi; pro
         <span className="sr-only" role="status">{busy ? "Deleting project" : ""}</span>
       </>}
       cancelLabel={setupRequired ? "Close" : "Cancel"}
-      confirmLabel={busy ? "Deleting…" : error ? "Retry deletion" : "Delete project"}
+      confirmLabel={busy ? "Deleting..." : error ? "Retry deletion" : "Delete project"}
       onCancel={() => { if (!operation.current) setSelected(null); }}
       onConfirm={() => void remove()}
     />

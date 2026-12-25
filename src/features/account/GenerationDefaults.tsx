@@ -138,7 +138,7 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     </summary>
     {body && <div className="px-3 pt-1 pb-4">{body}</div>}
   </details>;
-  const status = refreshState === 'checking' ? 'Checking saved defaults…' : notice;
+  const status = refreshState === 'checking' ? 'Checking saved defaults...' : notice;
   return <form
     className={cn(panelClass, 'flex flex-col gap-4')}
     aria-labelledby="generation-defaults-heading"
@@ -156,7 +156,7 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
         <span role="status" className="text-label text-muted-foreground">{status}</span>
         {dirty && <Button type="button" variant="ghost" size="compact" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>Discard</Button>}
         {(dirty || busy) && <Button type="submit" size="compact" disabled={!dirty || busy || !options.available || refreshState !== 'ready'} aria-busy={busy}>
-          {busy ? 'Saving…' : 'Save defaults'}
+          {busy ? 'Saving...' : 'Save defaults'}
         </Button>}
       </div>}
     </div>

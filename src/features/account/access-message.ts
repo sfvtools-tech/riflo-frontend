@@ -9,7 +9,7 @@ export function accessMessage(
 ) {
   if (subscription.active) return null;
   if (subscription.reason === "trial_eligible" || (intake?.available && intake.reason === "trial_eligible")) {
-    return { title: "Your trial hasn’t started yet", detail: "Your seven-day trial begins with your first import request, including an import that fails.", label: "Trial not started" };
+    return { title: "Your trial hasn't started yet", detail: "Your seven-day trial begins with your first import request, including an import that fails.", label: "Trial not started" };
   }
   const saved = "Saved content remains available until its expiry date.";
   switch (subscription.reason) {
@@ -22,7 +22,7 @@ export function accessMessage(
     case "trial_expired":
       return { title: "Your trial has expired", detail: `New creation needs active access. ${saved}`, label: "Trial expired" };
     case "subscription_not_started":
-      return { title: "Your access hasn’t started yet", detail: `New creation is unavailable until your access starts. ${saved}`, label: "Access not started" };
+      return { title: "Your access hasn't started yet", detail: `New creation is unavailable until your access starts. ${saved}`, label: "Access not started" };
     case "subscription_required":
       return { title: "Active access is needed to create content", detail: saved, label: "Access needed" };
     default:

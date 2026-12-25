@@ -315,14 +315,14 @@ export function ImportVideo({
         {savedCheck ? null : !available[source].configured ? (
           <InlineNoticeBanner>This video source is awaiting setup. Choose another available source.</InlineNoticeBanner>
         ) : source === "drive" && checkingConnection && !connection ? (
-          <InlineNoticeBanner>Checking Google Drive connection…</InlineNoticeBanner>
+          <InlineNoticeBanner>Checking Google Drive connection...</InlineNoticeBanner>
         ) : source === "drive" && (connectionError || !connection) ? (
           <InlineNoticeBanner
             tone="warning"
             className="items-center"
             action={
               <Button variant="outline" size="sm" disabled={checkingConnection || checkingAccess} onClick={onConnectionRefresh}>
-                {checkingConnection || checkingAccess ? "Checking connection…" : "Try again"}
+                {checkingConnection || checkingAccess ? "Checking connection..." : "Try again"}
               </Button>
             }
           >
@@ -405,7 +405,7 @@ export function ImportVideo({
             </div>
             <div className="flex shrink-0 flex-col items-center gap-1 max-sm:items-stretch max-sm:gap-2">
               <Button size="sm" disabled={busy} onClick={submit}>
-                {busy ? "Checking import status…" : "Check import status"}
+                {busy ? "Checking import status..." : "Check import status"}
               </Button>
               {!busy && (
                 <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive max-sm:border-border" onClick={discard}>
@@ -418,8 +418,8 @@ export function ImportVideo({
         <p role="status" className="sr-only">
           {busy
             ? uncertain
-              ? confirming ? "Checking import status…" : "Checking video…"
-              : "Checking with Google Drive…"
+              ? confirming ? "Checking import status..." : "Checking video..."
+              : "Checking with Google Drive..."
             : ""}
         </p>
         {error && (
@@ -449,7 +449,7 @@ export function ImportVideo({
                 aria-busy={busy || undefined}
               >
                 {busy && !confirming && <Icon name="loader" className="animate-spin motion-reduce:animate-none" />}
-                {busy && !confirming ? "Checking video…" : "Create project"}
+                {busy && !confirming ? "Checking video..." : "Create project"}
               </Button>
             </>
           ) : (

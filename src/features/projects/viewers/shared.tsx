@@ -148,10 +148,10 @@ export function ViewerFrame({ label, meta, actions, notice, output, children, wi
 }) {
   return (
     <div className="flex min-h-full min-w-0 flex-col">
-      <header className="flex min-h-[52px] items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-md:hidden">
+      <header className="flex min-h-[52px] items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-lg:gap-2 max-lg:px-4 max-md:hidden">
         <p className="m-0 flex min-w-0 flex-1 items-baseline gap-2 truncate text-ui">
           <span className="font-medium text-editorial">{label}</span>
-          {meta && <><span aria-hidden="true" className="text-text-subtle">·</span><span className="truncate font-mono text-mono text-muted-foreground">{meta}</span></>}
+          {meta && <><span aria-hidden="true" className="text-text-subtle">·</span><span className="truncate font-mono text-mono text-muted-foreground max-lg:font-sans max-lg:text-label">{meta}</span></>}
         </p>
         <p className={notice?.tone === "success" ? "m-0 shrink-0 text-label text-success" : "sr-only"} role="status">{notice?.tone === "success" ? notice.message : ""}</p>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
