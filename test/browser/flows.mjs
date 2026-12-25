@@ -651,26 +651,32 @@ loadingChecks: try {
   }
   if (process.env.RIFLO_SMOKE_IMPORT_REPLAY_ONLY === '1') {
     regression={id:'expired_import_replay',import:true,replies:['lost']};
-    await navigate('/projects');await click('Import a video');await waitFor('Google Drive link');
+    await navigate('/projects');await click('New project');await waitFor('Google Drive link');
     await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-    await click('Import video');await waitFor('Check import status');
+    await click('Create project');await waitFor('Check import status');
     expired=true;
     await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
-    assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Check import status')).disabled`),false);
-    await click('Check import status');await waitFor('Your selection is saved while we confirm');
-    assert.equal(await evaluate(`document.querySelector('#drive-link').disabled`),true);
-    assert.equal(await evaluate(`document.querySelector('fieldset.source-choice').disabled`),true);
-    assert.equal(await evaluate(`document.querySelector('#drive-link').value`),'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');
-    await click('Check import status');await waitFor('Your access has expired');
+    assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('Check import status')`),true);
+    assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),false);
+    await click('Check import status');await waitFor("Your last import didn't finish confirming");
+    // The saved-request card replaces the source choice and link field while the outcome is unknown.
+    assert.equal(await evaluate(`!document.querySelector('#project-import input:not(:disabled)')&&!document.querySelector('fieldset.source-choice:not(:disabled)')`),true,'saved request locks source and link');
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll('#project-import p')).some(p=>p.textContent==='drive.google.com/file/d/test_video/view?resourcekey=original_key')`),true,'saved request shows the exact link');
+    // The page header button stays behind the modal dialog; use the dialog's own action.
+    await evaluate(`Array.from(document.querySelectorAll('#project-import button')).find(button=>button.textContent.includes('Check import status')).click()`);
+    // The fixture accepts the replay: the saved intent is cleared and the app opens the created project.
+    await waitUntil(`location.pathname==='/projects/expired_import_replay'`,'replayed import opens its project');await waitFor('Your access has expired');
     assert.equal(regressionCalls.length,2);
     assert.equal(new Set(regressionCalls.map(call=>call.headers['Idempotency-Key'])).size,1);
     assert.equal(new Set(regressionCalls.map(call=>call.postData)).size,1);
     assert.deepEqual(JSON.parse(regressionCalls[1].postData),{fileId:'test_video',resourceKey:'original_key'});
-    await navigate('/projects');await waitFor('Import a video');
-    assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).disabled`),true,'expired account without its own pending intent cannot start an import');
+    await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
+    assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('New project')`),true,'accepted replay clears the saved intent');
+    assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true,'expired account without its own pending intent cannot start an import');
     await evaluate(`sessionStorage.setItem('riflo:import:other-account',JSON.stringify({input:{fileId:'test_video'},details:null,key:'other-account-key'}))`);
-    await navigate('/projects');await waitFor('Import a video');
-    assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).disabled`),true,'another account pending intent cannot unlock recovery');
+    await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
+    assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('New project')`),true,'another account intent is not offered for recovery');
+    assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true,'another account pending intent cannot unlock recovery');
     console.log('PASS: expired account restores only its own pending import, replays exact key/input/resource key, and cannot start new imports. API replies are isolated fixtures.');
     break loadingChecks;
   }
@@ -783,7 +789,8 @@ loadingChecks: try {
     break loadingChecks;
   }
   await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.skeleton'),'::after').animationName`),'none');
+  // Figma skeletons are static blocks: reduced motion must leave nothing animating in the loading region.
+  assert.equal(await evaluate(`(()=>{const region=document.querySelector('[aria-label="Loading usage"]');const blocks=[...region.querySelectorAll('[data-slot=skeleton]')];return blocks.length>0&&blocks.every(block=>['','::before','::after'].every(pseudo=>getComputedStyle(block,pseudo||null).animationName==='none'))&&region.getAnimations({subtree:true}).filter(animation=>animation.playState==='running').length===0})()`),true,'reduced motion keeps loading skeletons still');
   await command('Emulation.setEmulatedMedia',{features:[]});
   await releaseReads();await waitFor('Current period');
   await capture('loaded-usage-375');
@@ -799,26 +806,29 @@ loadingChecks: try {
   await click('Try again');await waitUntil(`!document.querySelector('[role="alert"]')`,'usage refresh recovery');
   holdReads.add('/v1/drive/connection');
   await navClick('/connections');await sleep(150);
-  assert.ok((await evaluate('document.body?.innerText ?? ""')).includes('Disconnect Google Drive'));
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Google Drive').disabled`),true,'cached connection cannot authorize disconnect while refreshing');
-  await releaseReads();await waitUntil(`!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Disconnect Google Drive').disabled`,'fresh connection enables actions');
+  const disconnectButton=`Array.from(document.querySelectorAll('article[aria-labelledby=drive-title] button')).find(b=>b.textContent.trim()==='Disconnect')`;
+  assert.equal(await evaluate(`Boolean(${disconnectButton})`),true,'revisited connections keeps the cached connected row');
+  assert.equal(await evaluate(`${disconnectButton}.disabled`),true,'cached connection cannot authorize disconnect while refreshing');
+  await releaseReads();await waitUntil(`!${disconnectButton}.disabled`,'fresh connection enables actions');
   await navClick('/settings');await waitFor('Appearance');
   holdReads.add('/v1/capabilities');holdReads.add('/v1/projects');
   await navClick('/projects');await sleep(150);
   assert.ok((await evaluate('document.body?.innerText ?? ""')).includes('No projects yet'));
   assert.equal(await evaluate(`Boolean(document.querySelector('.page-skeleton'))`),false,'Settings round trip preserves project display snapshots');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Import a video')).disabled`),true,'cached access cannot authorize imports');
-  await releaseReads();await waitUntil(`!Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Import a video')).disabled`,'fresh access enables imports');
+  assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true,'cached access cannot authorize imports');
+  await releaseReads();await waitUntil(`!document.querySelector('[aria-controls="project-import"]').disabled`,'fresh access enables imports');
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).focus()`);
+  await evaluate(`document.querySelector('[aria-controls="project-import"]').focus()`);
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   await waitFor('Google Drive link');
   assert.equal(await evaluate(`document.activeElement.name`),'video-source','removed keyboard opener hands focus to import');
   assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').getAttribute('aria-expanded')`),'true');
-  assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').classList.contains('button-primary')`),false);
-  assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"] path').getAttribute('d')`),'M6 6l12 12M18 6 6 18');
-  await click('Close import');await waitUntil(`!document.querySelector('.import-sheet')`,'closed import');await click('Import a video');await waitFor('Google Drive link');
+  // Figma "New project" is a modal dialog with its own Close control; the opener regains focus when it closes.
+  assert.equal(await evaluate(`document.querySelector('.import-dialog').matches(':modal')`),true,'import opens as a modal dialog');
+  await evaluate(`document.querySelector('.import-dialog button[aria-label=Close]').click()`);await waitUntil(`!document.querySelector('#project-import')`,'closed import');
+  assert.equal(await evaluate(`document.activeElement===document.querySelector('[aria-controls="project-import"]')`),true,'closing import returns focus to its opener');
+  await evaluate(`document.querySelector('[aria-controls="project-import"]').click()`);await waitFor('Google Drive link');
   await evaluate(`document.querySelector('input[name="video-source"][value="drive"]').focus()`);
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
@@ -831,7 +841,7 @@ loadingChecks: try {
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   await waitFor('Check import status');
-  holdReads.add('/v1/projects/test_project');holdReads.add('/v1/projects/test_project/generation');holdReads.add('/v1/projects/test_project/outputs');await click('Check import status');
+  holdReads.add('/v1/projects/test_project');holdReads.add('/v1/projects/test_project/generation');holdReads.add('/v1/projects/test_project/outputs');await evaluate(`Array.from(document.querySelectorAll('#project-import button')).find(button=>!button.disabled&&button.textContent.includes('Check import status')).click()`);
   await waitUntil(`Boolean(document.querySelector('[aria-label="Loading project"]'))`, 'cold detail skeleton');
   await capture('cold-detail-1440');
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
@@ -842,7 +852,8 @@ loadingChecks: try {
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
   await capture('cold-content-1440');
   await releaseReads();
-  await waitFor('Saved content');assert.equal(imports.length,2);
+  // Loaded content: the empty-state "No content yet" and saved list share the saved-content heading.
+  await waitUntil(`Boolean(document.querySelector('#saved-content-heading'))&&!document.querySelector('[aria-label="Loading saved content"]')`,'loaded project content');assert.equal(imports.length,2);
   for(const width of [375,768,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});
     await capture(`generation-${width}`);

@@ -27,7 +27,7 @@ export async function checkMotion({command,evaluate,waitUntil,releaseReads,holdR
   const navigate=async path=>evaluate(`(()=>{const link=document.createElement('a');link.href=${JSON.stringify(path)};document.body.append(link);link.click();link.remove()})()`);
   await media('no-preference');
   // Prime this snapshot immediately: the preceding full fixture flow can outlive the cache TTL.
-  await navigate('/usage');await waitUntil(`!!document.querySelector('.usage-page .allowance-ledger')`,'fresh usage snapshot');await sleep(240);
+  await navigate('/usage');await waitUntil(`document.querySelector('#main div[aria-busy]:has(> header h1)')?.getAttribute('aria-busy')==='false'&&document.body.innerText.includes('Current period')`,'fresh usage snapshot');await sleep(240);
   await navigate('/settings');await sleep(240);
   await evaluate(`window.__rail=document.querySelector('.sidebar');window.__railRect=JSON.stringify(window.__rail.getBoundingClientRect());window.__main=document.querySelector('#main');window.__motion=[]`);
   holdReads.add('/v1/usage');

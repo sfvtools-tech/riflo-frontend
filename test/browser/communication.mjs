@@ -14,21 +14,28 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   const observation=`/v1/projects/${id}/operations/generation/${batch.id}/events`;
   setRegression({id,replies:['held'],saved:true});
   await navigate(`/projects/${id}`);await waitFor('Saved regression output remains available.');
-  await waitUntil(`Boolean(document.querySelector('.generation-format button:not(:disabled)'))`,'generation available');
-  const rowGeometry=()=>evaluate(`Array.from(document.querySelectorAll('.generation-format')).map(element=>{const r=element.getBoundingClientRect(),b=element.querySelector('button').getBoundingClientRect();return {left:r.left,top:r.top+scrollY,width:r.width,height:r.height,buttonWidth:b.width,buttonHeight:b.height}})`);
+  // Figma H1-C2: Create content opens a format chooser; the X post card leads to its Create action.
+  const createAction=`[...document.querySelectorAll('.create-content-dialog button[type=submit]')].find(b=>/^Create (X post|thread)$/.test(b.textContent.trim()))`;
+  await waitUntil(`Boolean(document.querySelector('button[aria-label="Create content"]:not(:disabled)'))`,'create content launcher');
+  await evaluate(`document.querySelector('button[aria-label="Create content"]').click()`);
+  await waitUntil(`Boolean(document.querySelector('.create-content-dialog[open] [data-format=x_posts]'))`,'format chooser');
+  await evaluate(`document.querySelector('.create-content-dialog [data-format=x_posts]').click()`);
+  await waitUntil(`Boolean(${createAction}&&!${createAction}.disabled)`,'generation available');
+  // Saved content and the header launcher must not shift while the request is sent or queued.
+  const rowGeometry=()=>evaluate(`(()=>{const rect=element=>{const r=element.getBoundingClientRect();return {left:r.left,top:r.top+scrollY,width:r.width,height:r.height}};const saved=[...document.querySelectorAll('main *')].find(element=>element.children.length===0&&element.textContent.includes('Saved regression output remains available.'));return {launcher:rect(document.querySelector('button[aria-label="Create content"]')),saved:rect(saved)}})()`);
   await sleep(350);
   const readyGeometry=await rowGeometry();
   // Holding the actual request before headers makes the sending-state assertion independent of timing.
-  await evaluate(`document.querySelector('.generation-format button').click()`);
-  await waitUntil(`Array.from(document.querySelectorAll('.generation-format button')).every(button=>button.disabled)`,'sending feedback');
-  assert.deepEqual(await rowGeometry(),readyGeometry,'Sending preserves action-row geometry');
+  await evaluate(`${createAction}.click()`);
+  await waitUntil(`!document.querySelector('.create-content-dialog').open&&[...document.querySelectorAll('[role=status]')].some(element=>element.textContent.includes('Starting'))`,'sending feedback');
+  assert.deepEqual(await rowGeometry(),readyGeometry,'Sending preserves workspace geometry');
   while(!getRegression().heldRequestId)await sleep(20);
   getRegression().active=true;getRegression().queued=true;
   const {streamReply}=await import('./stream-fixture.mjs');
-  await command('Fetch.continueRequest',{requestId:getRegression().heldRequestId,url:streamReply(post,eventFrame('accepted',operation,{refresh:true,status:'queued',terminal:false}),true)});
-  await waitFor('Your content is in the queue.');
-  assert.deepEqual(await rowGeometry(),readyGeometry,'Queued progress preserves action-row geometry');
-  assert.equal(await evaluate(`document.querySelector('.generation-status[role=status][aria-live=polite]')?.textContent.includes('queue')`),true,'Queued progress has an accessible live status');
+  await command('Fetch.continueRequest',{requestId:getRegression().heldRequestId,url:streamReply(post,eventFrame('accepted',operation,{refresh:true,status:'queued',ready:0,failed:0,terminal:false}),true)});
+  await waitFor('Waiting to start');
+  assert.deepEqual(await rowGeometry(),readyGeometry,'Queued progress preserves workspace geometry');
+  assert.equal(await evaluate(`[...document.querySelectorAll('[role=status]')].some(element=>element.textContent.includes('Waiting to start')&&element.getAttribute('aria-live')!=='off')`),true,'Queued progress has an accessible live status');
   assert.equal(streamEvidence.findLast(item=>item.path===post).closed,false,'Queued UI renders before the POST stream closes');
   assert.ok(streamEvidence.findLast(item=>item.path===post).chunks.length>=4,'Real HTTP response delivered separate byte chunks');
   checks.push('real fetch renders accepted queued state while POST byte stream remains open');
@@ -43,12 +50,12 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   assert.equal(commands.filter(value=>value===`POST ${post}`).length,1,'One deliberate command');
   checks.push('healthy stream does not poll or submit again');
   notifyStream(post,eventFrame('stream_error',operation,{code:'observation_unavailable'}),true);
-  await waitUntil(`document.body.innerText.includes('Your content is in the queue.')`,'disconnect preserves queued business state');
+  await waitUntil(`document.body.innerText.includes('Waiting to start')`,'disconnect preserves queued business state');
   for(let attempt=0;attempt<120&&!streamEvidence.some(item=>item.path===observation);attempt++)await sleep(50);
   assert.ok(streamEvidence.some(item=>item.path===observation),'Reconnect uses read-only GET operation route');
   assert.equal(commands.filter(value=>value===`POST ${post}`).length,1);
   checks.push('observation error preserves queued state and reconnects with GET only');
-  await reloadDocument();await waitFor('Your content is in the queue.');
+  await reloadDocument();await waitFor('Waiting to start');
   for(let attempt=0;attempt<120&&!streamEvidence.findLast(item=>item.path===observation&&!item.closed);attempt++)await sleep(50);
   assert.ok(streamEvidence.findLast(item=>item.path===observation&&!item.closed),'Reload attaches active operation');
   assert.equal(commands.filter(value=>value===`POST ${post}`).length,1);
@@ -64,15 +71,15 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   checks.push('hidden-tab lifecycle closes observation and timers; return reads state and reattaches');
   // Keep a stale active snapshot in flight while a committed terminal notification arrives.
   getRegression().holdProgressOnce=true;
-  notifyStream(observation,eventFrame('changed',operation,{status:'queued',terminal:false,refresh:true}));
+  notifyStream(observation,eventFrame('changed',operation,{status:'queued',ready:0,failed:0,terminal:false}));
   for(let attempt=0;attempt<120&&!getRegression().heldProgress;attempt++)await sleep(50);
   assert.ok(getRegression().heldProgress,'Canonical read held before subsequent notification');
   // The final read fails once at its canonical endpoint, then recovers independently.
   getRegression().active=false;getRegression().progressFailures=1;
-  notifyStream(observation,eventFrame('terminal',operation,{terminal:true,status:'partial',outcome:'partial'}),true);
+  notifyStream(observation,eventFrame('terminal',operation,{terminal:true,status:'partial',ready:1,failed:1,outcome:'partial'}),true);
   const held=getRegression().heldProgress;
   await command('Fetch.fulfillRequest',{requestId:held.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({data:held.body})).toString('base64')});
-  await waitFor('Some content is ready.');await waitFor('Saved regression output remains available.');
+  await waitUntil(`!document.body.innerText.includes('Waiting to start')&&document.body.innerText.includes('Some content could not finish')`,'terminal partial replaces queued status');await waitFor('Saved regression output remains available.');
   assert.equal(getRegression().progressFailures,0,'Final canonical read failure was exercised');
   assert.equal(commands.filter(value=>value===`POST ${post}`).length,1);
   checks.push('notification arriving during a stale canonical read forces a follow-up read');
@@ -86,9 +93,9 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   }
   const importId='regression_stream_import';
   setRegression({id:importId,import:true,importActive:true,replies:[]});
-  await navigate('/projects');await waitFor('All projects');await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).click()`);await waitFor('Google Drive link');
+  await navigate('/projects');await waitUntil(`document.querySelector('[aria-controls="project-import"]')?.disabled===false`,'New project available');await evaluate(`document.querySelector('[aria-controls="project-import"]').click()`);await waitFor('Google Drive link');
   await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import video')).click()`);
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Create project')).click()`);
   await waitFor('Waiting to import');
   assert.equal(await evaluate('location.pathname'),`/projects/${importId}`,'Accepted import navigates without waiting for terminal');
   assert.equal(commands.filter(value=>value==='POST /v1/projects').length,1);
@@ -103,18 +110,20 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   checks.push('import committed terminal state enables generation without creating it automatically');
   const supersededId='regression_superseded_import';
   setRegression({id:supersededId,import:true,replies:['lost','superseded']});
-  await navigate('/projects');await waitFor('All projects');await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import a video')).click()`);await waitFor('Google Drive link');
+  await navigate('/projects');await waitUntil(`document.querySelector('[aria-controls="project-import"]')?.disabled===false`,'New project available');await evaluate(`document.querySelector('[aria-controls="project-import"]').click()`);await waitFor('Google Drive link');
   await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Import video')).click()`);await waitFor('Check import status');
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Create project')).click()`);await waitFor('Check import status');
   const pendingBefore=await evaluate(`Object.fromEntries(Object.keys(sessionStorage).filter(key=>key.startsWith('riflo:import:')).map(key=>[key,sessionStorage.getItem(key)]))`);
   assert.equal(Object.keys(pendingBefore).length,1,'Unknown acceptance retains durable original identity and payload');
   await reloadDocument();await waitFor('Check import status');
-  if(!await evaluate(`Boolean(document.querySelector('#drive-link'))`)) {
-    await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Check import status')).click()`);
-    await waitUntil(`Boolean(document.querySelector('#drive-link'))`,'restored import dialog');
+  // The modal dialog's saved-request card owns recovery; the page header only reopens it.
+  const dialogCheck=`Array.from(document.querySelectorAll('#project-import button')).find(button=>button.textContent.includes('Check import status'))`;
+  if(!await evaluate(`Boolean(${dialogCheck})`)) {
+    await evaluate(`document.querySelector('[aria-controls="project-import"]').click()`);
+    await waitUntil(`Boolean(${dialogCheck})`,'restored import dialog');
   }
   assert.deepEqual(await evaluate(`Object.fromEntries(Object.keys(sessionStorage).filter(key=>key.startsWith('riflo:import:')).map(key=>[key,sessionStorage.getItem(key)]))`),pendingBefore,'Reload keeps exact original import intent');
-  await evaluate(`sessionStorage.setItem('riflo:batch:unrelated-project','keep-unrelated-intent');Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Check import status')).click()`);
+  await evaluate(`sessionStorage.setItem('riflo:batch:unrelated-project','keep-unrelated-intent');${dialogCheck}.click()`);
   await waitUntil(`Boolean(document.querySelector('.source-activity-ready'))`,'source ready');
   assert.equal(await evaluate('location.pathname'),`/projects/${supersededId}`);
   assert.equal(await evaluate(`Object.keys(sessionStorage).some(key=>key.startsWith('riflo:import:'))`),false,'Accepted superseded response resolves matching intent');
