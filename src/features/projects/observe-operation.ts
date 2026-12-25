@@ -127,10 +127,15 @@ export function observeOperation(
     current = null; terminal = false; blocked = false; reconnectWait = false; delay = INITIAL_DELAY_MS;
     if (visible()) void refresh();
   };
+  // Returning to the window rereads canonical state; refresh() coalesces with any read in flight.
+  const focusTarget = typeof window !== "undefined" && typeof document !== "undefined" && visibility === document ? window : undefined;
+  const focused = () => { void refresh(); };
   visibility?.addEventListener("visibilitychange", visibilityChanged);
+  focusTarget?.addEventListener("focus", focused);
   void refresh();
   return () => {
     stopped = true; run++; reads?.abort(); stream?.abort(); clearTimeout(timer);
     visibility?.removeEventListener("visibilitychange", visibilityChanged);
+    focusTarget?.removeEventListener("focus", focused);
   };
 }

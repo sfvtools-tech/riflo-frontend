@@ -214,7 +214,8 @@ export function GenerationPanel({
     const timer = setTimeout(() => {
       setClock(Date.now());
       setCheckingAvailability(true);
-      setAccessRefresh(value => value + 1);
+      // A retention boundary can change saved outputs too (while-paid access, expiry).
+      refreshAll();
     }, delay);
     return () => clearTimeout(timer);
   }, [availability, savedOutputs, accessRefresh, checkingAvailability, availabilityError]);
