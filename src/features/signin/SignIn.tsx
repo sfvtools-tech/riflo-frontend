@@ -55,7 +55,7 @@ export function SignIn() {
           More to say<span className="text-editorial">.</span>
         </h1>
         <Button
-          className="google-button mt-6 w-full gap-2.5 aria-disabled:cursor-progress min-[900px]:mt-7"
+          className="google-button mt-6 w-full gap-2.5 md:h-11 aria-disabled:cursor-progress min-[900px]:mt-7"
           type="button"
           aria-busy={session.busy}
           aria-disabled={session.busy}

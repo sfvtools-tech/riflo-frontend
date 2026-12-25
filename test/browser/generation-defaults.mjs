@@ -11,7 +11,7 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
     const loadingSectionHeight=await evaluate(`document.querySelector('[aria-labelledby="generation-defaults-heading"]').getBoundingClientRect().height`);
     const loading=await evaluate(`Array.from(document.querySelector('[aria-label="Loading generation defaults"]').children).slice(0,6).map(e=>{const label=e.querySelector('summary'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
     await releaseReads();await waitUntil(`!!document.querySelector('#defaults-blogs-length')`,'defaults rows loaded');
-    const loaded=await evaluate(`Array.from(document.querySelector('[aria-labelledby="generation-defaults-heading"]').querySelectorAll(':scope > details')).map(e=>{const label=e.querySelector('summary'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
+    const loaded=await evaluate(`Array.from(document.querySelector('[aria-labelledby="generation-defaults-heading"]').querySelectorAll(':scope > div > details')).map(e=>{const label=e.querySelector('summary'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
     const loadedSectionHeight=await evaluate(`document.querySelector('[aria-labelledby="generation-defaults-heading"]').getBoundingClientRect().height`);
     assert.equal(loadedSectionHeight,loadingSectionHeight,'defaults actions keep total section height');
     assert.equal(loading.length,6);assert.deepEqual(loaded,loading,'defaults loading matches the six closed rows');
@@ -34,21 +34,24 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
   assert.equal(await evaluate(`document.getElementById('defaults-x_posts-numbering-hint').textContent`),'Choose before creating a thread');
   await evaluate(`(()=>{const input=document.getElementById('defaults-x_posts-maxPosts');input.value='';input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await waitUntil(`Boolean(document.getElementById('defaults-x_posts-maxPosts-hint'))`,'Clearing count restores helper');
+  // Settings and Brand Studio are separate destinations in the persistent sidebar, visible at desktop width.
+  await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
+  const link=path=>`(()=>{const a=document.querySelector('.sidebar nav a[href="${path}"]');if(!a.checkVisibility())throw Error('sidebar link hidden');return a})()`;
   await evaluate(`window.__settingsSidebar=document.querySelector('.sidebar');window.__confirmCalls=[];window.confirm=message=>{window.__confirmCalls.push(message);return false};document.getElementById('defaults-blogs-length').closest('details').open=true;(()=>{const input=document.getElementById('defaults-blogs-length');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(input,'long');input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await waitUntil(`Array.from(document.querySelectorAll('button')).some(button=>button.textContent==='Save defaults'&&!button.disabled)`,'Changed defaults are dirty');
-  await evaluate(`document.querySelector('.settings-nav a[href="/settings/brand"]').click()`);
+  await evaluate(`${link('/settings/brand')}.click()`);
   assert.equal(await evaluate('location.pathname'),'/settings','Cancelled internal link keeps General open');
   assert.equal(await evaluate(`document.getElementById('defaults-blogs-length').value`),'long','Cancelled navigation retains the unsaved choice');
   assert.deepEqual(await evaluate('window.__confirmCalls'),['Leave without saving your generation defaults?']);
-  await evaluate(`document.querySelector('.settings-nav a[href="/settings"]').click()`);
+  await evaluate(`${link('/settings')}.click()`);
   assert.equal(await evaluate('window.__confirmCalls.length'),1,'Same-page link does not prompt');
-  await evaluate(`window.confirm=message=>{window.__confirmCalls.push(message);return true};document.querySelector('.settings-nav a[href="/settings/brand"]').click()`);
+  await evaluate(`window.confirm=message=>{window.__confirmCalls.push(message);return true};${link('/settings/brand')}.click()`);
   await waitFor('Brand or creator name');
   assert.equal(await evaluate('location.pathname'),'/settings/brand','Confirmed internal link navigates');
   assert.equal(await evaluate(`document.querySelector('.sidebar')===window.__settingsSidebar`),true,'Navigation used the existing studio shell');
-  await evaluate(`document.querySelector('.settings-nav a[href="/settings"]').click()`);
+  await evaluate(`${link('/settings')}.click()`);
   await waitUntil(`document.getElementById('defaults-blogs-length')?.value === 'short'`,'Re-entry reads saved values');
-  await evaluate(`window.confirm=()=>{throw Error('Clean defaults must not prompt')};document.querySelector('.settings-nav a[href="/settings/brand"]').click()`);
+  await evaluate(`window.confirm=()=>{throw Error('Clean defaults must not prompt')};${link('/settings/brand')}.click()`);
   await waitFor('Brand or creator name');
   assert.equal(await evaluate('location.pathname'),'/settings/brand','Clean defaults do not block navigation');
   assert.equal(commands.filter(call=>call==='PUT /v1/generation-defaults').length,0,'Navigation never saves implicitly');

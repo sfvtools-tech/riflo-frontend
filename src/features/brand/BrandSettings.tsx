@@ -165,6 +165,8 @@ export function BrandSettings({ api }: { api: StudioApi }) {
     };
   }, [api, retry]);
   useUnsavedGuard(dirty, "Leave without saving your brand changes?");
+  // The save bar is sticky, so a failure banner at the top can be off-screen; bring it into view.
+  useEffect(() => { if (saveError) document.getElementById("brand-save-error")?.scrollIntoView({ block: "nearest" }); }, [saveError]);
   const set = (field: keyof BrandProfile, value: string) => { setDraft(current => ({ ...current, [field]: value })); setNotice(""); setSaveError(""); };
   const setFont = (value: string) => {
     setDraft(current => {
@@ -327,7 +329,8 @@ export function BrandSettings({ api }: { api: StudioApi }) {
                       className="h-full w-full min-w-0 border-0 bg-transparent p-0 font-mono text-mono text-ink uppercase outline-none disabled:opacity-50"
                     />
                   </div>
-                  <FieldDescription id={`brand-colour-${slot.id}-hint`} className="text-caption max-sm:sr-only">{slot.hint}</FieldDescription>
+                  {/* Field stretches children to w-full; restore sr-only's 1px width so the hidden hint cannot widen the mobile page. */}
+                  <FieldDescription id={`brand-colour-${slot.id}-hint`} className="text-caption max-sm:sr-only max-sm:w-px!">{slot.hint}</FieldDescription>
                 </Field>;
               })}
             </div>

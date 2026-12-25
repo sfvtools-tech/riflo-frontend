@@ -39,7 +39,7 @@ async function waitUntil(expression,description) {
     try {if(await evaluate(expression))return;} catch(cause) {if(!/navigated or closed|context was destroyed|Cannot find context/.test(cause.message))throw cause;}
     await sleep(50);
   }
-  throw Error(`Missing ${description}: ${await evaluate('document.body?.innerText ?? ""')}`);
+  throw Error(`Missing ${description} at ${await evaluate('location.pathname')}: ${await evaluate('document.body?.innerText ?? ""')}`);
 }
 async function click(text) {
   // Wait for the button itself: a heading can carry the same words.
@@ -153,7 +153,8 @@ const threadOutputs = [6,1].map(count => {
   return {id:`thread_${count}`,feature:'x_posts',text:posts.map((post,index)=>`${index+1}/${count} ${post}`).join('\n\n'),expiresAt:'2030-01-01T00:00:00Z',
     data:{kind:'thread',status:'ok',posts,numbering:'include'},deliveredPosts:count,credits:count,requestedMaxPosts:10};
 });
-const output=(id,feature,text)=>({id,feature,text,expiresAt:'2026-11-18T00:00:00Z'});
+// Far-future expiry: saved fixtures must not expire against the real clock.
+const output=(id,feature,text)=>({id,feature,text,expiresAt:'2030-11-18T00:00:00Z'});
 const outputs=[
   output('text','x_posts','A useful test fixture thought. <script>literal only</script>'),
   {...output('slides','carousels',''),assets:[{id:'slide1',contentType:'image/png',downloadPath:'/v1/projects/test_project/outputs/slides/assets/slide1/download'}]},
@@ -593,19 +594,20 @@ loadingChecks: try {
     await (await import('./project-reads.mjs')).checkProjectReads({command,evaluate,navigate,reloadDocument,waitFor,waitUntil,capture,sleep,click,commands,setFixture:value=>{detailFixture=value},getFixture:()=>detailFixture,setRegression:value=>{regression=value},setRetryFixture:value=>{retryFixture=value},retryCalls,regressionCalls,transcriptionCalls,notifyStream,eventFrame,publicBatchResponses});
     break loadingChecks;
   }
-  holdReads.add('/v1/capabilities');holdReads.add('/v1/drive/connection');
+  // The library renders from /v1/projects alone, so hold it to observe the cold skeleton.
+  holdReads.add('/v1/capabilities');holdReads.add('/v1/drive/connection');holdReads.add('/v1/projects');
   await evaluate(`(async()=>{const{firebaseAuth}=await import('/src/shared/auth/firebase.ts');const{signInAnonymously}=await import('/node_modules/.vite/deps/firebase_auth.js');await signInAnonymously(firebaseAuth());})()`);
   await waitUntil(`Boolean(document.querySelector('[aria-label="Loading projects"]'))`, 'cold projects skeleton');
   await capture('cold-projects-1440');
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await capture('cold-projects-375');
-  await releaseReads(['/v1/capabilities']);
+  await releaseReads(['/v1/capabilities','/v1/projects']);
   await evaluate(`document.querySelector('a[href="/connections"]').click()`);
   await waitUntil(`Boolean(document.querySelector('[aria-label="Loading connections"]'))`, 'cold connections skeleton');
   await capture('cold-connections-375');
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
   await capture('cold-connections-1440');
-  await releaseReads();await waitFor('Disconnect Google Drive');
+  await releaseReads();await waitUntil(`Array.from(document.querySelectorAll('article[aria-labelledby=drive-title] button')).some(b=>b.textContent==='Disconnect')`,'Drive disconnect action');
   await capture('loaded-connections-1440');
   if (process.env.RIFLO_SMOKE_SHARED_ONLY === '1') {
     await (await import('./shared-controls.mjs')).checkSharedControls({command,evaluate,navigate,waitFor,waitUntil,capture,sleep,click,holdReads,releaseReads,setState:state=>{if('accessFails'in state)sharedAccessFails=state.accessFails;if('driveMode'in state)driveStatusMode=state.driveMode;if('brandFails'in state)brandFails=state.brandFails;}});
@@ -769,14 +771,15 @@ loadingChecks: try {
   // Clicks exercise the actual persistent studio, unlike Page.navigate reloads.
   const navClick = async path => evaluate(`document.querySelector('a[href="${path}"]').click()`);
   holdReads.add('/v1/usage');
-  await navClick('/usage');
+  // The shell preloads /v1/usage on account routes, so only a fresh document on /usage (never preloaded) is cold.
+  await navigate('/usage');
   await waitUntil(`Boolean(document.querySelector('[aria-label="Loading usage"]'))`, 'cold usage skeleton');
   if (process.env.RIFLO_SMOKE_USAGE_ONLY === '1') await evaluate(`document.querySelector('.firebase-emulator-warning')?.remove()`);
   await capture('cold-usage-1440');
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await capture('cold-usage-375');
   if (process.env.RIFLO_SMOKE_USAGE_ONLY === '1') {
-    await (await import('./usage.mjs')).checkUsage({command,evaluate,navigate,waitFor,waitUntil,capture,sleep,click,commands,usage,holdReads,releaseReads,setMode:value=>{allowanceMode=value},setExpired:value=>{expired=value}});
+    await (await import('./usage.mjs')).checkUsage({command,evaluate,navigate,waitFor,waitUntil,capture,sleep,click,commands,usage,holdReads,releaseReads,setMode:value=>{allowanceMode=value},setExpired:value=>{expired=value},setLifecycleCapabilities:value=>{lifecycleCapabilities=value}});
     break loadingChecks;
   }
   await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});

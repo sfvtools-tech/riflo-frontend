@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { tapArea } from "@/components/ui/button";
 import { Icon } from "./Icon";
 import { panelClass } from "./Patterns";
 
@@ -71,7 +72,7 @@ export function Appearance() {
       <p id="appearance-description" className="mt-0.5 mb-0 text-label text-muted-foreground">Applies to this device</p>
     </div>
     <div role="radiogroup" aria-labelledby="appearance-heading" aria-describedby="appearance-description" className="inline-flex h-[38px] items-stretch gap-[3px] rounded-md border border-solid border-border-soft bg-subtle p-[3px] max-sm:w-full">{preferences.map(value =>
-      <label key={value} className="relative min-w-0 cursor-pointer max-sm:flex-1">
+      <label key={value} className={cn(tapArea, "min-w-0 cursor-pointer max-sm:flex-1")}>
         <input className="peer sr-only" type="radio" name="appearance" value={value} checked={preference === value} onChange={() => choose(value)} />
         <span className="flex h-full items-center justify-center gap-1.5 rounded-[7px] px-3 text-ui whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] hover:text-ink peer-checked:bg-surface peer-checked:font-medium peer-checked:text-ink peer-checked:shadow-[var(--elev-1)] peer-focus-visible:ring-2 peer-focus-visible:ring-ring motion-reduce:transition-none forced-colors:peer-focus-visible:outline-2 forced-colors:peer-focus-visible:outline-solid forced-colors:peer-focus-visible:outline-[Highlight]"><Icon name={icons[value]} size={14} />{value[0].toUpperCase() + value.slice(1)}</span>
       </label>
