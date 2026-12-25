@@ -13,7 +13,7 @@ import { Icon } from '../../shared/ui/Icon';
 import { defaultMinVideoWindowSeconds, formatExactTimestamp, formatTimestamp, resolvedFields, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
 const labels: Record<string, string> = { length: 'Length', mode: 'X format', maxPosts: 'Maximum posts', numbering: 'Numbering', density: 'Slide density', theme: 'Slide theme', duration: 'Target duration', editing: 'Editing', captions: 'Speech captions' };
 const isThreadField = (key: string) => key === 'maxPosts' || key === 'numbering';
-function controlLabel(value: string | number | boolean, key?: string): string {
+export function controlLabel(value: string | number | boolean, key?: string): string {
   if (key === 'duration' && typeof value === 'number') return `About ${value} seconds`;
   if (key === 'maxPosts' && typeof value === 'number') return `Up to ${value} posts`;
   if (typeof value === 'boolean') return value ? 'On' : 'Off';

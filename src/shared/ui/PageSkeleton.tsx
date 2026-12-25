@@ -1,8 +1,10 @@
 import { SkeletonBlock } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { panelClass } from "./Patterns";
 
 type Kind = "projects" | "usage" | "connections" | "project";
 
-function Line({ size = "body" }: { size?: "eyebrow" | "title" | "body" | "short" | "button" }) {
+function Line({ size = "body" }: { size?: "title" | "body" | "short" }) {
   return <span className={`skeleton skeleton-${size}`} />;
 }
 
@@ -44,12 +46,25 @@ export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; conten
       <div className="project-state-skeleton" aria-hidden="true"><span className="skeleton" /><div className="skeleton-copy"><Line size="short" /><Line size="title" /><Line /><Line size="short" /></div></div>
     </div>;
   }
+  const row = (key: number) => <div key={key} className={cn(panelClass, "flex items-center gap-3 px-4 py-3.5 sm:px-5")}>
+    <SkeletonBlock className="size-11 shrink-0 rounded-md" />
+    <div className="flex min-w-0 flex-1 flex-col gap-2"><SkeletonBlock className="w-24" /><SkeletonBlock className="w-3/5" /></div>
+    <SkeletonBlock className="h-8 w-20 shrink-0 rounded-sm" />
+  </div>;
   return (
-    <div className="page-skeleton" role="status" aria-label={`Loading ${kind}`}>
-      <div aria-hidden="true">
-        {!contentOnly && <div className="page-heading"><div className="skeleton-copy"><Line size="title" /><Line /></div></div>}
-        {kind === "usage" ? <><div className="allowance-period"><div className="skeleton-copy"><Line size="eyebrow" /><Line size="title" /><Line /></div></div><div className="allowance-ledger"><div className="allowance-head">{[0, 1, 2, 3].map(i => <Line size="short" key={i} />)}</div>{[0, 1, 2, 3, 4, 5, 6].map(i => <div className="allowance-row" key={i}><div className="allowance-name skeleton-copy"><Line size="short" /><Line /></div>{[0, 1, 2].map(j => <Line size="short" key={j} />)}</div>)}</div></> :
-          <div className="connection-sheet flex flex-col gap-5 border-0 border-t border-solid border-border py-7 sm:flex-row sm:items-start sm:gap-6 sm:py-9"><span className="skeleton connection-mark" /><div className="skeleton-copy skeleton-grow"><Line size="title" /><Line /><Line /><Line size="short" /><div className="action-row"><Line size="button" /><Line size="button" /></div></div></div>}
+    <div role="status" aria-label={`Loading ${kind}`} className={cn("mx-auto w-full", kind === "usage" ? "max-w-[860px]" : "max-w-[760px]")}>
+      <div aria-hidden="true" className="flex flex-col gap-4">
+        {!contentOnly && <div className="mb-2 flex flex-col gap-2.5"><SkeletonBlock kind="heading" className="h-7 w-32" /><SkeletonBlock className="w-60" /></div>}
+        {kind === "usage" ? <>
+          <div className={cn(panelClass, "flex flex-col gap-2.5")}><SkeletonBlock className="w-36" /><SkeletonBlock className="w-52" /></div>
+          <div className="grid gap-4 sm:grid-cols-2">{[0, 1].map(i => <div key={i} className={cn(panelClass, "flex flex-col gap-3")}>
+            <div className="flex justify-between"><SkeletonBlock className="w-28" /><SkeletonBlock className="w-14" /></div>
+            <SkeletonBlock className="h-9 w-28 rounded-sm" /><SkeletonBlock className="h-1.5 rounded-full" /><SkeletonBlock className="w-40" />
+          </div>)}</div>
+        </> : <>
+          <SkeletonBlock className="w-24" />{row(0)}
+          <SkeletonBlock className="mt-2 w-20" />{[1, 2, 3, 4].map(row)}
+        </>}
       </div>
     </div>
   );

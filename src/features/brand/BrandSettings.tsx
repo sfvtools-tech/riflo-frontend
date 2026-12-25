@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useUnsavedGuard } from "../../app/navigation";
 import { errorMessage, isAbortError, isAccessDenied, isUnauthorized, type StudioApi } from "../../shared/api/client";
@@ -9,6 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Field, FieldLabel, FieldDescription, FieldError } from "@/components/ui/field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { InlineNoticeBanner } from "@/components/ui/inline-notice";
+import { SkeletonBlock } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { Icon } from "../../shared/ui/Icon";
+import { panelClass } from "../../shared/ui/Patterns";
 
 const loadedFonts = new Set<string>();
 const joinPhrases = (list?: string[]) => (list ?? []).join("\n");
@@ -18,13 +23,13 @@ const voiceSuggestions = [
   { label: "Professional", value: "Professional and measured" },
 ] as const;
 const spellingOptions = [
-  ["US English", "US English — color"],
-  ["UK English", "UK English — colour"],
+  ["US English", "US English (color)"],
+  ["UK English", "UK English (colour)"],
 ] as const;
 const paletteSlots = [
-  { index: 0, id: "primary", label: "Primary (60%)", hint: "Background canvas", fallback: paletteFallbacks[0] },
-  { index: 1, id: "secondary", label: "Secondary (30%)", hint: "Text & surface", fallback: paletteFallbacks[1] },
-  { index: 2, id: "accent", label: "Accent (10%)", hint: "Highlights & captions", fallback: paletteFallbacks[2] },
+  { index: 0, id: "primary", label: "Primary · 60%", hint: "Background canvas", fallback: paletteFallbacks[0] },
+  { index: 1, id: "secondary", label: "Secondary · 30%", hint: "Text & surface", fallback: paletteFallbacks[1] },
+  { index: 2, id: "accent", label: "Accent · 10%", hint: "Highlights & captions", fallback: paletteFallbacks[2] },
 ] as const;
 
 export function LanguageFields({ language, spelling, options, onChange, prefix, disabled = false, compact = false, inheritValue }: {
@@ -32,7 +37,7 @@ export function LanguageFields({ language, spelling, options, onChange, prefix, 
   onChange: (field: "language" | "spelling", value: string) => void; prefix: string; disabled?: boolean; compact?: boolean; inheritValue?: string;
 }) {
   const languages = options?.languages ?? [];
-  return <div className="brand-field-pair">
+  return <div className="grid items-start gap-4 sm:grid-cols-2 sm:gap-5">
     <Field><FieldLabel htmlFor={`${prefix}-language`}>Content language</FieldLabel>
       <NativeSelect id={`${prefix}-language`} value={language} disabled={disabled || !options} onChange={event => onChange("language", event.target.value)}>
         {inheritValue && <NativeSelectOption value={inheritValue}>Use saved preference</NativeSelectOption>}
@@ -52,48 +57,25 @@ export function LanguageFields({ language, spelling, options, onChange, prefix, 
   </div>;
 }
 
-// Native controls reserve the same row heights as the form, including mobile typography.
 function BrandSettingsSkeleton() {
-  const shimmer = (children: ReactNode, className = "") => <span className={`skeleton brand-skeleton ${className}`}><span>{children}</span></span>;
-  const field = (label: string, control: ReactNode, hint?: string) => <Field>
-    <FieldLabel>{shimmer(label)}</FieldLabel>
-    {shimmer(control)}
-    {hint && <FieldDescription>{shimmer(hint)}</FieldDescription>}
-  </Field>;
-  return <div role="status" aria-label="Loading brand settings">
-    <div className="brand-form-body brand-loading" aria-hidden="true" inert>
-      <section className="brand-section">
-        <h3>{shimmer("Writing preferences")}</h3>
-        {field("Audience", <Textarea rows={1} disabled />)}
-        <div className="brand-style-field">
-          {field("Writing style", <Textarea rows={1} disabled />)}
-          <div className="brand-voice-suggestions"><span>{shimmer("Try:")}</span>{voiceSuggestions.map(({ label }) => <span key={label}>{shimmer(<Button variant="link" className="px-0 text-[13px]" disabled>{label}</Button>)}</span>)}</div>
-        </div>
-        <div className="brand-field-pair">
-          {field("Content language", <NativeSelect disabled><NativeSelectOption>Same as source</NativeSelectOption></NativeSelect>)}
-          {field("English spelling", <NativeSelect disabled><NativeSelectOption>No preference</NativeSelectOption></NativeSelect>)}
-        </div>
-      </section>
-      <section className="brand-section">
-        <h3>{shimmer("Writing references")}</h3>
-        {field("Writing sample", <Textarea rows={5} disabled />, "Paste a short example of your writing. Only its style will be used.")}
-        {field("Words or phrases to avoid", <Textarea rows={2} disabled />, "One phrase per line")}
-      </section>
-      <section className="brand-section">
-        <h3>{shimmer("Brand context")}</h3>
-        {field("Brand or creator name", <Input disabled />)}
-        {field("What you do", <Textarea rows={2} disabled />)}
-      </section>
-      <section className="brand-section">
-        <h3>{shimmer("Visual brand")}</h3>
-        {field("Brand font", <NativeSelect disabled><NativeSelectOption>Default (Noto Sans)</NativeSelectOption></NativeSelect>)}
-      </section>
-      <footer className="brand-save-row">
-        {shimmer(<Button disabled>Save changes</Button>, "brand-save-button")}
-        {shimmer(<Button variant="link" className="px-0 text-[13px]" disabled>Clear preferences</Button>, "brand-reset")}
-      </footer>
+  const card = (rows: ReactNode) => <div className="flex flex-col gap-2"><SkeletonBlock className="w-36" /><div className={cn(panelClass, "flex flex-col gap-4")}>{rows}</div></div>;
+  return <div role="status" aria-label="Loading brand settings" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div aria-hidden="true" className="flex flex-col gap-6">
+      {card(<><SkeletonBlock className="w-20" /><SkeletonBlock className="h-11 rounded-md" /><div className="grid grid-cols-3 gap-3">{[0, 1, 2].map(i => <SkeletonBlock key={i} className="h-11 rounded-md" />)}</div></>)}
+      {card(<><SkeletonBlock className="w-20" /><SkeletonBlock className="h-16 rounded-md" /><SkeletonBlock className="w-24" /><SkeletonBlock className="h-16 rounded-md" /><div className="grid grid-cols-2 gap-3">{[0, 1].map(i => <SkeletonBlock key={i} className="h-11 rounded-md" />)}</div></>)}
     </div>
+    <div aria-hidden="true" className="flex flex-col gap-2 max-lg:-order-1"><SkeletonBlock className="w-24" /><div className={cn(panelClass, "flex flex-col gap-3 p-3")}><SkeletonBlock kind="card" className="h-40 rounded-md" /><SkeletonBlock className="h-14 rounded-md" /></div></div>
   </div>;
+}
+
+function Group({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
+  return <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
+    <div className="flex min-h-5 items-center justify-between gap-3">
+      <h2 id={id} className="m-0 font-sans text-label font-medium tracking-normal text-muted-foreground">{title}</h2>
+      {action}
+    </div>
+    <div className={cn(panelClass, "flex flex-col gap-5 sm:p-6")}>{children}</div>
+  </section>;
 }
 
 export function BrandSettings({ api }: { api: StudioApi }) {
@@ -117,6 +99,8 @@ export function BrandSettings({ api }: { api: StudioApi }) {
   const [colourError, setColourError] = useState("");
   const [notice, setNotice] = useState("");
   const [retry, setRetry] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const avoidRef = useRef<HTMLTextAreaElement>(null);
   const colourRefs = useRef<Array<HTMLInputElement | null>>([]);
   const saveOperation = useRef<AbortController | null>(null);
@@ -259,37 +243,46 @@ export function BrandSettings({ api }: { api: StudioApi }) {
       }
     }
   }
-  return <div className="brand-settings">
-    <h2 className="sr-only">Brand</h2>
+  const clearPreferences = () => {
+    setConfirmClear(false);
+    setDraft({}); setPhrases(""); setSaveError(""); setPhraseError(""); setColourError("");
+    setNotice(hasSaved ? "Preferences cleared. Save changes to apply." : "Unsaved changes cleared.");
+  };
+  const discard = () => {
+    setDraft(saved); setPhrases(joinPhrases(saved.avoidPhrases));
+    setSaveError(""); setPhraseError(""); setColourError(""); setNotice("");
+  };
+  const { background: bg, ink, accent } = previewPalette(paletteColours);
+  const fontFamily = selectedFont ? `"${selectedFont}", var(--font-sans)` : undefined;
+  const brandName = draft.name?.trim() || "Your brand";
+  return <div className="min-w-0">
     {loading ? <BrandSettingsSkeleton /> : <>
-      {error && <div className="inline-notice" role="alert"><p>{error}</p>{(!loaded || refreshState === "failed") && <Button variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>Try again</Button>}</div>}
-      {loaded && <form onSubmit={event => void submit(event)}>
-        <div className="brand-form-body">
-        {!options?.available && <p className="inline-notice">{options ? "Active account access is needed to save changes. Your saved preferences are still available." : "Saving is unavailable until brand settings can be checked."} <a className="text-link" href="/usage">View access details</a></p>}
-        <section className="brand-section" aria-labelledby="brand-writing-heading">
-          <h3 id="brand-writing-heading">Writing preferences</h3>
-          {field("audience", "Audience")}
-          <div className="brand-style-field">
-          {field("voice", "Writing style")}
-          <div className="brand-voice-suggestions" aria-label="Writing style suggestions"><span>Try:</span>{voiceSuggestions.map(({ label, value }) => {
-            const added = (draft.voice ?? "").includes(value);
-            const next = draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value;
-            return <Button variant="link" className="px-0 text-[13px]" type="button" key={value} data-added={added || undefined} disabled={locked || added || next.length > (maximum("voice") ?? 0)} onClick={() => set("voice", next)}>{added && <Check size={16} strokeWidth={1.5} aria-hidden="true" />}{label}{added && <span className="sr-only"> added</span>}</Button>;
-          })}</div>
+      {error && <InlineNoticeBanner tone="danger" className="mb-5" action={(!loaded || refreshState === "failed") && <Button variant="outline" size="compact" onClick={() => setRetry(value => value + 1)}>Try again</Button>}>{error}</InlineNoticeBanner>}
+      {saveError && <InlineNoticeBanner id="brand-save-error" tone="danger" className="mb-5" action={<Button variant="outline" size="compact" disabled={locked} onClick={() => formRef.current?.requestSubmit()}>Try again</Button>}>Couldn’t save your brand settings. Your edits are still here. <span className="text-muted-foreground">{saveError}</span></InlineNoticeBanner>}
+      {loaded && <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <aside aria-labelledby="brand-preview-heading" className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
+        <h2 id="brand-preview-heading" className="m-0 font-sans text-label font-medium tracking-normal text-muted-foreground max-lg:sr-only">Live preview</h2>
+        <div className="flex flex-col gap-3 lg:rounded-lg lg:border lg:border-solid lg:border-border lg:bg-surface lg:p-3">
+          <div className="flex flex-col gap-3 rounded-lg border border-solid border-black/10 p-4 lg:rounded-md" style={{ backgroundColor: bg, color: ink, fontFamily }}>
+            <div className="flex items-center justify-between gap-3 font-mono text-[10px] leading-4">
+              <span className="uppercase tracking-wide" style={{ color: accent }}>Carousel slide · 01 / 07</span>
+              <span className="truncate opacity-80" style={{ fontFamily }}>{brandName}</span>
+            </div>
+            <p className="m-0 text-heading-lg leading-tight font-bold">Three alignment lines beat ten animations</p>
+            <p className="m-0 text-label opacity-80 max-lg:hidden">Start from what you actually said in your video, styled in your own palette.</p>
+            <span className="m-0 w-fit rounded-xs bg-black/25 px-2 py-1 text-label lg:hidden">“Fix the alignment first.”</span>
+            <div className="flex h-0.5 justify-end max-lg:hidden" aria-hidden="true"><span className="w-1/3" style={{ backgroundColor: ink }} /><span className="w-[6%]" style={{ backgroundColor: accent }} /></div>
+            <p className="m-0 truncate font-mono text-[10px] leading-4 max-lg:hidden" style={{ color: accent }}>{selectedFont || "Noto Sans"} · {bg.toUpperCase()} / {ink.toUpperCase()} / {accent.toUpperCase()}</p>
           </div>
-          <LanguageFields language={draft.language ?? ""} spelling={draft.spelling ?? ""} options={options} prefix="brand" compact disabled={locked} onChange={set} />
-        </section>
-        <section className="brand-section" aria-labelledby="brand-references-heading">
-          <h3 id="brand-references-heading">Writing references</h3>
-          {field("writingExample", "Writing sample", "Paste a short example of your writing. Only its style will be used.", 5)}
-          <Field data-invalid={phraseError ? true : undefined}><FieldLabel htmlFor="brand-avoid">Words or phrases to avoid</FieldLabel><Textarea ref={avoidRef} id="brand-avoid" rows={2} value={phrases} aria-invalid={phraseError ? true : undefined} aria-describedby={`brand-avoid-hint${phraseError ? " brand-avoid-error" : ""}`} disabled={locked} onChange={event => { setPhrases(event.target.value); setNotice(""); setSaveError(""); setPhraseError(""); }} /><FieldDescription id="brand-avoid-hint">One phrase per line</FieldDescription>{phraseError && <FieldError id="brand-avoid-error">{phraseError}</FieldError>}</Field>
-        </section>
-        <section className="brand-section" aria-labelledby="brand-context-heading">
-          <h3 id="brand-context-heading">Brand context</h3>
-          {field("name", "Brand or creator name")}{field("description", "What you do", undefined, 2)}
-        </section>
-        <section className="brand-section" aria-labelledby="brand-visual-heading">
-          <h3 id="brand-visual-heading">Visual brand</h3>
+          <div className="flex flex-col gap-2 rounded-md border border-solid border-border-soft p-3 max-lg:hidden">
+            <span className="flex items-center gap-1.5 text-label text-muted-foreground"><Icon name="play" size={12} />Clip caption style</span>
+            <span className="w-fit rounded-xs px-2.5 py-1.5 text-body-sm font-bold" style={{ backgroundColor: bg, color: ink, fontFamily }}>“Fix the alignment first.”</span>
+          </div>
+        </div>
+      </aside>
+      <form ref={formRef} className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-1" onSubmit={event => void submit(event)}>
+        {!options?.available && <InlineNoticeBanner tone="warning">{options ? "Active account access is needed to save changes. Your saved preferences are still available." : "Saving is unavailable until brand settings can be checked."} <a className="font-medium text-primary underline-offset-4 hover:underline" href="/usage">View access details</a></InlineNoticeBanner>}
+        <Group id="brand-visual-heading" title="Visual brand · 60 / 30 / 10" action={paletteColours.length > 0 && <Button type="button" variant="link" className="h-auto px-0 text-label text-primary" disabled={locked} onClick={clearPalette}>Reset palette</Button>}>
           <Field>
             <FieldLabel htmlFor="brand-font">Brand font</FieldLabel>
             <NativeSelect id="brand-font" aria-describedby="brand-font-hint" value={selectedFont} disabled={locked} onChange={event => setFont(event.target.value)}>
@@ -297,28 +290,28 @@ export function BrandSettings({ api }: { api: StudioApi }) {
               {selectedFont && !curatedFonts.includes(selectedFont) && <NativeSelectOption value={selectedFont}>{selectedFont} (saved)</NativeSelectOption>}
               {curatedFonts.filter(name => name !== "Noto Sans").map(name => <NativeSelectOption key={name} value={name}>{name}</NativeSelectOption>)}
             </NativeSelect>
-            <FieldDescription id="brand-font-hint">Used on short video captions and carousel slides. Non-Latin scripts fall back to Noto Sans automatically.</FieldDescription>
+            <FieldDescription id="brand-font-hint">Used on carousel slides and clip captions.</FieldDescription>
           </Field>
-          <fieldset className="group/field m-0 flex min-w-0 w-full flex-col gap-2 border-0 p-0 data-[invalid=true]:text-destructive" data-invalid={colourError ? true : undefined}>
-            <legend className="p-0 text-sm leading-5 font-medium text-foreground">Colour palette (60 / 30 / 10)</legend>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" data-invalid={colourError ? true : undefined}>
+            <legend className="sr-only">Colour palette (60 / 30 / 10)</legend>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
               {paletteSlots.map(slot => {
                 const raw = paletteColours[slot.index] ?? slot.fallback;
                 const pickerValue = hexColourPattern.test(raw) ? raw : slot.fallback;
                 const invalid = Boolean(colourError && !hexColourPattern.test(raw.trim()));
                 const describedBy = `brand-colour-${slot.id}-hint${invalid ? " brand-colour-error" : ""}`;
                 return <Field key={slot.id} className="gap-1.5">
-                  <FieldLabel htmlFor={`brand-colour-${slot.id}`} className="text-xs font-medium text-foreground">{slot.label}</FieldLabel>
-                  <div className="flex items-center gap-2">
+                  <FieldLabel htmlFor={`brand-colour-${slot.id}`} className="text-caption font-medium text-foreground sm:text-label">{slot.label}</FieldLabel>
+                  <div className={cn("flex h-11 min-w-0 items-center gap-1.5 rounded-md border border-solid bg-background px-2 sm:gap-2 sm:px-2.5 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50", invalid ? "border-destructive" : "border-input")}>
                     <input
                       type="color"
                       aria-label={`${slot.label} colour picker`}
                       value={pickerValue}
                       disabled={locked}
                       onChange={event => setPaletteColour(slot.index, event.target.value)}
-                      className="h-11 w-11 shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-1 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="size-4 shrink-0 cursor-pointer appearance-none sm:size-5 rounded-xs border border-solid border-border bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-50 [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
                     />
-                    <Input
+                    <input
                       ref={element => { colourRefs.current[slot.index] = element; }}
                       id={`brand-colour-${slot.id}`}
                       type="text"
@@ -326,44 +319,61 @@ export function BrandSettings({ api }: { api: StudioApi }) {
                       placeholder={slot.fallback}
                       maxLength={16}
                       disabled={locked}
+                      spellCheck={false}
                       aria-invalid={invalid || undefined}
                       aria-describedby={describedBy}
                       onChange={event => setPaletteColour(slot.index, event.target.value)}
                       onBlur={() => restoreEmptyPaletteSlot(slot.index)}
-                      className="tabular-nums"
+                      className="h-full w-full min-w-0 border-0 bg-transparent p-0 font-mono text-mono text-ink uppercase outline-none disabled:opacity-50"
                     />
                   </div>
-                  <FieldDescription id={`brand-colour-${slot.id}-hint`} className="text-xs">{slot.hint}</FieldDescription>
+                  <FieldDescription id={`brand-colour-${slot.id}-hint`} className="text-caption max-sm:sr-only">{slot.hint}</FieldDescription>
                 </Field>;
               })}
             </div>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <FieldDescription>Applied to carousel slides and short video captions with automatic contrast checks.</FieldDescription>
-              {paletteColours.length > 0 && <Button type="button" variant="link" className="h-auto px-0 text-xs" disabled={locked} onClick={clearPalette}>Reset palette</Button>}
-            </div>
             {colourError && <FieldError id="brand-colour-error">{colourError}</FieldError>}
           </fieldset>
-          {(paletteColours.length > 0 || Boolean(selectedFont)) && (() => {
-            const { background: bg, ink, accent } = previewPalette(paletteColours);
-            const fontFamily = selectedFont ? `"${selectedFont}", var(--font-sans)` : undefined;
-            return <div className="grid gap-2.5 rounded-lg border border-border p-4" style={{ backgroundColor: bg, color: ink, fontFamily }}>
-              <div className="flex h-2 overflow-hidden rounded-full border border-white/15">
-                <span className="basis-[60%]" style={{ backgroundColor: bg }} />
-                <span className="basis-[30%]" style={{ backgroundColor: ink }} />
-                <span className="basis-[10%]" style={{ backgroundColor: accent }} />
-              </div>
-              <p className="m-0 text-base font-bold leading-snug">Your visual brand preview</p>
-              <p className="m-0 text-xs font-medium" style={{ color: accent }}>{selectedFont || "Noto Sans"} · {bg.toUpperCase()} / {ink.toUpperCase()} / {accent.toUpperCase()}</p>
-            </div>;
-          })()}
-        </section>
-        <footer className="brand-save-row">
-          {saveError ? <span id="brand-save-error" role="alert" className="brand-save-error">{saveError}</span> : <span role="status" className="brand-save-notice">{busy ? "" : refreshState === "checking" ? "Checking saved preferences…" : notice || (dirty ? "Unsaved changes" : "")}</span>}
-          <Button className="brand-save-button" type="submit" disabled={locked || !dirty || refreshState !== "ready"} aria-busy={busy}>{busy ? "Saving…" : "Save changes"}</Button>
-          <Button variant="link" className="brand-reset px-0 text-[13px] text-destructive hover:text-destructive focus-visible:border-destructive focus-visible:ring-destructive/50" type="button" disabled={locked || (!hasSaved && !hasDraft)} onClick={() => { if (window.confirm("Clear your writing and brand details? This won’t change existing content.")) { setDraft({}); setPhrases(""); setSaveError(""); setPhraseError(""); setColourError(""); setNotice(hasSaved ? "Preferences cleared. Save changes to apply." : "Unsaved changes cleared."); } }}>Clear preferences</Button>
-        </footer>
+        </Group>
+        <Group id="brand-writing-heading" title="Writing voice & language">
+          {field("audience", "Audience", undefined, 2)}
+          <div className="flex flex-col gap-2.5">
+            {field("voice", "Writing style", undefined, 2)}
+            <div className="flex flex-wrap items-center gap-1.5" aria-label="Writing style suggestions" role="group">
+              <span className="mr-0.5 text-label text-text-subtle">Try:</span>
+              {voiceSuggestions.map(({ label, value }) => {
+                const added = (draft.voice ?? "").includes(value);
+                const next = draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value;
+                return <button type="button" key={value} data-added={added || undefined} disabled={locked || added || next.length > (maximum("voice") ?? 0)} onClick={() => set("voice", next)}
+                  className={cn("relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-solid px-2.5 font-[inherit] text-label outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
+                    added ? "border-primary/40 bg-primary-tint text-primary" : "border-border bg-surface text-muted-foreground hover:border-border-hover hover:text-ink disabled:text-text-disabled")}>
+                  {added && <Icon name="check" size={12} />}{label}{added && <span className="sr-only"> added</span>}
+                </button>;
+              })}
+            </div>
+          </div>
+          <LanguageFields language={draft.language ?? ""} spelling={draft.spelling ?? ""} options={options} prefix="brand" compact disabled={locked} onChange={set} />
+        </Group>
+        <Group id="brand-context-heading" title="Brand context & references">
+          <div className="grid items-start gap-4 sm:grid-cols-2 sm:gap-5">
+            {field("name", "Brand or creator name")}
+            <Field data-invalid={phraseError ? true : undefined}><FieldLabel htmlFor="brand-avoid">Words to avoid</FieldLabel><Textarea ref={avoidRef} id="brand-avoid" rows={2} value={phrases} aria-invalid={phraseError ? true : undefined} aria-describedby={`brand-avoid-hint${phraseError ? " brand-avoid-error" : ""}`} disabled={locked} onChange={event => { setPhrases(event.target.value); setNotice(""); setSaveError(""); setPhraseError(""); }} /><FieldDescription id="brand-avoid-hint">One phrase per line</FieldDescription>{phraseError && <FieldError id="brand-avoid-error">{phraseError}</FieldError>}</Field>
+          </div>
+          {field("description", "What you do", undefined, 2)}
+          {field("writingExample", "Writing sample", "Paste a short example of your writing. Only its style is used.", 3)}
+        </Group>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button variant="ghost" size="compact" className="-ml-3 text-destructive hover:bg-destructive-bg hover:text-destructive" type="button" disabled={locked || (!hasSaved && !hasDraft)} onClick={() => setConfirmClear(true)}><Icon name="trash" />Clear preferences</Button>
+          <span role="status" className="text-label text-muted-foreground">{busy ? "" : refreshState === "checking" ? "Checking saved preferences…" : dirty ? "" : notice}</span>
         </div>
-      </form>}
+        {(dirty || busy) && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-solid border-border bg-surface px-4 py-2.5 shadow-[var(--elev-2)] max-md:bottom-2">
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />
+          <span className="min-w-0 flex-1 text-ui text-ink">{notice || "You have unsaved changes"}</span>
+          <Button type="button" variant="ghost" size="compact" disabled={busy} onClick={discard}>Discard</Button>
+          <Button type="submit" size="compact" disabled={locked || !dirty || refreshState !== "ready"} aria-busy={busy}>{busy ? "Saving…" : "Save changes"}</Button>
+        </div>}
+      </form>
+      </div>}
     </>}
-    </div>;
+    <ConfirmDialog open={confirmClear} title="Clear brand preferences?" description="This clears your writing and brand details. Existing content won’t change." confirmLabel="Clear preferences" destructive onConfirm={clearPreferences} onCancel={() => setConfirmClear(false)} />
+  </div>;
 }

@@ -1,12 +1,16 @@
 import { Button } from "@/components/ui/button";
 import { useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { InlineNoticeBanner } from "@/components/ui/inline-notice";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { Icon, type IconName } from "../../shared/ui/Icon";
+import { LoadErrorState, PageHeader, panelClass } from "../../shared/ui/Patterns";
 import { errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../../shared/api/client";
 import { formatDateTime } from "../../shared/lib/format";
 import type { Capabilities } from "./account-response";
 import { accessMessage } from "./access-message";
-import { formats } from "../projects/generation-response";
+import { formatMeta, formats, isFormat } from "../projects/generation-response";
 import {
   allowanceAmount,
   usageLabels,
@@ -14,15 +18,49 @@ import {
   type Usage,
 } from "./usage-response";
 
-const usageColumns = [
-  ["consumed", "Used"],
-  ["reserved", "In progress"],
-  ["remaining", "Remaining"],
-] as const;
-
 // Bar share of an allowance; anything used stays visible as at least a sliver.
 const share = (amount: number, limit: number) => limit > 0 && amount > 0 ? `max(2px, ${Math.min(100, amount / limit * 100)}%)` : "0";
 const date = (value: string | null) => value === null ? "Not started" : formatDateTime(value);
+const statusTones = { Active: "success", Scheduled: "primary", Withdrawn: "warning", Unavailable: "warning", Expired: "neutral" } as const satisfies Record<string, StatusTone>;
+const unit = (key: string) => key === "sourceSeconds" ? "" : key === "creationCredits" ? " credits" : " outputs";
+const metricIcon = (key: string): IconName => key === "sourceSeconds" ? "clock" : isFormat(key) ? formatMeta[key].icon : "sparkles";
+
+function AccessCard({ access, children }: { access: { title: string; detail: string; label: string }; children?: ReactNode }) {
+  return <section aria-labelledby="access-heading" className="flex flex-wrap items-center gap-4 rounded-lg border border-solid border-warning-border bg-warning-bg p-5">
+    <div className="min-w-0 flex-1 basis-64">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="access-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">{access.title}</h2>
+        <StatusBadge tone="warning">{access.label}</StatusBadge>
+      </div>
+      <p className="mt-1 mb-0 text-label text-muted-foreground">{access.detail}</p>
+      {children}
+    </div>
+    <Button asChild variant="outline" size="compact" className="max-sm:w-full"><a href="/projects">View projects</a></Button>
+  </section>;
+}
+
+function UsageMetricCard({ id, label, metric, period, active }: { id: string; label: string; metric: string; period: Usage; active: boolean }) {
+  const limit = period.limits[metric];
+  const reserved = period.reserved[metric];
+  return <article className={panelClass} aria-labelledby={id}>
+    <div className="flex items-center justify-between gap-3">
+      <h3 id={id} className="m-0 flex items-center gap-1.5 font-sans text-ui font-medium tracking-normal text-ink"><Icon name={metricIcon(metric)} className="text-muted-foreground" />{label}</h3>
+      <span className="font-mono text-mono slashed-zero text-text-subtle">{allowanceAmount(metric, limit)}{unit(metric)}</span>
+    </div>
+    <p className="mt-3 mb-0 flex items-baseline gap-1.5">
+      <strong className="font-sans text-[26px] leading-8 font-semibold tabular-nums text-ink md:font-display md:text-[34px] md:leading-10 md:font-normal">{allowanceAmount(metric, period.remaining[metric])}</strong>
+      <span className="text-label text-muted-foreground">left</span>
+    </p>
+    <div className="mt-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-subtle" aria-hidden="true">
+      <span className={active ? "bg-primary" : "bg-text-subtle"} style={{ width: share(period.consumed[metric], limit) }} />
+      <span className="bg-editorial" style={{ width: share(reserved, limit) }} />
+    </div>
+    <p className="mt-3 mb-0 flex flex-wrap gap-x-4 gap-y-1 text-label text-muted-foreground tabular-nums">
+      <span className="inline-flex items-center gap-1.5">{active && <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />}{allowanceAmount(metric, period.consumed[metric])}{unit(metric)} used</span>
+      {reserved > 0 && <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-editorial" />{allowanceAmount(metric, reserved)} in progress</span>}
+    </p>
+  </article>;
+}
 
 export function UsagePage({
   api,
@@ -70,41 +108,29 @@ export function UsagePage({
     onAccessRefresh();
     setAttempt((value) => value + 1);
   };
+  const refreshButton = <Button variant="outline" size="compact" onClick={refresh} disabled={busy} aria-busy={busy}>
+    <Icon name="rotate-cw" className={busy ? "animate-spin motion-reduce:animate-none" : undefined} />
+    {busy ? active ? "Refreshing usage…" : "Refreshing access…" : active ? "Refresh usage" : "Refresh access"}
+  </Button>;
   return (
-    <div ref={motion} className="usage-page" aria-busy={busy}>
-      <div className="page-heading">
-        <div>
-          <h1>Usage</h1>
-          <p>What you’ve used, what’s in progress and what’s left</p>
-        </div>
-        {!(error && !usage && active) && (
-          <Button variant="outline" className="mt-5 w-full min-[761px]:mt-0 min-[761px]:w-auto" onClick={refresh} disabled={busy} aria-busy={busy}>
-            {busy ? active ? "Refreshing usage…" : "Refreshing access…" : active ? "Refresh usage" : "Refresh access"}
-          </Button>
-        )}
-      </div>
-      {error && usage && <div className="inline-notice mb-6 flex flex-wrap items-center justify-between gap-4" role="alert"><p>{error} Showing the last loaded allowance.</p><Button variant="outline" onClick={refresh} disabled={busy}>Try again</Button></div>}
+    <div ref={motion} className="mx-auto w-full max-w-[860px]" aria-busy={busy}>
+      <PageHeader title="Usage" subtitle="What you’ve used, what’s in progress and what’s left" action={!(error && !usage && active) && refreshButton} />
+      {error && usage && <InlineNoticeBanner tone="danger" className="mb-4" action={<Button variant="outline" size="compact" onClick={refresh} disabled={busy}>Try again</Button>}>{error} Showing the last loaded allowance.</InlineNoticeBanner>}
       {error && !usage && active ? (
-        <section className="empty-panel" role="alert">
-          <h2>Riflo could not load your usage</h2>
-          <p className="text-destructive">{error}</p>
-          <Button onClick={refresh} disabled={busy}>Try again</Button>
-        </section>
+        <LoadErrorState title="Couldn’t load your usage" busy={busy} onRetry={refresh} detail={<>Your allowance and credits are safe. Try again in a moment.<span className="mt-1 block text-destructive">{error}</span></>} />
       ) : !active && !usage ? (
-        <section className="content-panel">
-          <p className="eyebrow text-warning">{access!.label}</p>
-          <h2>{access!.title}</h2>
-          <p>{access!.detail}</p>
-          {error && <p className="text-destructive" role="alert">{error}</p>}
-          {!pending && <p>Contact the Riflo team to arrange access.</p>}
-          <Button asChild className="mt-4"><a href="/projects">View saved projects</a></Button>
-        </section>
+        <AccessCard access={access!}>
+          {error && <p className="mt-1 mb-0 text-label text-destructive" role="alert">{error}</p>}
+          {!pending && <p className="mt-1 mb-0 text-label text-muted-foreground">Contact the Riflo team to arrange access.</p>}
+        </AccessCard>
       ) : !usage ? (
         <PageSkeleton kind="usage" contentOnly />
       ) : (
-        <>
-          {!active && <section className="content-panel"><p className="eyebrow text-warning">{access!.label}</p><h2>{access!.title}</h2><p>{access!.detail}</p><Button asChild className="mt-4"><a href="/projects">View saved projects</a></Button></section>}
-          {usage.lifecycle && (trialActive || usage.lifecycle.paid.cancelAtPeriodEnd || usage.lifecycle.paid.nextPlan) && <section className="allowance-notices">{trialActive && <p>Your trial allowance is used before your paid one, until the trial ends.</p>}{usage.lifecycle.paid.cancelAtPeriodEnd && <p>Cancellation is scheduled. Paid access continues until {date(usage.lifecycle.paid.expiresAt)}.</p>}{usage.lifecycle.paid.nextPlan && <p>Your {usage.lifecycle.paid.nextPlan} plan takes effect at renewal.</p>}</section>}
+        <div className="flex flex-col gap-4">
+          {!active && <AccessCard access={access!} />}
+          {usage.lifecycle && trialActive && <InlineNoticeBanner>Your trial allowance is used before your paid one, until the trial ends.</InlineNoticeBanner>}
+          {usage.lifecycle?.paid.cancelAtPeriodEnd && <InlineNoticeBanner tone="warning">Cancellation is scheduled. Paid access continues until {date(usage.lifecycle.paid.expiresAt)}.</InlineNoticeBanner>}
+          {usage.lifecycle?.paid.nextPlan && <InlineNoticeBanner>Your {usage.lifecycle.paid.nextPlan} plan takes effect at renewal.</InlineNoticeBanner>}
           {(usage.periods ?? [usage]).map((period, periodIndex) => {
             const periodActive = "active" in period ? period.active : active;
             const periodKind = "kind" in period ? period.kind : undefined;
@@ -118,81 +144,42 @@ export function UsagePage({
                   : periodKind === "trial" && paidState === "withdrawn" && period.expiresAt !== null && Date.parse(period.expiresAt) > Date.now()
                     ? "Unavailable"
                     : "Expired";
-            return <div key={period.accounting?.periodId ?? periodIndex}>
-              <section className="allowance-period flex-wrap">
-                <div>
-                  <p className="eyebrow">
-                    {"kind" in period ? `${period.kind[0].toUpperCase()}${period.kind.slice(1)} period` : "Current period"}
-                  </p>
-                  <h2>
-                    {date(period.startsAt)} <span>—</span> {date(period.expiresAt)}
+            const daysLeft = periodActive && period.expiresAt ? Math.ceil((Date.parse(period.expiresAt) - Date.now()) / 86_400_000) : 0;
+            const headingId = `period-${periodIndex}`;
+            return <div key={period.accounting?.periodId ?? periodIndex} className="flex flex-col gap-4">
+              <section className={panelClass} aria-labelledby={headingId}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 id={headingId} className="m-0 font-sans text-ui font-medium tracking-normal text-ink">
+                    {periodKind ? `${periodKind[0].toUpperCase()}${periodKind.slice(1)} period` : "Current period"}
                   </h2>
-                  <p>
-                    Dates and times shown in your local timezone{"active" in period && !period.active && ". This allowance can’t be used for new work."}
-                  </p>
+                  <StatusBadge tone={statusTones[periodStatus]}>{periodStatus}</StatusBadge>
+                  {daysLeft > 0 && <span className="text-label text-primary">{daysLeft} {daysLeft === 1 ? "day" : "days"} left</span>}
                 </div>
-                <span className={`connection-status ${periodActive ? "state-success" : "text-muted-foreground"} h-fit shrink-0 text-xs leading-4 font-medium`}>
-                  {periodStatus}
-                </span>
+                <p className="mt-1 mb-0 text-label text-muted-foreground tabular-nums">{date(period.startsAt)} - {date(period.expiresAt)}</p>
+                <p className="mt-0.5 mb-0 text-caption text-text-subtle">
+                  Dates and times shown in your local timezone{"active" in period && !period.active && ". This allowance can’t be used for new work."}
+                </p>
               </section>
-              <section
-                className="allowance-ledger"
-                aria-label="Allowance breakdown"
-              >
-                <div className="allowance-head" aria-hidden="true">
-                  <span>Allowance</span>
-                  {usageColumns.map(([, label]) => <span key={label}>{label}</span>)}
-                </div>
-                {usageLabels(period).map(([key, label]) => {
-                  const headingId = `allowance-${periodIndex ? `${periodIndex}-` : ""}${key}`;
-                  return (
-                    <article className="allowance-row" key={key} aria-labelledby={headingId}>
-                      <div className="allowance-name">
-                        <div>
-                          <h3 id={headingId}>{label}</h3>
-                          <p>
-                            {allowanceAmount(key, period.limits[key])}{" "}
-                            {key === "sourceSeconds" || key === "creationCredits"
-                              ? "included"
-                              : "outputs included"}
-                          </p>
-                          <div className="allowance-meter" aria-hidden="true">
-                            <span style={{ width: share(period.consumed[key], period.limits[key]) }} />
-                            <span style={{ width: share(period.reserved[key], period.limits[key]) }} />
-                          </div>
-                        </div>
-                      </div>
-                      {usageColumns.map(([field, colLabel]) => (
-                        <dl className={`allowance-count ${field} m-0 min-w-0`} key={field}>
-                          <dt className="count-label block min-[701px]:sr-only">{colLabel}</dt>
-                          <dd className="m-0">
-                            <strong className="break-words">
-                              {allowanceAmount(key, period[field][key])}
-                            </strong>
-                          </dd>
-                        </dl>
-                      ))}
-                    </article>
-                  );
-                })}
-              </section>
+              <div className="grid gap-4 sm:grid-cols-2" aria-label="Allowance breakdown" role="group">
+                {usageLabels(period).map(([key, label]) => <UsageMetricCard key={key} id={`allowance-${periodIndex ? `${periodIndex}-` : ""}${key}`} label={label} metric={key} period={period} active={periodActive} />)}
+              </div>
             </div>;
           })}
-          {usage.periods?.length === 0 && <p className="quiet-note">No allowance period has started. Viewing this page does not start a trial.</p>}
-          <div className="allowance-notes">
-            <section>
-              <h3>How usage is counted</h3>
-              <p>
+          {usage.periods?.length === 0 && <p className="m-0 text-ui text-muted-foreground">No allowance period has started. Viewing this page does not start a trial.</p>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <section className={panelClass} aria-labelledby="usage-counted-heading">
+              <h3 id="usage-counted-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">How usage is counted</h3>
+              <p className="mt-1.5 mb-0 text-label text-muted-foreground">
                 {usage.accounting ? "A creation credit is counted when a piece is delivered." : "A piece is counted when it is delivered."} Amounts in progress are set aside
                 while work runs. Source video time is counted once, when an import succeeds.
               </p>
             </section>
-            <section>
-              <h3>Formats included</h3>
-              <p>{formats.filter(([key]) => ["available", "not_implemented"].includes(capabilities.features[key]?.reason)).map(([, label]) => label).join(" · ") || "No formats are included"}</p>
+            <section className={panelClass} aria-labelledby="usage-formats-heading">
+              <h3 id="usage-formats-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">Formats included</h3>
+              <p className="mt-1.5 mb-0 text-label text-muted-foreground">{formats.filter(([key]) => ["available", "not_implemented"].includes(capabilities.features[key]?.reason)).map(([, label]) => label).join(" · ") || "No formats are included"}</p>
             </section>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

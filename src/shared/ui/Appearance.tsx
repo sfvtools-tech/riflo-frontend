@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
+import { Icon } from "./Icon";
+import { panelClass } from "./Patterns";
 
 const storageKey = "riflo:appearance";
 const preferences = ["system", "light", "dark"] as const;
@@ -51,6 +54,9 @@ export function useAppearanceTheme() {
   }, []);
 }
 
+const icons = { system: "monitor", light: "sun", dark: "moon" } as const;
+
+// Native radios keep arrow-key selection; the labels wear the SegmentedControl look.
 export function Appearance() {
   const [preference, setPreference] = useState<Preference>(() => (document.documentElement.dataset.appearance as Preference) || "system");
   const choose = (value: Preference) => {
@@ -59,11 +65,16 @@ export function Appearance() {
     window.dispatchEvent(new Event(storageKey));
     setPreference(value);
   };
-  return <fieldset className="appearance-options m-0 min-w-0 border-0 p-0" aria-describedby="appearance-description">
-    <legend className="p-0 text-base font-medium">Appearance</legend>
-    <p id="appearance-description" className="mt-1 mb-5 text-sm leading-5 text-muted-foreground">Choose how Riflo looks on this device</p>
-    <div className="appearance-segments box-border flex max-w-90 gap-1 rounded-[10px] border border-solid border-border bg-[var(--rail)] p-1">{preferences.map(value =>
-      <label key={value} className="relative min-w-0 flex-1 cursor-pointer"><input className="peer sr-only" type="radio" name="appearance" value={value} checked={preference === value} onChange={() => choose(value)} /><span className="grid min-h-11 place-items-center rounded-[6px] text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground peer-checked:bg-background peer-checked:font-medium peer-checked:text-foreground peer-checked:shadow-[0_1px_3px_var(--shadow-color)] peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring motion-reduce:transition-none forced-colors:peer-focus-visible:outline-[Highlight]">{value[0].toUpperCase() + value.slice(1)}</span></label>
+  return <section className={cn(panelClass, "flex flex-wrap items-center justify-between gap-4")} aria-labelledby="appearance-heading">
+    <div className="min-w-0">
+      <h2 id="appearance-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">Appearance</h2>
+      <p id="appearance-description" className="mt-0.5 mb-0 text-label text-muted-foreground">Applies to this device</p>
+    </div>
+    <div role="radiogroup" aria-labelledby="appearance-heading" aria-describedby="appearance-description" className="inline-flex h-[38px] items-stretch gap-[3px] rounded-md border border-solid border-border-soft bg-subtle p-[3px] max-sm:w-full">{preferences.map(value =>
+      <label key={value} className="relative min-w-0 cursor-pointer max-sm:flex-1">
+        <input className="peer sr-only" type="radio" name="appearance" value={value} checked={preference === value} onChange={() => choose(value)} />
+        <span className="flex h-full items-center justify-center gap-1.5 rounded-[7px] px-3 text-ui whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] hover:text-ink peer-checked:bg-surface peer-checked:font-medium peer-checked:text-ink peer-checked:shadow-[var(--elev-1)] peer-focus-visible:ring-2 peer-focus-visible:ring-ring motion-reduce:transition-none forced-colors:peer-focus-visible:outline-2 forced-colors:peer-focus-visible:outline-solid forced-colors:peer-focus-visible:outline-[Highlight]"><Icon name={icons[value]} size={14} />{value[0].toUpperCase() + value.slice(1)}</span>
+      </label>
     )}</div>
-  </fieldset>;
+  </section>;
 }

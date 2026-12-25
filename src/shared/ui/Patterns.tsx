@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon";
+import { Button } from "@/components/ui/button";
 
 // Figma 03 Riflo Patterns. Phase 4 wires these into the project workspace.
 
@@ -104,3 +105,31 @@ export function FloatingStatusPill({ status, label, action, onDismiss, className
     </div>
   );
 }
+
+/** Page title row shared by Settings, Brand, Usage and Connections. */
+export function PageHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
+  return (
+    <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <h1 className="m-0 font-sans text-page font-semibold text-ink">{title}</h1>
+        {subtitle && <p className="mt-1 mb-0 text-ui text-muted-foreground">{subtitle}</p>}
+      </div>
+      {action}
+    </header>
+  );
+}
+
+/** Card-free centred failure state with a single retry. */
+export function LoadErrorState({ title, detail, onRetry, busy = false }: { title: string; detail: ReactNode; onRetry: () => void; busy?: boolean }) {
+  return (
+    <section role="alert" className="mx-auto flex max-w-md flex-col items-center gap-2 py-20 text-center">
+      <span className="mb-2 grid size-12 place-items-center rounded-lg bg-subtle text-muted-foreground"><Icon name="cloud-alert" size={22} /></span>
+      <h2 className="m-0 font-display text-heading-lg text-ink">{title}</h2>
+      <div className="m-0 text-body-sm text-muted-foreground">{detail}</div>
+      <Button variant="outline" size="compact" className="mt-3" onClick={onRetry} disabled={busy}><Icon name="rotate-cw" />Try again</Button>
+    </section>
+  );
+}
+
+/** Figma settings card surface. */
+export const panelClass = "rounded-lg border border-solid border-border bg-surface p-5";

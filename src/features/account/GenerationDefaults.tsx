@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { InlineNoticeBanner } from '@/components/ui/inline-notice';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { cn } from '@/lib/utils';
+import { Icon } from '../../shared/ui/Icon';
+import { panelClass } from '../../shared/ui/Patterns';
 import { useUnsavedGuard } from '../../app/navigation';
 import { ApiError, errorMessage, isAbortError, isAccessDenied, isUnauthorized, type StudioApi } from '../../shared/api/client';
 import { readGenerationSettings, type GenerationSettings } from './account-response';
-import { formats } from '../projects/generation-response';
-import { FormatFields } from '../projects/GenerationControls';
-import { rebaseDefaults, type GenerationDefaults } from '../projects/generation-controls';
+import { formatMeta, formats, type Format } from '../projects/generation-response';
+import { controlLabel, FormatFields } from '../projects/GenerationControls';
+import { rebaseDefaults, resolvedFields, type GenerationDefaults } from '../projects/generation-controls';
 
 function sameDefaults(a: GenerationDefaults, b: GenerationDefaults) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof GenerationDefaults>;
@@ -119,64 +123,68 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
       }
     }
   }
+  const summary = (format: Format) => options
+    ? Object.entries(resolvedFields(format, { builtins: options.builtins, defaults: {} }, draft))
+      .filter(([key]) => options.choices[format]?.[key]?.length)
+      .map(([key, value]) => controlLabel(value, key)).join(' · ')
+    : '';
+  const row = (format: Format, name: string, body?: ReactNode) => <details key={format} className="group border-0 border-t border-solid border-border-soft first:border-t-0" inert={!body || undefined} aria-hidden={!body || undefined}>
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-3 text-ui font-medium text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
+      <Icon name={formatMeta[format].icon} className="text-muted-foreground" />
+      <span className="min-w-0">{name}</span>
+      {body && !sameDefaults({ [format]: draft[format] }, { [format]: saved[format] }) && <StatusBadge tone="warning">Edited</StatusBadge>}
+      <span className="ml-auto truncate pl-2 text-label font-normal text-muted-foreground max-sm:hidden">{body ? summary(format) : ''}</span>
+      <Icon name="chevron-right" className="shrink-0 text-muted-foreground transition-transform duration-[var(--motion-control)] group-open:rotate-90 max-sm:ml-auto motion-reduce:transition-none" />
+    </summary>
+    {body && <div className="px-3 pt-1 pb-4">{body}</div>}
+  </details>;
+  const status = refreshState === 'checking' ? 'Checking saved defaults…' : notice;
   return <form
-    className="settings-section"
+    className={cn(panelClass, 'flex flex-col gap-4')}
     aria-labelledby="generation-defaults-heading"
     onSubmit={event => {
       event.preventDefault();
       void save();
     }}
   >
-    <div className="settings-section-heading">
-      <h2 id="generation-defaults-heading">Generation defaults</h2>
-    </div>
-    <p className="mt-1 mb-5 text-sm leading-5 text-muted-foreground">
-      Save choices for each format. You can change them for an individual creation.
-    </p>
-    {loading ? (
-      <div role="status" aria-label="Loading generation defaults">
-        {formats.map(([format, name]) => <details key={format} className="creation-disclosure border-0 border-t border-solid border-border" inert aria-hidden="true">
-          <summary>{name}<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
-        </details>)}
-        <div className="mt-5 flex justify-end" aria-hidden="true">
-          <Button type="button" disabled>Save defaults</Button>
-        </div>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <h2 id="generation-defaults-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">Generation defaults</h2>
+        <p className="mt-0.5 mb-0 text-label text-muted-foreground">Starting options for new drafts. You can change them per draft.</p>
       </div>
-    ) : <>
-      {options && <>
-        {!options.available && <p role="status" className="mb-4 text-sm text-muted-foreground">
-          Customization is not available yet. Saved defaults will apply when it becomes available.
-        </p>}
-        {formats.map(([format, name]) => <details key={format} className="creation-disclosure border-0 border-t border-solid border-border">
-          <summary>{name}<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
-          <div className="pb-3 pt-2">
-            <FormatFields
-              format={format}
-              options={options}
-              value={draft}
-              onChange={value => { setDraft(value); setNotice(''); }}
-              prefix="defaults"
-              saved
-              disabled={busy || !options.available}
-            />
-          </div>
-        </details>)}
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-4">
-          <span role="status" className="text-sm text-muted-foreground">{refreshState === 'checking' ? 'Checking saved defaults…' : notice}</span>
-          {dirty && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>
-            Discard changes
-          </Button>}
-          <Button type="submit" disabled={!dirty || busy || !options.available || refreshState !== 'ready'} aria-busy={busy}>
-            {busy ? 'Saving…' : 'Save defaults'}
-          </Button>
-        </div>
-      </>}
+      {!loading && options && <div className="flex flex-wrap items-center gap-2">
+        <span role="status" className="text-label text-muted-foreground">{status}</span>
+        {dirty && <Button type="button" variant="ghost" size="compact" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>Discard</Button>}
+        {(dirty || busy) && <Button type="submit" size="compact" disabled={!dirty || busy || !options.available || refreshState !== 'ready'} aria-busy={busy}>
+          {busy ? 'Saving…' : 'Save defaults'}
+        </Button>}
+      </div>}
+    </div>
+    {loading ? (
+      <div role="status" aria-label="Loading generation defaults" className="overflow-hidden rounded-md border border-solid border-border-soft">
+        {formats.map(([format, name]) => row(format, name))}
+      </div>
+    ) : options && <>
+      {!options.available && <InlineNoticeBanner>
+        Customization is not available yet. Saved defaults will apply when it becomes available.
+      </InlineNoticeBanner>}
+      <div className="overflow-hidden rounded-md border border-solid border-border-soft">
+        {formats.map(([format]) => row(format, formatMeta[format].singularLabel, <FormatFields
+          format={format}
+          options={options}
+          value={draft}
+          onChange={value => { setDraft(value); setNotice(''); }}
+          prefix="defaults"
+          saved
+          disabled={busy || !options.available}
+        />))}
+      </div>
     </>}
-    {error && <div role="alert" className="mt-4 text-sm text-destructive">
-      <p>{error}</p>
-      {(!options || refreshState === 'failed') && !loading && <Button type="button" variant="outline" onClick={() => { if (!options) setLoading(true); setRetry(v => v + 1); }}>
+    {error && <InlineNoticeBanner
+      tone="danger"
+      action={(!options || refreshState === 'failed') && !loading && <Button type="button" variant="outline" size="compact" onClick={() => { if (!options) setLoading(true); setRetry(v => v + 1); }}>
         Try again
       </Button>}
-    </div>}
+    >{error}</InlineNoticeBanner>}
   </form>;
 }

@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { useReadyMotion } from "../shared/ui/motion";
 import { PageSkeleton } from "../shared/ui/PageSkeleton";
+import { LoadErrorState, PageHeader } from "../shared/ui/Patterns";
+import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { useEffect, useState } from "react";
 import { errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../shared/api/client";
 import {
@@ -108,11 +110,7 @@ function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "miss
   const access = capabilities && accessMessage(capabilities.subscription, capabilities.lifecycle, capabilities.intake);
   if (error && !capabilities && route !== "projects") {
     return (
-      <section className="empty-panel" role="alert">
-        <h1>Riflo could not load your account</h1>
-        <p>{error}</p>
-        <Button onClick={() => setRefresh(value => value + 1)}>Try again</Button>
-      </section>
+      <LoadErrorState title="Couldn’t load your account" detail={error} onRetry={() => setRefresh(value => value + 1)} />
     );
   }
   if (!capabilities && route !== "projects") {
@@ -120,12 +118,11 @@ function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "miss
   }
   return (
     <div ref={motion}>
-      {error && <div className="inline-notice mb-6 flex flex-wrap items-center justify-between gap-4" role="alert"><p>{error} New work is paused until account access can be checked.</p><Button variant="outline" onClick={() => setRefresh(value => value + 1)}>Try again</Button></div>}
-      {usesDrive && connectionError && !(route === "projects" && driveRecoveryVisible) && (
-        <div className="drive-status-notice" role="alert">
-          <p>We could not check Google Drive. Drive actions are paused; your other work is available.</p>
-          <Button variant="outline" onClick={() => setConnectionRefresh(value => value + 1)}>Try again</Button>
-        </div>
+      {error && <InlineNoticeBanner tone="danger" className="mb-6" action={<Button variant="outline" size="compact" onClick={() => setRefresh(value => value + 1)}>Try again</Button>}>{error} New work is paused until account access can be checked.</InlineNoticeBanner>}
+      {usesDrive && connectionError && !(route === "projects" && driveRecoveryVisible) && !(route === "connections" && !connection) && (
+        <InlineNoticeBanner tone="danger" className="mb-6" action={<Button variant="outline" size="compact" onClick={() => setConnectionRefresh(value => value + 1)}>Try again</Button>}>
+          We could not check Google Drive. Drive actions are paused; your other work is available.
+        </InlineNoticeBanner>
       )}
       {access && route !== "usage" && (
         <div className="generation-access-notice" role="status">
@@ -146,7 +143,7 @@ function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "miss
             onChange={() => setConnectionRefresh((value) => value + 1)}
           />
         ) : connectionError ? (
-          <><div className="page-heading"><div><h1>Connections</h1><p>Where Riflo imports your videos from</p></div></div><section className="border-0 border-t border-solid border-border py-8"><h2>Google Drive</h2><p className="mt-2 text-sm">Connection status unavailable</p><p className="mt-4 text-sm text-muted-foreground">Try again above to manage Google Drive.</p></section></>
+          <><PageHeader title="Connections" /><LoadErrorState title="Couldn’t load your connections" detail={<>Your projects and accounts are safe. Try again in a moment.<span className="mt-1 block">Google Drive status unavailable</span></>} onRetry={() => setConnectionRefresh(value => value + 1)} /></>
         ) : (
           <PageSkeleton kind="connections" />
         )
