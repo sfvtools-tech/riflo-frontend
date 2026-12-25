@@ -1,3 +1,5 @@
+import { SkeletonBlock } from "@/components/ui/skeleton";
+
 type Kind = "projects" | "usage" | "connections" | "project";
 
 function Line({ size = "body" }: { size?: "eyebrow" | "title" | "body" | "short" | "button" }) {
@@ -16,22 +18,18 @@ export function SavedContentSkeleton() {
 }
 
 export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; contentOnly?: boolean }) {
-  if (kind === "projects" && !contentOnly) {
-    return <div className="project-library">
-      <div className="library-heading">
-        <div className="library-heading-copy"><h1>All projects</h1><p>Your videos and everything you create from them</p></div>
-        <span className="skeleton library-loading-action" aria-hidden="true" />
-      </div>
-      <PageSkeleton kind="projects" contentOnly />
-    </div>;
-  }
-  if (kind === "projects" && contentOnly) {
+  if (kind === "projects") {
+    // Mirrors the library: 96x60 rows on mobile, 16:9 cards in 2 (tablet) or 3 (desktop) columns.
     return (
-      <div className="page-skeleton library-skeleton" role="status" aria-label="Loading projects">
-        <div className="library-ledger" aria-hidden="true">
-          {[0, 1, 2, 3].map(i => (
-            <div className="library-row" key={i}>
-              <Line /><Line size="short" /><Line size="short" /><Line size="short" />
+      <div className="page-skeleton" role="status" aria-label="Loading projects">
+        <div aria-hidden="true" className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-5">
+          {[0, 1, 2, 3, 4, 5].map(i => (
+            <div key={i} className="flex gap-3 rounded-md border border-solid border-border bg-surface p-3 md:flex-col md:gap-0 md:overflow-hidden md:rounded-lg md:p-0">
+              <SkeletonBlock className="h-[60px] w-24 shrink-0 rounded-sm md:aspect-video md:h-auto md:w-full md:rounded-none" />
+              <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 md:p-3.5">
+                <SkeletonBlock className="w-4/5" />
+                <SkeletonBlock className="w-1/2" />
+              </div>
             </div>
           ))}
         </div>

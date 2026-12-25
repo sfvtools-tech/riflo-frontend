@@ -168,6 +168,12 @@ export function readProjects(value: unknown): Project[] {
 }
 export const importPending = (project: Project) =>
   project.status === "queued" || project.status === "importing";
+/** Library status filter bucket; null for projects no filter but "All" shows. */
+export function projectFilter(project: Project): "ready" | "progress" | "attention" | null {
+  if (project.status === "failed" || project.status === "source_expired" || project.preparation === "failed") return "attention";
+  if (importPending(project) || (project.status === "source_ready" && project.preparation && project.preparation !== "ready")) return "progress";
+  return project.status === "source_ready" ? "ready" : null;
+}
 export function videoDuration(seconds: number | null) {
   return seconds === null ? "—" : formatTimestamp(Math.floor(seconds));
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, sourceLabel, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
+import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, projectFilter, sourceLabel, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
 import { readPickerSession } from '../src/features/projects/picker.ts';
 import { formatDuration } from '../src/shared/lib/format.ts';
 import { NetworkError, createApi } from '../src/shared/api/client.ts';
@@ -331,3 +331,16 @@ test('invalid YouTube URLs release only a first rejected request and import fail
   assert.equal(readImportProgress({...progress,totalBytes:100}),null);
   assert.throws(()=>readProject({...project,preparation:'unknown'}));
  });
+
+test('library filters bucket every project status', () => {
+  const at = (extra: object) => projectFilter(readProject({...project, ...extra}));
+  assert.equal(at({status:'source_ready'}), 'ready');
+  assert.equal(at({status:'source_ready', preparation:'ready'}), 'ready');
+  assert.equal(at({status:'source_ready', preparation:'transcribing'}), 'progress');
+  assert.equal(at({status:'queued'}), 'progress');
+  assert.equal(at({status:'importing'}), 'progress');
+  assert.equal(at({status:'source_ready', preparation:'failed'}), 'attention');
+  assert.equal(at({status:'failed'}), 'attention');
+  assert.equal(at({status:'source_expired'}), 'attention');
+  assert.equal(at({status:'deleted'}), null);
+});

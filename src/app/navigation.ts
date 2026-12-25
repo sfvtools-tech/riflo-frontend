@@ -72,7 +72,14 @@ export function requestImport() {
   window.dispatchEvent(new Event("riflo:import"));
 }
 export function takeImportRequest() {
-  const requested = importRequested;
+  const url = new URL(window.location.href);
+  const linked = url.searchParams.has("import");
+  if (linked) {
+    // /projects?import=1 deep-links the import dialog; drop the flag so a reload does not reopen it.
+    url.searchParams.delete("import");
+    window.history.replaceState(null, "", url);
+  }
+  const requested = importRequested || linked;
   importRequested = false;
   return requested;
 }
