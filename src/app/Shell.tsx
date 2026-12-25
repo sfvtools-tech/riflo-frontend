@@ -76,7 +76,7 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
           } />
         </aside>
         <div className="workspace-body">
-          <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-soft bg-paper/95 px-3 backdrop-blur md:h-[60px] md:px-5 lg:hidden">
+          {route !== "project" && <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-soft bg-paper/95 px-3 backdrop-blur md:h-[60px] md:px-5 lg:hidden">
             <Button variant="ghost" size="icon" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
               <Icon name="menu" size={18} />
             </Button>
@@ -85,7 +85,7 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
               {credits && <CreditsPill credits={credits.remaining} low={low} className="max-md:hidden" />}
               <Button size="compact" onClick={requestImport}><Icon name="plus" />New</Button>
             </div>
-          </header>
+          </header>}
           <dialog
             ref={drawer}
             className="nav-drawer"

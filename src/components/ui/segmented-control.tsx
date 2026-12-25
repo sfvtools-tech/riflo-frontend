@@ -41,7 +41,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             onClick={() => onChange(option.value)}
             onKeyDown={event => move(event, index)}
             className={cn(
-              "cursor-pointer rounded-[7px] border-0 px-3 font-[inherit] text-ui transition-[color,background-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:text-text-disabled",
+              "cursor-pointer whitespace-nowrap rounded-[7px] border-0 px-3 [font-family:inherit] text-ui transition-[color,background-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:text-text-disabled",
               checked ? "bg-surface font-medium text-ink shadow-[var(--elev-1)]" : "bg-transparent text-muted-foreground hover:text-ink",
             )}
           >

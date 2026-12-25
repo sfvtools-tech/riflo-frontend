@@ -1,5 +1,7 @@
-import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { ProjectDetailsCards, DeleteZone } from "./ProjectSettings";
 import { useContentMotion, useHeightMotion, useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -13,7 +15,9 @@ import { retentionRefreshDelay } from "./retention";
 import {
   importPending,
   importProgressView,
+  projectLabels,
   readProject,
+  videoDuration,
   type Project,
 } from "./project-response";
 
@@ -49,48 +53,74 @@ export function LiveProjectDetail({
   }, [project?.sourceExpiresAt, project?.status, attempt]);
   const refreshProject = useCallback(() => setAttempt(value => value + 1), []);
   const motion = useReadyMotion(project !== null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const badge = project && projectBadge(project);
+  const duration = project?.source.durationSeconds != null ? videoDuration(project.source.durationSeconds) : null;
+  const origin = project?.source.source === "youtube" ? "YouTube" : "Drive";
+  // Expired sources keep restoration in the Details drawer so saved drafts own the page.
+  const source = project && <SourceActivity api={api} project={project} onRetried={next => { setProject(next); refreshProject(); }} onRefresh={refreshProject} />;
   return (
-    <div ref={motion} className="project-workspace-page">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <a className="back-link" href="/projects"><ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />All projects</a>
-      </div>
+    <div ref={motion} className="project-workspace-page flex min-h-svh flex-col">
+      <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-3 border-0 border-b border-solid border-border-soft bg-paper/95 px-6 py-2.5 backdrop-blur max-md:h-[54px] max-md:gap-2 max-md:px-3">
+        <Button asChild variant="ghost" size="icon-sm" className="lg:hidden"><a href="/projects" aria-label="Back to projects"><Icon name="arrow-left" /></a></Button>
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-ui text-muted-foreground max-lg:hidden">
+          <a href="/projects" className="text-muted-foreground no-underline hover:text-ink">Projects</a><span aria-hidden="true" className="text-text-subtle">/</span>
+        </nav>
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="flex min-w-0 flex-col">
+            <h1 className="project-title m-0 truncate font-sans text-heading-md font-semibold tracking-normal text-ink max-lg:text-body max-lg:font-medium">{project?.source.name ?? "Project"}</h1>
+            {project && <p className="m-0 truncate text-caption text-muted-foreground lg:hidden">{[badge?.label, origin, duration].filter(Boolean).join(" · ")}</p>}
+          </div>
+          {badge && <StatusBadge tone={badge.tone} className="max-lg:hidden">{badge.label}{badge.tone === "success" && duration ? ` · ${duration}` : ""}</StatusBadge>}
+        </div>
+        <div ref={setCreateMount} id="project-create-content" className="project-create-content flex items-center" />
+        {project && project.status !== "deleted" && <Button variant="outline" size="icon-sm" className="max-md:border-transparent max-md:bg-transparent" aria-label="Project details" aria-haspopup="dialog" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(true)}>
+          <Icon name="sliders" />
+        </Button>}
+      </header>
       {error && (
-        <div className="inline-notice" role="alert">
+        <div className="inline-notice mx-6 mt-4 max-md:mx-3" role="alert">
           <p>{error}</p>
           <Button variant="outline" size="sm" onClick={() => setAttempt(attempt + 1)}>
             Refresh project
           </Button>
         </div>
       )}
-      {!project && !error && <PageSkeleton kind="project" />}
+      {!project && !error && <div className="px-6 py-6 max-md:px-3"><PageSkeleton kind="project" contentOnly /></div>}
       {project && (project.status === "deleted" ? (
-        <section role="status">
-          <h1>This project is no longer available</h1>
+        <section role="status" className="px-6 py-10 max-md:px-3">
+          <h2 className="m-0 font-sans text-heading-lg font-semibold tracking-normal">This project is no longer available</h2>
           <p className="mt-3 text-sm text-muted-foreground">It may have been deleted, or you may not have access to it.</p>
         </section>
       ) : (
         <>
-          <header className="project-source-summary">
-            <div className="page-heading project-detail-heading">
-              <div>
-                <div className="project-title-row">
-                  <h1 className="project-title">{project.source.name}</h1>
-                  <Button asChild variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground">
-                    <a href={`/projects/${project.id}/settings`} aria-label="Project settings" title="Project settings"><Icon name="sliders" size={16} /></a>
-                  </Button>
-                </div>
-              </div>
-            </div>
-            <div ref={setCreateMount} id="project-create-content" className="project-create-content" />
-            <div className="project-source-footer">
-              <SourceActivity api={api} project={project} onRetried={next => { setProject(next); refreshProject(); }} onRefresh={refreshProject} />
-            </div>
-          </header>
+          {project.status !== "source_expired" && <div className="project-source-summary project-source-footer mb-0 block px-6 max-md:px-3 [&:has(.source-activity-ready_.source-activity-copy:empty)]:hidden">
+            {source}
+          </div>}
           {children?.(project, createMount)}
+          <Sheet open={detailsOpen} onClose={() => setDetailsOpen(false)} label="Project details">
+            <div className="flex items-center justify-between px-5 pt-4 pb-2 max-md:pt-2">
+              <h2 className="m-0 font-sans text-heading-md font-semibold tracking-normal">Project details</h2>
+              <Button variant="ghost" size="icon-sm" aria-label="Close project details" onClick={() => setDetailsOpen(false)}><Icon name="close" /></Button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-2 pb-5">
+              {detailsOpen && <ProjectDetailsCards api={api} project={project} />}
+              {project.status === "source_expired" && <div className="project-source-summary mb-0 block rounded-lg bg-subtle p-4 [&_.source-activity_p]:text-label">{source}</div>}
+              <div className="mt-auto pt-3"><DeleteZone api={api} project={project} /></div>
+            </div>
+          </Sheet>
         </>
       ))}
     </div>
   );
+}
+
+function projectBadge(project: Project): { label: string; tone: StatusTone } {
+  if (project.importIntent === "source_restore" && importPending(project)) return { label: "Restoring", tone: "primary" };
+  if (importPending(project)) return { label: "Importing", tone: "primary" };
+  if (project.status === "source_ready" && project.transcriptionStage) return { label: "Transcribing", tone: "primary" };
+  const tones: Record<Project["status"], StatusTone> = { queued: "primary", importing: "primary", source_ready: "success", source_expired: "warning", failed: "danger", deleted: "neutral" };
+  return { label: projectLabels[project.status], tone: tones[project.status] };
 }
 
 function SourceActivity({ api, project, onRetried, onRefresh }: {

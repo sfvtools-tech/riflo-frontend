@@ -47,6 +47,18 @@ import {
   TvMinimalPlay,
   Video,
   X,
+  ThumbsUp,
+  Repeat2,
+  Send,
+  Heart,
+  MessageCircle,
+  Share,
+  Volume2,
+  Minimize2,
+  Grid2x2,
+  Columns2,
+  Scan,
+  PanelRight,
   type LucideIcon,
 } from "lucide-react";
 
@@ -100,6 +112,18 @@ const icons = {
   moon: Moon,
   monitor: Monitor,
   loader: LoaderCircle,
+  "thumbs-up": ThumbsUp,
+  repeat: Repeat2,
+  send: Send,
+  heart: Heart,
+  "message-circle": MessageCircle,
+  share: Share,
+  volume: Volume2,
+  minimize: Minimize2,
+  grid: Grid2x2,
+  columns: Columns2,
+  scan: Scan,
+  "panel-right": PanelRight,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

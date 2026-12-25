@@ -5,8 +5,12 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { formats, type Format, type Selection, type SuggestedMoment } from './generation-response';
-import { useState } from 'react';
-import { defaultMinVideoWindowSeconds, formatExactTimestamp, formatTimestamp, resolvedFields, type ControlsAvailability, type ControlsOptions, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
+import { useState, type ReactNode } from 'react';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { ToggleSwitch } from '@/components/ui/toggle-switch';
+import { cn } from '@/lib/utils';
+import { Icon } from '../../shared/ui/Icon';
+import { defaultMinVideoWindowSeconds, formatExactTimestamp, formatTimestamp, resolvedFields, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
 const labels: Record<string, string> = { length: 'Length', mode: 'X format', maxPosts: 'Maximum posts', numbering: 'Numbering', density: 'Slide density', theme: 'Slide theme', duration: 'Target duration', editing: 'Editing', captions: 'Speech captions' };
 const isThreadField = (key: string) => key === 'maxPosts' || key === 'numbering';
 function controlLabel(value: string | number | boolean, key?: string): string {
@@ -106,9 +110,40 @@ export function FormatFields({
     })}
   </div>;
 }
-export function CreationOptions({format, options, value, onChange, source, onSourceChange, moments, disabled}: {
+const descriptions: Record<string, string> = {
+  density: 'How much copy sits on each slide',
+  theme: 'Auto follows your saved brand appearance',
+  captions: 'Burned-in captions synced to spoken audio',
+  length: 'Approximate target, results can be shorter',
+};
+const creationLabels: Record<string, string> = { ...labels, mode: 'Style' };
+const rangeLabel = (start: number, end: number) => `${formatTimestamp(start)}-${formatTimestamp(end)}`;
+
+/** One row of Step 2: label (and hint) on the left, the control on the right. */
+function ControlRow({ id, label, hint, children, stacked = false }: { id: string; label: string; hint?: string; children: ReactNode; stacked?: boolean }) {
+  return <div className={cn('flex gap-x-4 gap-y-2 border-0 border-b border-solid border-border-soft py-3', stacked ? 'flex-col' : 'items-center justify-between max-[420px]:flex-col max-[420px]:items-stretch')}>
+    <div className="min-w-0">
+      <p id={`${id}-label`} className="m-0 text-ui font-medium text-ink">{label}</p>
+      {hint && <p id={`${id}-hint`} className="m-0 mt-0.5 text-label text-muted-foreground">{hint}</p>}
+    </div>
+    {children}
+  </div>;
+}
+
+/** Disclosure row with a right-aligned summary value. */
+function DisclosureRow({ label, value, open, onToggle, children }: { label: string; value: string; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
+  return <details className="group border-0 border-b border-solid border-border-soft" open={open} onToggle={event => onToggle(event.currentTarget.open)}>
+    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-2 text-ui font-medium text-ink [&::-webkit-details-marker]:hidden">
+      <span>{label}</span>
+      <span className="flex min-w-0 items-center gap-1.5 truncate font-mono text-mono font-normal text-muted-foreground group-open:text-primary">{value}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" className="shrink-0 transition-transform duration-[var(--motion-control)] group-open:rotate-180" /></span>
+    </summary>
+    <div className="pb-4">{children}</div>
+  </details>;
+}
+
+export function CreationOptions({format, options, value, onChange, source, onSourceChange, moments, disabled, duration = null}: {
   format:Format; options:ControlsAvailability; value:GenerationDefaults; onChange:(v:GenerationDefaults)=>void;
-  source:SourceDraft; onSourceChange:(v:SourceDraft)=>void; moments?: readonly SuggestedMoment[]; disabled:boolean;
+  source:SourceDraft; onSourceChange:(v:SourceDraft)=>void; moments?: readonly SuggestedMoment[]; disabled:boolean; duration?: number | null;
 }) {
   const prefilled = !!(source.start || source.end);
   const prefill = source.exactStart !== undefined && source.exactEnd !== undefined ? `${source.exactStart}-${source.exactEnd}` : '';
@@ -118,112 +153,116 @@ export function CreationOptions({format, options, value, onChange, source, onSou
   const [seen, setSeen] = useState({ format, prefill });
   if (seen.format !== format || seen.prefill !== prefill) {
     setSeen({ format, prefill });
-    if (seen.format !== format || prefill) setWindowOpen(prefilled);
+    if (seen.format !== format || prefill) setWindowOpen(prefilled && format !== 'short_videos');
   }
   const resolved = resolvedFields(format, options, value);
   const minVideoWindowSeconds = options.minVideoWindowSeconds ?? defaultMinVideoWindowSeconds;
-  const activeMoment = format === 'short_videos' && moments?.length
+  const clip = format === 'short_videos';
+  const activeMoment = clip && moments?.length
     ? moments.find(moment => source.start === formatExactTimestamp(moment.startSeconds) && source.end === formatExactTimestamp(moment.endSeconds)) ?? null
     : null;
-  return <div className="generation-options grid gap-5">
-    <section className="generation-format-settings" aria-labelledby={`format-settings-${format}`}>
-    <div className="generation-settings-heading">
-      <h3 id={`format-settings-${format}`}>Format settings</h3>
-      <Button className="generation-reset h-auto px-0 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground" type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => {
-        const next = { ...value };
-        delete next[format];
-        onChange(next);
-        onSourceChange({ focus: '', start: '', end: '' });
-      }}>Reset to defaults</Button>
+  function setField(key: string, next: ControlValue | undefined) {
+    const fields = { ...value[format] };
+    if (next === undefined) delete fields[key];
+    else fields[key] = next;
+    if (format === 'x_posts' && key === 'mode') {
+      const nextMode = fields.mode ?? options.defaults?.x_posts?.mode ?? options.builtins.x_posts?.mode;
+      if (nextMode !== 'thread') { delete fields.maxPosts; delete fields.numbering; }
+    }
+    const result = { ...value };
+    if (Object.keys(fields).length) Object.assign(result, { [format]: fields });
+    else delete result[format];
+    onChange(result);
+  }
+  // Figma order: style (single or thread) leads, everything else keeps backend order.
+  const fields = Object.entries(options.choices[format]).sort(([a], [b]) => Number(b === 'mode') - Number(a === 'mode')).filter(([key, choices]) =>
+    choices.length && !(format === 'x_posts' && isThreadField(key) && resolved.mode !== 'thread'));
+  const rows = fields.map(([key, choices]) => {
+    const id = `creation-${format}-${key}`;
+    const label = creationLabels[key] ?? key;
+    const current = resolved[key];
+    const threadUnavailable = key === 'mode' && options.threadAvailable === false;
+    const missing = format === 'x_posts' && isThreadField(key) && current === undefined;
+    const hint = threadUnavailable ? 'Threads are unavailable for this account. Choose Single post.' : missing ? 'Choose before creating a thread' : descriptions[key];
+    if (choices.every(choice => typeof choice === 'boolean')) {
+      // Speech captions default on unless saved or built-in defaults say otherwise.
+      const checked = current === undefined ? choices.includes(true) : current === true;
+      return <ControlRow key={key} id={id} label={label} hint={hint}>
+        <ToggleSwitch id={id} aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} checked={checked} disabled={disabled} onCheckedChange={next => setField(key, next)} />
+      </ControlRow>;
+    }
+    const segmented = current !== undefined && !threadUnavailable && choices.length <= 4 && choices.every(choice => typeof choice === 'string');
+    return <ControlRow key={key} id={id} label={label} hint={hint}>
+      {segmented ? <SegmentedControl label={label} className="h-8 shrink-0 max-[420px]:w-full [&>button]:flex-1 [&>button]:text-label" disabled={disabled}
+          value={String(current)} onChange={next => setField(key, choices.find(choice => String(choice) === next))}
+          options={choices.map(choice => ({ value: String(choice), label: controlLabel(choice, key) }))} />
+        : <div className="w-auto min-w-36 shrink-0"><NativeSelect id={id} size="sm" aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} disabled={disabled}
+          value={value[format]?.[key] === undefined ? '' : String(value[format]![key])}
+          onChange={event => setField(key, event.target.value ? choices.find(choice => String(choice) === event.target.value) : undefined)}>
+          <NativeSelectOption value="">{current === undefined ? 'Choose' : controlLabel(current, key)}</NativeSelectOption>
+          {choices.map(choice => <NativeSelectOption key={String(choice)} value={String(choice)} disabled={key === 'mode' && choice === 'thread' && options.threadAvailable === false}>{controlLabel(choice, key)}</NativeSelectOption>)}
+        </NativeSelect></div>}
+    </ControlRow>;
+  });
+  const windowValue = activeMoment ? `Using selected moment (${rangeLabel(activeMoment.startSeconds, activeMoment.endSeconds)})`
+    : source.start || source.end ? `${source.start || '?'}-${source.end || '?'}`
+    : `Full video${duration ? ` (${formatTimestamp(duration)})` : ''}`;
+  const focusField = <Field>
+    <FieldLabel htmlFor={`focus-${format}`}>Focus <span className="font-normal text-muted-foreground">Optional</span></FieldLabel>
+    <Textarea id={`focus-${format}`} value={source.focus} maxLength={options.focusMaxCharacters} disabled={disabled} rows={2}
+      placeholder={clip ? 'e.g. The moment we explain the pricing change' : 'e.g. Turn the three pricing changes into a step-by-step piece'}
+      onChange={e => onSourceChange({ ...source, focus: e.target.value })} />
+  </Field>;
+  const windowFields = <fieldset disabled={disabled} className="grid min-w-0 gap-3 border-0 p-0">
+    <legend className="sr-only">Source window (optional)</legend>
+    <div className="grid grid-cols-2 gap-3">
+      {(['start', 'end'] as const).map(key => <Field key={key}>
+        <FieldLabel htmlFor={`${format}-${key}`}>{key === 'start' ? 'Start' : 'End'} time</FieldLabel>
+        <Input id={`${format}-${key}`} type="text" placeholder={key === 'start' ? '0:00' : '1:30'} value={source[key]} className="h-9 font-mono text-mono"
+          onChange={e => onSourceChange({ ...source, [key]: e.target.value, [key === 'start' ? 'exactStart' : 'exactEnd']: undefined })}
+          aria-describedby={`${format}-window-hint`} />
+      </Field>)}
     </div>
-    <FormatFields
-      format={format}
-      options={options}
-      value={value}
-      onChange={onChange}
-      prefix="creation"
-      disabled={disabled}
-    />
-    <details className="creation-disclosure generation-defaults-note text-xs text-muted-foreground">
-      <summary><span>About these defaults</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /></summary>
-      <p className="mb-3 leading-relaxed">
-        {Object.entries(resolved)
-          .filter(([key]) => !isThreadField(key) || resolved.mode === 'thread')
-          .map(([key, v]) => `${labels[key] ?? key}: ${controlLabel(v, key)} (${Object.hasOwn(value[format] ?? {}, key) ? 'this creation' : Object.hasOwn(options.defaults[format] ?? {}, key) ? 'saved' : 'default'})`)
-          .join(' · ')}
-      </p>
-      <a className="text-primary underline underline-offset-4" href="/settings">Manage generation defaults</a>
-    </details>
-    </section>
-    {format === 'short_videos' && moments && moments.length > 0 && <section className="grid gap-2.5" aria-labelledby="suggested-moments-heading">
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 id="suggested-moments-heading" className="m-0 font-sans text-sm font-medium tracking-normal text-foreground">
-          Suggested moments <span className="font-normal text-muted-foreground">Optional</span>
+    <FieldDescription id={`${format}-window-hint`}>
+      Enter both times as mm:ss (e.g. 1:30) or seconds, or leave both empty to use the full source.
+      {clip ? ` Video windows must span at least ${minVideoWindowSeconds} seconds.` : ' Only material inside this interval will be used.'}
+    </FieldDescription>
+  </fieldset>;
+  return <div className="generation-options flex min-w-0 flex-col">
+    {clip && moments && moments.length > 0 && <section className="grid gap-2 pb-4" aria-labelledby="suggested-moments-heading">
+      <div className="flex min-h-7 items-center justify-between gap-2">
+        <h3 id="suggested-moments-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">
+          Suggested moments <span className="font-normal text-text-subtle">Optional</span>
         </h3>
-        {activeMoment && <Button className="h-auto px-0 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground" type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onSourceChange({ focus: source.focus === activeMoment.title ? '' : source.focus, start: '', end: '' })}>Use full source</Button>}
+        {activeMoment && <Button className="h-auto px-0 text-label font-medium text-primary hover:bg-transparent hover:underline" type="button" variant="ghost" size="sm" disabled={disabled}
+          onClick={() => onSourceChange({ focus: source.focus === activeMoment.title ? '' : source.focus, start: '', end: '' })}>Use full video</Button>}
       </div>
       <div className="grid gap-2">
         {moments.map(moment => {
           const start = formatExactTimestamp(moment.startSeconds);
           const end = formatExactTimestamp(moment.endSeconds);
-          const rangeLabel = `${formatTimestamp(moment.startSeconds)}–${formatTimestamp(moment.endSeconds)}`;
           const selected = activeMoment?.id === moment.id;
-          return <button
-            key={moment.id}
-            type="button"
-            disabled={disabled}
-            aria-pressed={selected}
-            className={`grid w-full cursor-pointer gap-1 rounded-lg border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-primary bg-accent/60' : 'border-border bg-background hover:bg-muted/60'}`}
-            onClick={() => onSourceChange(selected ? { focus: source.focus === moment.title ? '' : source.focus, start: '', end: '' } : { focus: moment.title, start, end, exactStart: moment.startSeconds, exactEnd: moment.endSeconds })}
-          >
-            <span className="flex items-baseline justify-between gap-3">
-              <strong className="text-sm font-medium text-foreground">{moment.title}</strong>
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{rangeLabel} · {Math.round(moment.endSeconds - moment.startSeconds)}s</span>
+          return <button key={moment.id} type="button" disabled={disabled} aria-pressed={selected}
+            className={cn('relative grid w-full cursor-pointer gap-1 rounded-lg border border-solid px-3.5 py-2.5 text-left font-[inherit] transition-[background-color,border-color] duration-[var(--motion-control)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+              selected ? 'border-primary bg-primary-tint' : 'border-border-soft bg-surface hover:border-border-hover hover:bg-surface-hover')}
+            onClick={() => onSourceChange(selected ? { focus: source.focus === moment.title ? '' : source.focus, start: '', end: '' } : { focus: moment.title, start, end, exactStart: moment.startSeconds, exactEnd: moment.endSeconds })}>
+            <span className="flex items-baseline justify-between gap-3 max-sm:flex-col max-sm:gap-0.5">
+              <strong className="text-ui font-medium text-ink">{moment.title}</strong>
+              <span className={cn('shrink-0 font-mono text-mono tabular-nums', selected ? 'text-primary' : 'text-muted-foreground')}>{rangeLabel(moment.startSeconds, moment.endSeconds)} · {Math.round(moment.endSeconds - moment.startSeconds)}s</span>
             </span>
-            <span className="text-xs leading-relaxed text-muted-foreground">{moment.summary}</span>
+            {moment.summary && <span className="text-label text-muted-foreground max-sm:hidden">{moment.summary}</span>}
+            {selected && <Icon name="circle-check" size={16} className="absolute top-2.5 right-3 text-primary sm:hidden" />}
           </button>;
         })}
       </div>
     </section>}
-    <Field>
-      <FieldLabel htmlFor={`focus-${format}`}>Focus <span className="font-normal text-muted-foreground">Optional</span></FieldLabel>
-      <Textarea
-        id={`focus-${format}`}
-        value={source.focus}
-        maxLength={options.focusMaxCharacters}
-        disabled={disabled}
-        rows={2}
-        placeholder="e.g. The advice on finding your first customers"
-        onChange={e => onSourceChange({ ...source, focus: e.target.value })}
-      />
-    </Field>
-    <details key={format} className="creation-disclosure border-b border-border" open={windowOpen} onToggle={event => setWindowOpen(event.currentTarget.open)}>
-      <summary>
-        <span>Use part of the source<small className="tabular-nums">{source.start || source.end ? `${source.start || '…'}–${source.end || '…'}` : 'Full source'}</small></span>
-        <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
-      </summary>
-      <fieldset disabled={disabled} className="grid min-w-0 gap-3 border-0 p-0 pt-3">
-        <legend className="sr-only">Source window (optional)</legend>
-        <div className="grid grid-cols-2 gap-3">
-          {(['start', 'end'] as const).map(key => <Field key={key}>
-            <FieldLabel htmlFor={`${format}-${key}`}>{key === 'start' ? 'Start' : 'End'} time</FieldLabel>
-            <Input
-              id={`${format}-${key}`}
-              type="text"
-              placeholder={key === 'start' ? '0:00' : '1:30'}
-              value={source[key]}
-              onChange={e => onSourceChange({ ...source, [key]: e.target.value, [key === 'start' ? 'exactStart' : 'exactEnd']: undefined })}
-              aria-describedby={`${format}-window-hint`}
-            />
-          </Field>)}
-        </div>
-        <FieldDescription id={`${format}-window-hint`}>
-          Enter both times as mm:ss (e.g. 1:30) or seconds, or leave both empty to use the full source.
-          {format === 'short_videos' ? ` Video windows must span at least ${minVideoWindowSeconds} seconds.` : ' Only material inside this interval will be used.'}
-        </FieldDescription>
-      </fieldset>
-    </details>
-
+    {rows}
+    {clip ? <DisclosureRow label="Customize focus & clip window" value={windowValue} open={windowOpen} onToggle={setWindowOpen}>
+      <div className="grid gap-4">{focusField}{windowFields}</div>
+    </DisclosureRow> : <>
+      <div className="border-0 border-b border-solid border-border-soft py-3">{focusField}</div>
+      <DisclosureRow label="Source range" value={windowValue} open={windowOpen} onToggle={setWindowOpen}>{windowFields}</DisclosureRow>
+    </>}
   </div>;
 }
 

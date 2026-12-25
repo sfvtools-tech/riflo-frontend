@@ -1,0 +1,196 @@
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SkeletonBlock } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { errorMessage, isAbortError, type StudioApi } from "../../../shared/api/client";
+import { Icon } from "../../../shared/ui/Icon";
+import type { Output } from "../generation-response";
+import { buildPdf, carouselFormats, type CarouselFormat } from "./export";
+import { ViewerFrame, saveBlob, usePrivateAsset, type Notice, type ViewerProps } from "./shared";
+
+type Asset = NonNullable<Output["assets"]>[number];
+
+async function jpegPage(blob: Blob) {
+  const jpeg = await convert(blob, "jpg");
+  const bitmap = await createImageBitmap(blob);
+  const page = { jpeg: new Uint8Array(await jpeg.arrayBuffer()), width: bitmap.width, height: bitmap.height };
+  bitmap.close();
+  return page;
+}
+
+/** Client-side conversion of a private PNG slide. */
+async function convert(png: Blob, format: CarouselFormat): Promise<Blob> {
+  if (format === "png") return png;
+  if (format === "pdf") return new Blob([buildPdf([await jpegPage(png)]) as BlobPart], { type: "application/pdf" });
+  const bitmap = await createImageBitmap(png);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const context = canvas.getContext("2d")!;
+  if (format === "jpg") { context.fillStyle = "white"; context.fillRect(0, 0, canvas.width, canvas.height); }
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const mime = carouselFormats.find(item => item.value === format)!.mime;
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("This browser could not convert the slide.")), mime, 0.92));
+}
+
+const extension = (format: CarouselFormat) => format;
+
+export function CarouselFormatPicker({ value, onChange }: { value: CarouselFormat; onChange: (value: CarouselFormat) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  return (
+    <div ref={root} className="relative">
+      <Button variant="outline" size="compact" aria-haspopup="listbox" aria-expanded={open} aria-label={`Export format: ${value.toUpperCase()}`} className="font-mono text-mono max-md:h-10" onClick={() => setOpen(current => !current)}>
+        {carouselFormats.find(item => item.value === value)!.label}<Icon name="chevron-down" size={12} />
+      </Button>
+      {open && (
+        <ul role="listbox" aria-label="Export format" className="absolute top-full right-0 z-20 m-0 mt-1 flex w-48 list-none flex-col rounded-md border border-solid border-border-soft bg-surface p-1 shadow-[var(--elev-2)] max-md:top-auto max-md:right-auto max-md:bottom-full max-md:left-0 max-md:mb-1">
+          {carouselFormats.map(item => (
+            <li key={item.value} role="option" aria-selected={item.value === value}>
+              <button type="button" onClick={() => { onChange(item.value); setOpen(false); }}
+                className={cn("flex w-full cursor-pointer items-center gap-2 rounded-sm border-0 px-2.5 py-1.5 text-left font-[inherit] outline-none hover:bg-subtle focus-visible:bg-subtle", item.value === value ? "bg-primary-tint" : "bg-transparent")}>
+                <span className="flex-1">
+                  <span className="block font-mono text-mono font-medium text-ink">{item.label}</span>
+                  <span className="block text-caption text-muted-foreground">{item.detail}</span>
+                </span>
+                {item.value === value && <Icon name="check" size={14} className="text-primary" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Slide({ api, asset, index, total, expiresAt, format, setNotice, className }: {
+  api: StudioApi; asset: Asset; index: number; total: number; expiresAt: string;
+  format: CarouselFormat; setNotice: (notice: Notice) => void; className?: string;
+}) {
+  const { url, blob, error, retry } = usePrivateAsset(api, asset.downloadPath, asset.contentType, expiresAt);
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    if (!blob) return;
+    setBusy(true);
+    try { saveBlob(await convert(blob, format), `${asset.id}.${extension(format)}`); }
+    catch (cause) { setNotice({ message: errorMessage(cause), tone: "error" }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <figure className={cn("m-0 flex min-w-0 flex-col gap-2", className)}>
+      <div className="relative aspect-square overflow-hidden rounded-lg border border-solid border-border-soft bg-subtle">
+        {error ? (
+          <div role="alert" className="grid h-full place-content-center gap-2 p-4 text-center text-label text-muted-foreground">
+            <p className="m-0">{error}</p>
+            <Button variant="outline" size="compact" className="mx-auto" onClick={retry}>Retry</Button>
+          </div>
+        ) : !url ? (
+          <><SkeletonBlock kind="card" className="h-full rounded-none" /><span className="sr-only" role="status">Opening private file</span></>
+        ) : (
+          <img src={url} alt={`Slide ${index + 1} of ${total}`} className="block size-full object-cover" />
+        )}
+      </div>
+      <figcaption className="flex items-center justify-between gap-2 text-label text-muted-foreground max-md:hidden">
+        <span>Slide {index + 1}</span>
+        <Button variant="ghost" size="icon-sm" disabled={!blob || busy} aria-label={`Download slide ${index + 1}`} onClick={() => void download()}><Icon name="download" size={14} /></Button>
+      </figcaption>
+    </figure>
+  );
+}
+
+/** CA-1 grid, CA-3 strip, and a swipe deck on mobile. */
+export function CarouselViewer({ api, output }: ViewerProps) {
+  const assets = output.assets ?? [];
+  const [layout, setLayout] = useState<"grid" | "strip">("grid");
+  const [format, setFormat] = useState<CarouselFormat>("png");
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const operation = useRef<AbortController | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => () => operation.current?.abort(), [output.id]);
+  useEffect(() => { setNotice(null); setCurrent(0); }, [output.id]);
+  async function downloadAll(only?: number) {
+    if (operation.current || Date.parse(output.expiresAt) <= Date.now()) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const chosen = only === undefined ? assets : assets.slice(only, only + 1);
+      const blobs: Blob[] = [];
+      for (const asset of chosen) blobs.push(await api.blob(asset.downloadPath, asset.contentType, controller.signal));
+      if (controller.signal.aborted) return;
+      if (format === "pdf") {
+        const pages = [];
+        for (const blob of blobs) pages.push(await jpegPage(blob));
+        saveBlob(new Blob([buildPdf(pages) as BlobPart], { type: "application/pdf" }), `${only === undefined ? "carousel" : chosen[0]!.id}.pdf`);
+      } else {
+        for (const [index, blob] of blobs.entries()) saveBlob(await convert(blob, format), `${chosen[index]!.id}.${extension(format)}`);
+      }
+      setNotice({ message: "Download started", tone: "success" });
+    } catch (cause) {
+      if (!isAbortError(cause, controller.signal)) setNotice({ message: errorMessage(cause), tone: "error" });
+    } finally {
+      if (operation.current === controller) { operation.current = null; setBusy(false); }
+    }
+  }
+  function onScroll() {
+    const node = strip.current;
+    const first = node?.firstElementChild as HTMLElement | null;
+    if (!node || !first) return;
+    setCurrent(Math.min(assets.length - 1, Math.round(node.scrollLeft / (first.offsetWidth + 16))));
+  }
+  function step(direction: number) {
+    const node = strip.current;
+    const first = node?.firstElementChild as HTMLElement | null;
+    if (node && first) node.scrollBy({ left: direction * (first.offsetWidth + 16), behavior: "smooth" });
+  }
+  const toolbar = <>
+    <SegmentedControl label="Slide layout" className="h-8 max-md:hidden" value={layout} onChange={setLayout} options={[
+      { value: "grid", label: <><Icon name="grid" size={14} /><span className="sr-only">Grid</span></> },
+      { value: "strip", label: <><Icon name="columns" size={14} /><span className="sr-only">Strip</span></> },
+    ]} />
+    <CarouselFormatPicker value={format} onChange={setFormat} />
+    <Button size="compact" variant="outline" disabled={busy || !assets.length} onClick={() => void downloadAll()}
+      className="border-primary/40 bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint max-md:h-10 max-md:flex-1 max-md:border-transparent max-md:bg-primary max-md:text-primary-foreground">
+      <Icon name="download" />{busy ? "Preparing" : "Download all"}
+    </Button>
+    <Button variant="outline" size="icon" className="md:hidden max-md:size-10" disabled={busy} aria-label={`Download slide ${current + 1}`} onClick={() => void downloadAll(current)}><Icon name="download" /></Button>
+  </>;
+  const stripLayout = layout === "strip";
+  return (
+    <ViewerFrame label="Carousel" meta={`${assets.length} slides`} notice={notice} output={output} wide actions={toolbar}>
+      <div ref={strip} onScroll={onScroll} className={cn(
+        "flex snap-x snap-mandatory gap-4 overflow-x-auto [scrollbar-width:none] max-md:-mr-4 max-md:pr-4",
+        stripLayout ? "md:pb-2" : "md:grid md:grid-cols-2 md:overflow-visible lg:grid-cols-3",
+      )}>
+        {assets.map((asset, index) => (
+          <Slide key={asset.id} api={api} asset={asset} index={index} total={assets.length} expiresAt={output.expiresAt} format={format} setNotice={setNotice}
+            className={cn("w-[82%] shrink-0 snap-start", stripLayout ? "md:w-[300px]" : "md:w-auto")} />
+        ))}
+      </div>
+      {stripLayout && <div className="flex items-center gap-3 max-md:hidden">
+        <div className="h-1 w-28 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full bg-primary transition-[width] duration-[var(--motion-content)]" style={{ width: `${((current + 1) / Math.max(1, assets.length)) * 100}%` }} /></div>
+        <span className="flex-1 font-mono text-mono text-muted-foreground">Slide {current + 1} of {assets.length}</span>
+        <Button variant="outline" size="icon-sm" className="rounded-full" aria-label="Previous slide" disabled={current === 0} onClick={() => step(-1)}><Icon name="chevron-left" /></Button>
+        <Button variant="outline" size="icon-sm" className="rounded-full" aria-label="Next slide" disabled={current >= assets.length - 1} onClick={() => step(1)}><Icon name="chevron-right" /></Button>
+      </div>}
+      <div className="flex items-center justify-between md:hidden">
+        <span className="font-mono text-mono text-muted-foreground" aria-live="polite">Slide {current + 1} of {assets.length}</span>
+        <span aria-hidden="true" className="flex gap-1">{assets.map((asset, index) => <span key={asset.id} className={cn("size-1.5 rounded-full", index === current ? "bg-ink" : "bg-border")} />)}</span>
+      </div>
+    </ViewerFrame>
+  );
+}

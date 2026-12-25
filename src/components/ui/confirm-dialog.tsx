@@ -2,7 +2,7 @@ import * as React from "react"
 import { Button } from "./button"
 
 // Desktop: 420px centred modal. Mobile: bottom sheet with a grabber and stacked full-width actions.
-export function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel = "Cancel", destructive = false, busy = false, onConfirm, onCancel }: {
+export function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel = "Cancel", destructive = false, busy = false, canConfirm = true, onConfirm, onCancel }: {
   open: boolean
   title: string
   description?: React.ReactNode
@@ -10,6 +10,8 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
   cancelLabel?: string
   destructive?: boolean
   busy?: boolean
+  /** Hide the confirm action when it cannot succeed; cancel stays. */
+  canConfirm?: boolean
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -33,11 +35,11 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
         <span aria-hidden="true" className="mx-auto h-1 w-9 rounded-full bg-border-hover md:hidden" />
         <div className="flex flex-col gap-2">
           <h2 id={titleId} className="m-0 text-heading-lg font-semibold">{title}</h2>
-          {description && <p className="m-0 text-body-sm text-muted-foreground">{description}</p>}
+          {description && <div className="m-0 text-body-sm text-muted-foreground">{description}</div>}
         </div>
         <div className="flex flex-col-reverse gap-2.5 md:flex-row md:justify-end">
           <Button variant="outline" className="max-md:w-full" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
-          <Button variant={destructive ? "destructive" : "default"} className="max-md:w-full" disabled={busy} onClick={onConfirm}>{confirmLabel}</Button>
+          {canConfirm && <Button variant={destructive ? "destructive" : "default"} className="max-md:w-full" disabled={busy} onClick={onConfirm}>{confirmLabel}</Button>}
         </div>
       </div>
     </dialog>

@@ -15,10 +15,10 @@ export type FormatMeta = {
 export const formatMeta = {
   x_posts: { label: "X posts", singularLabel: "X post", icon: "message" },
   linkedin_posts: { label: "LinkedIn posts", singularLabel: "LinkedIn post", icon: "briefcase" },
-  blogs: { label: "Blog", singularLabel: "Blog", icon: "article" },
+  blogs: { label: "Article", singularLabel: "Article", icon: "article" },
   newsletters: { label: "Newsletter", singularLabel: "Newsletter", icon: "mail" },
   carousels: { label: "Carousel", singularLabel: "Carousel", icon: "slides" },
-  short_videos: { label: "Short video", singularLabel: "Short video", icon: "video" },
+  short_videos: { label: "Clip", singularLabel: "Clip", icon: "video" },
 } as const satisfies Record<string, FormatMeta>;
 
 export type Format = keyof typeof formatMeta;

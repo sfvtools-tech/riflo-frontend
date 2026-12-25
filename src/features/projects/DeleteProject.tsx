@@ -1,15 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { cn } from "@/lib/utils";
 import { navigate } from "../../app/navigation";
 import { ApiError, errorMessage, isAbortError, type StudioApi } from "../../shared/api/client";
 import { isRecord } from "../../shared/lib/validate";
-import type { Project } from "./project-response";
+import { Icon } from "../../shared/ui/Icon";
+import { sourceLabel, type Project } from "./project-response";
 
-export function DeleteProject({ api, project }: { api: StudioApi; project: Project | null }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const confirm = useRef<HTMLButtonElement>(null);
+export function DeleteProject({ api, project, className }: { api: StudioApi; project: Project | null; className?: string }) {
   const [selected, setSelected] = useState<Project | null>(null);
   const target = selected ?? project;
   const operation = useRef<AbortController | null>(null);
@@ -17,22 +16,6 @@ export function DeleteProject({ api, project }: { api: StudioApi; project: Proje
   const [error, setError] = useState("");
   const [setupRequired, setSetupRequired] = useState(false);
   useEffect(() => () => operation.current?.abort(), []);
-  useLayoutEffect(() => {
-    if (!selected) return;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = overflow; };
-  }, [selected]);
-  useEffect(() => {
-    if (!busy) {
-      if (error) (setupRequired ? cancel : confirm).current?.focus();
-      return;
-    }
-    dialog.current?.focus();
-    const preventEscape = (event: KeyboardEvent) => { if (event.key === "Escape") event.preventDefault(); };
-    document.addEventListener("keydown", preventEscape);
-    return () => document.removeEventListener("keydown", preventEscape);
-  }, [busy, error, setupRequired]);
 
   async function remove() {
     if (operation.current || !target || setupRequired) return;
@@ -59,30 +42,27 @@ export function DeleteProject({ api, project }: { api: StudioApi; project: Proje
   }
 
   return <>
-    {project && <Button ref={trigger} aria-haspopup="dialog" variant="destructive-subtle" onClick={() => {
+    {project && <Button aria-haspopup="dialog" variant="destructive-subtle" className={cn("gap-2", className)} onClick={() => {
       setSelected(project);
       setSetupRequired(false);
       setError("");
-      dialog.current?.showModal();
-      cancel.current?.focus();
-    }}>Delete project</Button>}
-    <dialog ref={dialog} tabIndex={-1} aria-labelledby="delete-project-title" aria-describedby="delete-project-description" className="project-delete-dialog m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl bg-background p-6 text-foreground"
-      onClick={event => {
-        if (operation.current || event.target !== event.currentTarget) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.current?.close();
-      }}
-      onCancel={event => { if (operation.current) event.preventDefault(); }}
-      onClose={() => { setSelected(null); trigger.current?.focus(); }}>
-      <h2 id="delete-project-title" className="text-2xl">Delete this project?</h2>
-      <p className="mt-4 break-words text-sm font-medium">{target?.source.name}</p>
-      <p id="delete-project-description" className="mt-3 text-sm leading-6 text-muted-foreground">This removes the project and its saved content from Riflo. Your original Google Drive or YouTube video stays unchanged.</p>
-      {error && <p className="mt-4 text-sm leading-6 text-destructive" role="alert">{error}</p>}
-      <p className="sr-only" role="status">{busy ? "Deleting project…" : ""}</p>
-      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end" aria-busy={busy}>
-        <Button ref={cancel} variant="outline" disabled={busy} onClick={() => dialog.current?.close()}>{setupRequired ? "Close" : "Cancel"}</Button>
-        {!setupRequired && <Button ref={confirm} variant="destructive" disabled={busy} onClick={remove}>{busy ? "Deleting…" : error ? "Retry deletion" : "Delete project"}</Button>}
-      </div>
-    </dialog>
+    }}><Icon name="trash" />Delete project</Button>}
+    <ConfirmDialog
+      open={!!selected}
+      destructive
+      busy={busy}
+      canConfirm={!setupRequired}
+      title="Delete project?"
+      description={<>
+        <p className="m-0 font-medium break-words text-ink">{target?.source.name}</p>
+        <p className="mt-2 mb-0">This permanently removes the project and its saved drafts from Riflo. Your original video stays untouched in {target ? sourceLabel(target.source) : "its source"}.</p>
+        {error && <p className="mt-3 mb-0 text-destructive" role="alert">{error}</p>}
+        <span className="sr-only" role="status">{busy ? "Deleting project" : ""}</span>
+      </>}
+      cancelLabel={setupRequired ? "Close" : "Cancel"}
+      confirmLabel={busy ? "Deleting…" : error ? "Retry deletion" : "Delete project"}
+      onCancel={() => { if (!operation.current) setSelected(null); }}
+      onConfirm={() => void remove()}
+    />
   </>;
 }
