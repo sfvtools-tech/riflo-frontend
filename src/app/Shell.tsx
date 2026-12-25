@@ -6,7 +6,7 @@ import { BrandLockup } from "../shared/ui/Brand";
 import { Icon, type IconName } from "../shared/ui/Icon";
 import type { StudioApi } from "../shared/api/client";
 import { readProjects } from "../features/projects/project-response";
-import { readUsage } from "../features/account/usage-response";
+import { preloadUsage, readUsage } from "../features/account/usage-response";
 import { requestImport } from "./navigation";
 import type { Route } from "./routes";
 
@@ -22,10 +22,15 @@ const COLLAPSED_KEY = "riflo:sidebar-collapsed";
 type Account = { identity?: string; email?: string; photoURL?: string; logout?: () => Promise<void>; busy?: boolean };
 type ShellProps = Account & { api: StudioApi; route: Route; projectId?: string; path: string; children: ReactNode };
 
-/** Reads cached display snapshots only; pages own every request. */
-function useShellData(api: StudioApi) {
+/** Reads cached display snapshots; only a quiet usage preload on account routes (never project routes). */
+function useShellData(api: StudioApi, route: Route) {
   const [, refresh] = useReducer((value: number) => value + 1, 0);
   useEffect(() => api.onSnapshot(refresh), [api]);
+  useEffect(() => {
+    const controller = new AbortController();
+    preloadUsage(api, route, controller.signal);
+    return () => controller.abort();
+  }, [api, route]);
   const recents = (api.snapshot("/v1/projects", readProjects) ?? []).slice(0, 4);
   const usage = api.snapshot("/v1/usage", readUsage);
   const credits = usage?.accounting?.mode === "shared_credits"
@@ -35,7 +40,7 @@ function useShellData(api: StudioApi) {
 }
 
 export function Shell({ api, route, projectId, path, children, ...account }: ShellProps) {
-  const { recents, credits } = useShellData(api);
+  const { recents, credits } = useShellData(api, route);
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
   });
