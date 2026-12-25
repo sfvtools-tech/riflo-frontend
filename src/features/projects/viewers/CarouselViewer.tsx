@@ -173,7 +173,7 @@ export function CarouselViewer({ api, output }: ViewerProps) {
   return (
     <ViewerFrame label="Carousel" meta={`${assets.length} slides`} notice={notice} output={output} wide actions={toolbar}>
       <div ref={strip} onScroll={onScroll} className={cn(
-        "flex snap-x snap-mandatory gap-4 overflow-x-auto [scrollbar-width:none] max-md:-mr-4 max-md:pr-4",
+        "flex snap-x snap-mandatory gap-4 overflow-x-auto [scrollbar-width:none] max-md:-mr-3 max-md:pr-3",
         stripLayout ? "md:pb-2" : "md:grid md:grid-cols-2 md:overflow-visible lg:grid-cols-3",
       )}>
         {assets.map((asset, index) => (

@@ -15,7 +15,14 @@ export function DeleteProject({ api, project, className }: { api: StudioApi; pro
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [setupRequired, setSetupRequired] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   useEffect(() => () => operation.current?.abort(), []);
+  // Runs after ConfirmDialog closes its native dialog, so focus returns to the trigger.
+  useEffect(() => {
+    if (wasOpen.current && !selected) trigger.current?.focus();
+    wasOpen.current = !!selected;
+  }, [selected]);
 
   async function remove() {
     if (operation.current || !target || setupRequired) return;
@@ -42,7 +49,7 @@ export function DeleteProject({ api, project, className }: { api: StudioApi; pro
   }
 
   return <>
-    {project && <Button aria-haspopup="dialog" variant="destructive-subtle" className={cn("gap-2", className)} onClick={() => {
+    {project && <Button ref={trigger} aria-haspopup="dialog" variant="destructive-subtle" className={cn("gap-2", className)} onClick={() => {
       setSelected(project);
       setSetupRequired(false);
       setError("");

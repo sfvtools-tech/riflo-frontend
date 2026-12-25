@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { pluralize } from "../../../shared/lib/format";
 import { Icon, type IconName } from "../../../shared/ui/Icon";
 import { outputThread, threadPostText } from "../generation-response";
 import { ActionButton, Avatar, ViewerFrame, card, useAuthor, useTextActions, type ViewerProps } from "./shared";
@@ -89,7 +90,7 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
   }
   const total = thread.posts.length;
   return (
-    <ViewerFrame label="X thread" meta={`${total} posts`} notice={notice} output={output} actions={actions}>
+    <ViewerFrame label="X thread" meta={pluralize(total, "post")} notice={notice} output={output} actions={actions}>
       <div className="relative md:pr-[76px]">
         <ol className={`${card} m-0 list-none p-4`} aria-label="Thread posts">
           {thread.posts.map((_, index) => {
