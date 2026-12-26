@@ -646,13 +646,15 @@ svg.generation-feedback-symbol { border: 0; }
 @media (forced-colors: active) { .sheet i, .sheets-reel i { background: CanvasText; } }
 @container (max-width: 520px) { .sheet b span { display: none; } }
 
-/* Sign-in: theme paper warming toward the signal art (Figma 01 Sign-in). */
-.signin { background: linear-gradient(110deg, var(--paper) 35%, color-mix(in srgb, var(--subtle) 75%, var(--paper))); }
-[data-theme="dark"] .signin { background: linear-gradient(110deg, var(--paper) 30%, var(--story)); }
-.signin-waves { position: absolute; z-index: -1; pointer-events: none; left: -4%; bottom: 7%; width: 112%; height: 40%; }
-@media (min-width: 900px) { .signin-waves { left: 0; top: 24%; bottom: auto; width: 100%; height: 56%; } }
-[data-theme="dark"] .signin-waves .core { stroke: var(--ink); }
-@media (forced-colors: active) { .signin-waves { display: none; } }
+/* Sign-in (Figma 01 Sign-in): token atmosphere, verbatim silk SVG, legibility aura between silk and column. */
+.signin { background: var(--signin-bg-mobile); }
+.signin-aura { display: none; }
+@media (min-width: 900px) {
+  .signin { background: var(--signin-bg-desktop); }
+  .signin-aura { display: block; position: absolute; left: -8%; top: 8%; width: 57%; height: 84%; background: var(--signin-aura); pointer-events: none; }
+  [data-theme="dark"] .signin-aura { left: -10%; top: 7%; width: 58%; height: 86%; }
+}
+@media (forced-colors: active) { .signin-silk, .signin-aura { display: none; } }
 
 /* Project posters until real thumbnails ship: a token tint over the media ground. */
 .poster { --tone: var(--primary); background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 42%, var(--media)), var(--media) 78%); color: color-mix(in srgb, var(--tone) 45%, var(--on-story)); }

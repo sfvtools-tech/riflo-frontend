@@ -5,33 +5,17 @@ import { Icon } from "../../shared/ui/Icon";
 
 import { useSession } from "../../shared/auth/session";
 
-// Figma signal art: a single thread that fans into a wave. Copper core, blue edges.
-const LINES = 44;
-const wave = Array.from({ length: LINES }, (_, i) => {
-  const offset = i / (LINES - 1) - 0.5;
-  const points: string[] = [];
-  for (let step = 0; step <= 96; step++) {
-    const t = step / 96;
-    const swell = t * t * (3 - 2 * t);
-    const y = 50 + Math.sin(t * 7.2 - 2.6 + offset * 0.9) * 18 * swell + offset * 64 * swell;
-    points.push(`${(t * 100).toFixed(2)} ${y.toFixed(2)}`);
-  }
-  const core = Math.abs(offset) < 0.12;
-  return {
-    d: `M${points.join("L")}`,
-    stroke: core || Math.abs(offset) < 0.24 ? "var(--editorial)" : "var(--primary)",
-    opacity: core ? 0.9 : Math.max(0.12, 0.55 - Math.abs(offset)),
-    core,
-  };
-});
-
-function SignalWaves() {
+// Verbatim Figma silk exports; desktop is a 1440x900 full bleed, mobile a 390x340 band near the bottom.
+const silk = "signin-silk pointer-events-none absolute select-none";
+function Silk() {
   return (
-    <svg className="signin-waves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      {wave.map(line => (
-        <path key={line.d} className={line.core ? "core" : undefined} d={line.d} fill="none" stroke={line.stroke} strokeOpacity={line.opacity} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      ))}
-    </svg>
+    <>
+      <img className={`${silk} inset-x-0 bottom-[6svh] h-auto w-full dark:hidden min-[900px]:hidden`} src="/signin-silk-mobile-light.svg" alt="" aria-hidden="true" width={390} height={340} />
+      <img className={`${silk} inset-x-0 bottom-[6svh] hidden h-auto w-full dark:block min-[900px]:hidden min-[900px]:dark:hidden`} src="/signin-silk-mobile-dark.svg" alt="" aria-hidden="true" width={390} height={340} />
+      <img className={`${silk} inset-0 hidden size-full object-cover object-center min-[900px]:block min-[900px]:dark:hidden`} src="/signin-silk-desktop-light.svg" alt="" aria-hidden="true" width={1440} height={900} />
+      <img className={`${silk} inset-0 hidden size-full object-cover object-center min-[900px]:dark:block`} src="/signin-silk-desktop-dark.svg" alt="" aria-hidden="true" width={1440} height={900} />
+      <div className="signin-aura" aria-hidden="true" />
+    </>
   );
 }
 
@@ -41,21 +25,23 @@ export function SignIn() {
     document.title = "Riflo";
   }, []);
   return (
-    <main className="signin relative isolate flex min-h-svh flex-col overflow-hidden px-6 pt-6 pb-6 min-[900px]:px-[clamp(48px,7vw,140px)] min-[900px]:pt-10 min-[900px]:pb-8">
-      <SignalWaves />
-      <a className="brand-link gap-2 text-ink" href="/" aria-label="Riflo home">
+    <main className="signin relative isolate flex min-h-svh flex-col overflow-hidden px-6 pt-[47px] pb-6 min-[900px]:px-[clamp(48px,7.2vw,104px)]">
+      <Silk />
+      {/* pt-[47px]: the 44px brand tap target centres the 26px lockup at Figma y=69. */}
+      <a className="brand-link relative gap-2 text-ink" href="/" aria-label="Riflo home">
         <Icon name="feather" size={20} className="text-editorial" />
-        <span className="font-display text-[22px] leading-none min-[900px]:text-[18px]">Riflo</span>
+        <span className="font-display text-[22px] leading-[26px]">Riflo</span>
       </a>
-      <div className="signin-inner w-full max-w-[342px] pt-[18svh] pb-10 min-[900px]:my-auto min-[900px]:max-w-[380px] min-[900px]:pt-0">
-        <span aria-hidden="true" className="block h-0.5 w-6 rounded-full bg-editorial" />
-        <h1 className="mt-6 font-display text-hero text-ink">
+      {/* Desktop silk is object-cover centred with its incoming thread at y=519 of 900; the button centre sits 197px into the column. */}
+      <div className="signin-inner relative mt-[15svh] w-full max-w-[342px] pb-10 min-[900px]:absolute min-[900px]:top-[calc(50%+max(100vw*69/1440,100svh*69/900)-197px)] min-[900px]:mt-0 min-[900px]:w-[440px] min-[900px]:max-w-full min-[900px]:pb-0">
+        <span aria-hidden="true" className="block h-[2px] w-7 rounded-full bg-editorial min-[900px]:w-8" />
+        <h1 className="mt-[22px] font-display text-[36px] leading-[42px] tracking-[-0.015em] text-ink min-[900px]:mt-5 min-[900px]:text-[54px] min-[900px]:leading-[60px]">
           One recording.
           <br />
           More to say<span className="text-editorial">.</span>
         </h1>
         <Button
-          className="google-button mt-6 w-full gap-2.5 md:h-11 aria-disabled:cursor-progress min-[900px]:mt-7"
+          className="google-button mt-[22px] h-[46px] w-full gap-2.5 rounded-[8px] text-[14px] font-medium md:h-[46px] aria-disabled:cursor-progress min-[900px]:mt-8 min-[900px]:w-[380px] min-[900px]:max-w-full"
           type="button"
           aria-busy={session.busy}
           aria-disabled={session.busy}
@@ -66,18 +52,18 @@ export function SignIn() {
           {session.busy ? (
             <Icon name="loader" className="animate-spin motion-reduce:animate-none" />
           ) : (
-            <span className="grid size-5 place-items-center rounded-full bg-surface">
-              <img className="h-3 w-auto" src="/google-g.png" alt="" width={70} height={72} />
+            <span className="grid size-[22px] place-items-center rounded-full bg-[var(--google-badge-bg)]">
+              <img className="h-[14px] w-auto" src="/google-g.png" alt="" width={70} height={72} />
             </span>
           )}
           {session.busy ? "Opening Google..." : "Continue with Google"}
         </Button>
         {session.error && (
-          <InlineNoticeBanner tone="danger" className="mt-3">
+          <InlineNoticeBanner tone="danger" className="mt-3.5 w-full min-[900px]:w-[380px]">
             <span className="text-destructive">{session.error}</span>
           </InlineNoticeBanner>
         )}
-        <p id="signin-status" className="mt-3 text-label text-muted-foreground text-pretty" role="status">
+        <p id="signin-status" className={session.busy ? "mt-3 text-ui text-muted-foreground text-pretty min-[900px]:w-[380px]" : "sr-only"} role="status">
           {session.busy
             ? "Finish signing in in the Google window. If you can't see it, check behind this one."
             : "Signing in doesn't connect Google Drive. You connect it later and choose which videos Riflo can see."}
