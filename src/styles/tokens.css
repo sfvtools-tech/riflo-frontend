@@ -71,6 +71,9 @@
   --google-badge-bg: #ffffff;
   --signin-bg-desktop: linear-gradient(90deg, #f8f6f2 0%, #f5f1e9 42%, #ebe3d5 100%);
   --signin-bg-mobile: linear-gradient(180deg, #f8f6f2 0%, #f5f1e8 52%, #eae1d2 100%);
+  --signin-error-text: var(--error);
+  --signin-button-shadow: 0 1px 2px #00000014, 0 8px 20px -4px #076b883d;
+  --signin-button-shadow-mobile: 0 6px 16px -4px #076b8838;
   --signin-aura: radial-gradient(closest-side, rgba(248,246,242,0.94) 0%, rgba(248,246,242,0.72) 62%, rgba(248,246,242,0) 100%);
   --display: "Calistoga", Georgia, serif;
   --body: "Inter Variable", "Inter", Arial, sans-serif;
@@ -188,6 +191,9 @@
   /* Sign-in kingfisher night (Figma 5:57 desktop, 243:7734 mobile). Mobile glow centres are Figma's flipped transform read top-down. */
   --signin-bg-desktop: radial-gradient(52% 48% at 68% 48%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.09) 50%, rgba(163,72,23,0) 100%), radial-gradient(95% 90% at 81% 57%, rgba(19,69,85,0.78) 0%, rgba(11,42,52,0.45) 50%, rgba(6,17,22,0) 100%), #071419;
   --signin-bg-mobile: radial-gradient(75% 45% at 50% 32%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.09) 50%, rgba(163,72,23,0) 100%), radial-gradient(110% 70% at 50% 37%, rgba(19,69,85,0.78) 0%, rgba(11,42,52,0.45) 50%, rgba(6,17,22,0) 100%), #071419;
+  --signin-error-text: #fca59b;
+  --signin-button-shadow: 0 1px 2px #00000014, 0 8px 20px -4px #7dd4ed33;
+  --signin-button-shadow-mobile: var(--signin-button-shadow);
   --signin-aura: radial-gradient(closest-side, rgba(11,22,27,0.90) 0%, rgba(11,22,27,0.64) 62%, rgba(11,22,27,0) 100%);
   color-scheme: dark;
 }

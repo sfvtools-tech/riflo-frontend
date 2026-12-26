@@ -22,7 +22,7 @@ export function InlineNoticeBanner({ tone = "info", action, children, className,
       className={cn("flex items-start gap-2.5 rounded-lg border border-solid px-3.5 py-3", box, className)}
       {...props}
     >
-      <span className="mt-px"><Icon name={icon} /></span>
+      <span className="flex h-[18px] items-center"><Icon name={icon} /></span>
       <div className="min-w-0 flex-1 text-ui text-ink">{children}</div>
       {action && <div className="shrink-0 text-ui font-medium">{action}</div>}
     </div>
