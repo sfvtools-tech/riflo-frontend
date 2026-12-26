@@ -1,10 +1,11 @@
-import { Button } from "@/components/ui/button";
+import { Button, tapArea } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
 import { useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
+import { LoadErrorState, systemActionClass } from "../../shared/ui/Patterns";
 import { navigate, takeImportRequest } from "../../app/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../shared/ui/Icon";
@@ -35,6 +36,12 @@ const filters: readonly (readonly [Filter, string])[] = [
   ["progress", "In progress"],
   ["attention", "Needs attention"],
 ];
+// Figma 302:6759 covers Needs attention; the other filters follow the same shape.
+const emptyFilter: Record<Exclude<Filter, "all">, readonly [string, string]> = {
+  ready: ["No projects are ready yet", "Projects show up here once their transcript is ready."],
+  progress: ["No projects in progress", "Nothing is importing or transcribing right now."],
+  attention: ["No projects need attention", "All of your projects are ready or in progress."],
+};
 
 export function ProjectLibrary({
   api,
@@ -141,22 +148,28 @@ export function ProjectLibrary({
     (filter === "all" || projectFilter(project) === filter) &&
     (!needle || project.source.name.toLocaleLowerCase().includes(needle)),
   ) ?? [];
+  const emptyLibrary = projects?.length === 0;
+  const loadFailed = !projects && !!error;
+  const launcher = (className?: string) => (
+    <Button
+      ref={importToggle}
+      className={className}
+      aria-expanded={adding}
+      aria-controls="project-import"
+      disabled={!capabilities || (!canImport && !hasPendingImport)}
+      onClick={event => { setFocusImport(event.detail === 0); setAdding(true); }}
+    >
+      <Icon name="plus" />
+      {hasPendingImport ? "Check import status" : "New project"}
+    </Button>
+  );
   // Saved projects do not depend on account or source availability checks.
   return (
     <div ref={motion} className="project-library">
       <div className="mb-5 flex min-h-10 items-center justify-between gap-4 md:mb-6">
         <h1 className="font-sans text-page font-semibold text-ink">Projects</h1>
-        <Button
-          ref={importToggle}
-          className={hasPendingImport ? undefined : "max-lg:hidden"}
-          aria-expanded={adding}
-          aria-controls="project-import"
-          disabled={!capabilities || (!canImport && !hasPendingImport)}
-          onClick={event => { setFocusImport(event.detail === 0); setAdding(true); }}
-        >
-          <Icon name="plus" />
-          {hasPendingImport ? "Check import status" : "New project"}
-        </Button>
+        {/* Empty and failed libraries carry their own centred action (Figma 105:3122, 251:7104). */}
+        {(hasPendingImport || !(emptyLibrary || loadFailed)) && launcher(hasPendingImport ? undefined : "max-lg:hidden")}
       </div>
       {capabilities && !canImport && !checkingAccess && (
         <InlineNoticeBanner className="mb-5">
@@ -165,7 +178,7 @@ export function ProjectLibrary({
             : "Active account access is needed to import a new video."}
         </InlineNoticeBanner>
       )}
-      {error && (
+      {error && projects && (
         <InlineNoticeBanner
           tone="danger"
           className="mb-5 items-center"
@@ -174,36 +187,38 @@ export function ProjectLibrary({
           <span className="text-destructive">{error}</span>
         </InlineNoticeBanner>
       )}
-      {!projects && !error ? (
+      {loadFailed ? (
+        <LoadErrorState
+          title="Couldn't load your projects"
+          detail="Your projects are safe. Try again in a moment."
+          actions={<Button variant="outline" className={systemActionClass} onClick={() => setAttempt(attempt + 1)}><Icon name="rotate-cw" className="size-3.5" />Try again</Button>}
+        />
+      ) : !projects ? (
         <PageSkeleton kind="projects" contentOnly />
-      ) : projects?.length === 0 ? (
-        <div className="mx-auto flex max-w-[420px] flex-col items-center pt-[12vh] pb-12 text-center">
-          <span aria-hidden="true" className="mb-5 grid size-12 place-items-center rounded-md bg-subtle text-muted-foreground md:hidden">
-            <Icon name="clapperboard" size={22} />
+      ) : emptyLibrary ? (
+        <div className="mx-auto flex max-w-[456px] flex-col items-center pt-[26vh] pb-12 text-center md:pt-[22vh]">
+          <span aria-hidden="true" className="mb-[18px] grid size-[52px] place-items-center rounded-md bg-subtle text-muted-foreground md:hidden">
+            <Icon name="clapperboard" size={24} />
           </span>
           <span className="max-md:hidden"><Sheets compact /></span>
-          <h2 className="font-display text-heading-lg font-normal text-ink max-md:font-sans max-md:font-semibold">No projects yet</h2>
-          <p className="mt-2 text-body-sm text-muted-foreground text-pretty">
+          <h2 className="m-0 font-display text-[24px] leading-[30px] font-normal text-ink max-md:font-sans max-md:text-heading-lg max-md:font-semibold">No projects yet</h2>
+          <p className="mt-2 mb-0 text-body text-muted-foreground text-pretty">
             Pick a video from Google Drive or YouTube. Riflo drafts posts, articles, carousels and clips from it.
           </p>
-          {canImport && (
-            <Button className="mt-5" onClick={event => { setFocusImport(event.detail === 0); setAdding(true); }}>
-              <Icon name="plus" />New project
-            </Button>
-          )}
+          {!hasPendingImport && launcher("mt-[18px] md:mt-6")}
         </div>
       ) : projects && (
         <>
-          <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center">
-            <div className="relative md:w-[min(100%,360px)] md:shrink-0">
-              <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-subtle" />
+          <div className="mb-3.5 flex flex-col gap-3 md:mb-6 md:flex-row md:items-center">
+            <div className="relative md:w-[min(100%,280px)] md:shrink-0">
+              <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-subtle md:left-[15px] md:size-3.5" />
               <Input
                 type="search"
                 aria-label="Search projects"
                 placeholder="Search projects"
                 value={query}
                 onChange={event => setQuery(event.target.value)}
-                className="h-10 rounded-md border-border pr-10 pl-9 shadow-none md:h-9 md:rounded-full [&::-webkit-search-cancel-button]:appearance-none"
+                className="h-10 rounded-md border-border pr-10 pl-9 shadow-none placeholder:text-text-subtle md:h-[38px] md:rounded-full md:pl-[37px] md:text-ui [&::-webkit-search-cancel-button]:appearance-none"
               />
               {query && (
                 <Button variant="ghost" size="icon-sm" aria-label="Clear search" className="absolute top-1/2 right-1 -translate-y-1/2" onClick={() => setQuery("")}>
@@ -211,7 +226,7 @@ export function ProjectLibrary({
                 </Button>
               )}
             </div>
-            <div role="group" aria-label="Filter by status" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 py-0.5 md:mx-0 md:gap-0.5 md:rounded-full md:bg-subtle md:p-1">
+            <div role="group" aria-label="Filter by status" className="-mx-1 -my-[5px] flex gap-1.5 overflow-x-auto px-1 py-[7px] md:m-0 md:gap-0.5 md:overflow-visible md:rounded-full md:bg-subtle md:p-[3px]">
               {filters.map(([key, label]) => (
                 <button
                   key={key}
@@ -219,9 +234,10 @@ export function ProjectLibrary({
                   aria-pressed={filter === key}
                   onClick={() => setFilter(key)}
                   className={cn(
-                    "h-8 shrink-0 cursor-pointer rounded-full border border-solid px-3 font-[inherit] text-ui whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring md:h-7 md:border-transparent md:text-label",
+                    "h-[30px] shrink-0 cursor-pointer rounded-full border border-solid px-3 font-[inherit] text-label font-medium whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring md:h-7 md:border-transparent",
+                    tapArea,
                     // Mobile: separate pills; desktop/tablet: segmented track (Figma Projects).
-                    filter === key ? "border-ink bg-ink font-medium text-paper md:bg-surface md:text-ink md:shadow-[var(--elev-1)]" : "border-border bg-surface text-muted-foreground hover:border-border-hover hover:text-ink md:bg-transparent",
+                    filter === key ? "border-ink bg-ink text-paper md:bg-surface md:text-ink md:shadow-[0_1px_3px_var(--orbit-soft)]" : "border-border-soft bg-surface text-muted-foreground hover:border-border-hover hover:text-ink md:bg-transparent",
                   )}
                 >
                   {label}
@@ -230,17 +246,20 @@ export function ProjectLibrary({
             </div>
           </div>
           {visible.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-16 text-center" role="status">
-              <h2 className="text-heading-md font-semibold text-ink">No matching projects</h2>
-              <p className="text-body-sm text-muted-foreground">
-                {needle ? `Nothing matches "${query.trim()}".` : `No projects are ${filters.find(([key]) => key === filter)![1].toLowerCase()} right now.`}
+            <div className="flex flex-col items-center px-4 pt-[20vh] pb-12 text-center md:pt-[140px]" role="status">
+              <span aria-hidden="true" className="mb-[18px] grid size-[52px] place-items-center rounded-md bg-subtle text-muted-foreground md:size-16 md:bg-transparent">
+                <Icon name={needle ? "search-x" : "folder-check"} size={24} className="md:size-11" />
+              </span>
+              <h2 className="m-0 text-heading-lg font-semibold text-ink">{needle ? "No results found" : emptyFilter[filter as Exclude<Filter, "all">][0]}</h2>
+              <p className="mt-1.5 mb-0 max-w-[480px] text-body text-muted-foreground text-pretty">
+                {needle ? `No projects match "${query.trim()}". Try another term or clear search.` : emptyFilter[filter as Exclude<Filter, "all">][1]}
               </p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => needle ? setQuery("") : setFilter("all")}>
-                {needle ? "Clear search" : "Reset filter"}
+              <Button variant="outline" className="mt-[22px] md:rounded-sm" onClick={() => needle ? setQuery("") : setFilter("all")}>
+                {needle ? "Clear search" : "Show all projects"}
               </Button>
             </div>
           ) : (
-            <ul aria-label="All projects" className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-5">
+            <ul aria-label="All projects" className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-6">
               {visible.map(project => <li key={project.id} className="min-w-0"><ProjectCard project={project} /></li>)}
             </ul>
           )}
@@ -297,7 +316,8 @@ export function ProjectLibrary({
 }
 
 const posterTones = ["blue", "copper", "green"] as const;
-const bars = [1, 1.8, 1.2, 2.6, 1.6, 3.2, 2.2, 2.8, 1.4, 2, 1];
+// Figma waveform heights in tenths of the 10px desktop em (6px bars, 8px gaps, up to 56px).
+const bars = [1.8, 3.2, 5.6, 4.3, 2.8, 5, 3.4, 2.4, 1.6];
 
 function cardStatus(project: Project): { label: string; tone: StatusTone; poster: string } | null {
   const view = importProgressView(project);
@@ -310,7 +330,7 @@ function cardStatus(project: Project): { label: string; tone: StatusTone; poster
         : { label: view.label, tone: "danger", poster: "danger" };
     case "progress":
       return project.status === "source_ready"
-        ? { label: "Transcribing", tone: "primary", poster: "copper" }
+        ? { label: "Transcribing", tone: "neutral", poster: "copper" }
         : { label: view.percent !== null ? `Importing · ${view.percent}%` : view.label, tone: "primary", poster: "blue" };
     default:
       return { label: view.label, tone: "neutral", poster: "muted" };
@@ -329,43 +349,43 @@ function ProjectCard({ project }: { project: Project }) {
   // In-progress cards show live progress instead of the source and date.
   const meta = !pending ? `${sourceLabel(project.source)} · ${next}`
     : progress?.totalBytes ? `${videoSize(progress.transferredBytes)} of ${videoSize(progress.totalBytes)}` : importProgressView(project).label;
-  const badge = status && <StatusBadge tone={status.tone}>{status.label}</StatusBadge>;
+  const badge = status && <StatusBadge tone={status.tone} className="h-[18px] border-0 px-1.5">{status.label}</StatusBadge>;
   const darkPoster = status?.poster === "blue" || status?.poster === "copper";
   const posterBadge = status && (darkPoster
-    ? <span className="poster-chip inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-caption font-medium whitespace-nowrap"><span aria-hidden="true" className="size-1.5 rounded-full bg-[color-mix(in_srgb,var(--primary)_55%,white)]" />{status.label}</span>
-    : <StatusBadge tone={status.tone} className="gap-1.5 rounded-full bg-surface"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{status.label}</StatusBadge>);
+    ? <span className="poster-chip inline-flex h-[22px] items-center gap-1.5 rounded-full pr-2.5 pl-[9px] text-caption font-medium whitespace-nowrap"><span aria-hidden="true" className="size-1.5 rounded-full bg-[color-mix(in_srgb,var(--primary)_55%,white)]" />{status.label}</span>
+    : <StatusBadge tone={status.tone} className="h-[22px] gap-1.5 rounded-full bg-surface pr-2.5 pl-[9px]"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{status.label}</StatusBadge>);
   return (
     <a
       href={`/projects/${project.id}`}
       className={cn(
-        "group flex h-full gap-3 rounded-md border border-solid bg-surface p-3 text-ink no-underline shadow-[var(--elev-1)] transition-[border-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] hover:shadow-[var(--elev-2)] md:flex-col md:gap-0 md:overflow-hidden md:rounded-lg md:p-0",
-        failed ? "border-destructive-border" : "border-border hover:border-border-hover",
+        "group flex h-full gap-3 rounded-md border border-solid bg-surface py-2.5 pr-3 pl-2.5 text-ink no-underline transition-[border-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] hover:shadow-[var(--elev-2)] md:flex-col md:gap-0 md:overflow-hidden md:rounded-[12px] md:p-0",
+        failed ? "border-destructive-border" : "border-border-soft hover:border-border-hover",
       )}
     >
-      <span data-tone={poster} className="poster relative grid h-[60px] w-24 shrink-0 place-items-center overflow-hidden rounded-sm text-[6px] md:aspect-video md:h-auto md:w-full md:rounded-none md:text-[11px]">
+      <span data-tone={poster} className="poster relative grid h-[60px] w-24 shrink-0 place-items-center overflow-hidden rounded-sm text-[4.4px] md:aspect-[344/184] md:h-auto md:w-full md:rounded-none md:text-[10px]">
         {failed ? (
-          <Icon name="circle-alert" size={20} />
+          <Icon name="circle-alert" size={18} className="md:size-7" />
         ) : (
-          <span aria-hidden="true" className="flex items-center gap-[0.45em]">
-            {bars.map((height, index) => <i key={index} className="block w-[0.28em] min-w-0.5 rounded-full bg-current" style={{ height: `${height}em` }} />)}
+          <span aria-hidden="true" className="flex items-center gap-[0.8em]">
+            {bars.map((height, index) => <i key={index} className="block w-[0.6em] rounded-full bg-current" style={{ height: `${height}em` }} />)}
           </span>
         )}
-        {posterBadge && <span className="absolute top-2.5 left-2.5 max-md:hidden">{posterBadge}</span>}
+        {posterBadge && <span className="absolute top-2.5 left-2.5 flex max-md:hidden">{posterBadge}</span>}
         {project.source.durationSeconds !== null && (
-          <span className="poster-chip absolute right-1 bottom-1 rounded-xs px-1 font-mono text-mono slashed-zero tabular-nums md:right-2 md:bottom-2 md:px-1.5">
+          <span className="poster-chip absolute right-1 bottom-1 rounded-xs px-1 font-mono text-mono slashed-zero tabular-nums md:right-2 md:bottom-2.5 md:rounded-[5px] md:px-[7px] md:py-[3px] md:text-caption md:font-medium md:tracking-normal">
             {videoDuration(project.source.durationSeconds)}
           </span>
         )}
         {percent !== null && (
-          <span className="poster-progress absolute inset-x-0 bottom-0 h-[3px]">
+          <span className="poster-progress absolute inset-x-0 bottom-0 h-[3px] md:h-1">
             <span className="block h-full bg-primary" style={{ width: `${percent}%` }} />
           </span>
         )}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 md:justify-start md:px-3.5 md:pt-3 md:pb-3.5">
-        {badge && <span className="md:hidden">{badge}</span>}
-        <strong className="truncate text-body-sm font-medium md:line-clamp-2 md:text-body md:whitespace-normal">{project.source.name}</strong>
-        <span className={cn("truncate text-label", failed ? "text-destructive" : "text-muted-foreground")}>
+      <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 md:justify-between md:gap-2.5 md:px-4 md:py-3.5">
+        {badge && <span className="flex md:hidden">{badge}</span>}
+        <strong className="truncate text-body-sm font-medium md:line-clamp-2 md:h-10 md:text-body md:leading-5 md:font-semibold md:whitespace-normal">{project.source.name}</strong>
+        <span className={cn("truncate text-label md:text-[12.5px] md:leading-[18px]", failed ? "text-destructive" : "text-muted-foreground")}>
           {meta}
         </span>
       </span>

@@ -21,16 +21,22 @@ export function SavedContentSkeleton() {
 
 export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; contentOnly?: boolean }) {
   if (kind === "projects") {
-    // Mirrors the library: 96x60 rows on mobile, 16:9 cards in 2 (tablet) or 3 (desktop) columns.
+    // Mirrors the library (Figma 105:3291, 495:1765): toolbar, then 96x60 rows on mobile or 344:184 cards in 2/3 columns.
     return (
       <div className="page-skeleton" role="status" aria-label="Loading projects">
-        <div aria-hidden="true" className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-5">
+        <div aria-hidden="true" className="mb-3.5 flex flex-col gap-3 md:mb-6 md:flex-row md:items-center">
+          <SkeletonBlock className="h-10 rounded-md md:h-[38px] md:w-[280px] md:rounded-full" />
+          <div className="flex gap-1.5 md:hidden">{["w-11", "w-[62px]", "w-[86px]", "w-[104px]"].map(w => <SkeletonBlock key={w} className={cn("h-[30px] rounded-full", w)} />)}</div>
+          <SkeletonBlock className="h-[34px] w-[310px] rounded-full max-md:hidden" />
+        </div>
+        <div aria-hidden="true" className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-6">
           {[0, 1, 2, 3, 4, 5].map(i => (
-            <div key={i} className="flex gap-3 rounded-md border border-solid border-border bg-surface p-3 md:flex-col md:gap-0 md:overflow-hidden md:rounded-lg md:p-0">
-              <SkeletonBlock className="h-[60px] w-24 shrink-0 rounded-sm md:aspect-video md:h-auto md:w-full md:rounded-none" />
-              <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 md:p-3.5">
-                <SkeletonBlock className="w-4/5" />
-                <SkeletonBlock className="w-1/2" />
+            <div key={i} className="flex gap-3 rounded-md border border-solid border-border-soft bg-surface py-2.5 pr-3 pl-2.5 md:flex-col md:gap-0 md:overflow-hidden md:rounded-[12px] md:p-0">
+              <SkeletonBlock className="h-[60px] w-24 shrink-0 rounded-sm md:aspect-[344/184] md:h-auto md:w-full md:rounded-none" />
+              <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 md:h-24 md:justify-start md:p-4">
+                <SkeletonBlock className="md:h-[13px] w-4/5 md:w-[72%]" />
+                <SkeletonBlock className="w-1/2 md:h-[13px] md:w-[40%]" />
+                <SkeletonBlock className="mt-auto h-2.5 w-[34%] max-md:hidden" />
               </div>
             </div>
           ))}

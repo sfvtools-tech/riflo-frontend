@@ -22,6 +22,10 @@
   --border-focus: var(--kingfisher-blue);
   --control-border: #8a8378;
   --media: #1c1a17;
+  /* Poster tints are media, not actions: they keep the light-theme hues in both themes. */
+  --poster-blue: #076b88;
+  --poster-copper: #a34817;
+  --poster-green: #23653f;
   /* The sign-in story is a deep kingfisher night in both themes. */
   --story: #10262d;
   --on-story: #f8f6f2;
