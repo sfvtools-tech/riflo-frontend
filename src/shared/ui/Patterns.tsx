@@ -169,3 +169,5 @@ export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "c
 
 /** Figma settings card surface. */
 export const panelClass = "rounded-lg border border-solid border-border bg-surface p-5";
+/** Settings/Appearance/Generation defaults cards (Figma 485:6182). */
+export const settingsPanelClass = cn(panelClass, "border-border-soft sm:px-6");

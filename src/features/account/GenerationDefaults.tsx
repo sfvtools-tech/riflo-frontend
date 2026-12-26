@@ -4,7 +4,7 @@ import { InlineNoticeBanner } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@/lib/utils';
 import { Icon } from '../../shared/ui/Icon';
-import { panelClass } from '../../shared/ui/Patterns';
+import { settingsPanelClass } from '../../shared/ui/Patterns';
 import { useUnsavedGuard } from '../../app/navigation';
 import { ApiError, errorMessage, isAbortError, isAccessDenied, isUnauthorized, type StudioApi } from '../../shared/api/client';
 import { readGenerationSettings, type GenerationSettings } from './account-response';
@@ -129,18 +129,18 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
       .map(([key, value]) => controlLabel(value, key)).join(' · ')
     : '';
   const row = (format: Format, name: string, body?: ReactNode) => <details key={format} className="group border-0 border-t border-solid border-border-soft first:border-t-0" inert={!body || undefined} aria-hidden={!body || undefined}>
-    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-3 text-ui font-medium text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
+    <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-4 text-body-sm font-medium text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
       <Icon name={formatMeta[format].icon} className="text-muted-foreground" />
-      <span className="min-w-0">{name}</span>
+      <span className="shrink-0">{name}</span>
       {body && !sameDefaults({ [format]: draft[format] }, { [format]: saved[format] }) && <StatusBadge tone="warning">Edited</StatusBadge>}
-      <span className="ml-auto truncate pl-2 text-label font-normal text-muted-foreground max-sm:hidden">{body ? summary(format) : ''}</span>
-      <Icon name="chevron-right" className="shrink-0 text-muted-foreground transition-transform duration-[var(--motion-control)] group-open:rotate-90 max-sm:ml-auto motion-reduce:transition-none" />
+      <span className="ml-auto truncate pl-2 text-label font-normal text-muted-foreground">{body ? summary(format) : ''}</span>
+      <Icon name="chevron-right" className="shrink-0 text-muted-foreground transition-transform duration-[var(--motion-control)] group-open:rotate-90 motion-reduce:transition-none" />
     </summary>
-    {body && <div className="px-3 pt-1 pb-4">{body}</div>}
+    {body && <div className="px-4 pt-1 pb-4">{body}</div>}
   </details>;
   const status = refreshState === 'checking' ? 'Checking saved defaults...' : notice;
   return <form
-    className={cn(panelClass, 'flex flex-col gap-4')}
+    className={cn(settingsPanelClass, 'flex flex-col gap-4')}
     aria-labelledby="generation-defaults-heading"
     onSubmit={event => {
       event.preventDefault();
@@ -148,9 +148,9 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     }}
   >
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-1">
-        <h2 id="generation-defaults-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">Generation defaults</h2>
-        <p className="mt-0.5 mb-0 text-label text-muted-foreground">Starting options for new drafts. You can change them per draft.</p>
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 id="generation-defaults-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">Generation defaults</h2>
+        <p className="mt-0.5 mb-0 text-ui text-muted-foreground">Starting options for new drafts. You can change them per draft.</p>
       </div>
       {!loading && options && <div className="flex flex-wrap items-center gap-2">
         <span role="status" className="text-label text-muted-foreground">{status}</span>

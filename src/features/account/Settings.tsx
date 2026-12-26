@@ -4,7 +4,7 @@ import { Icon } from "../../shared/ui/Icon";
 import { Button } from "@/components/ui/button";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { Appearance } from "../../shared/ui/Appearance";
-import { PageHeader, panelClass } from "../../shared/ui/Patterns";
+import { PageHeader, settingsPanelClass } from "../../shared/ui/Patterns";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { useContentMotion } from "../../shared/ui/motion";
@@ -26,17 +26,17 @@ export function SettingsFrame({ section, children }: { section: "general" | "bra
 
 export function Avatar({ identity, photoURL }: { identity?: string; photoURL?: string }) {
   const initials = (identity || "R").trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join("");
-  return <span className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-ui font-medium text-primary" aria-hidden="true">
+  return <span className="relative grid size-[42px] shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-ui font-medium text-primary" aria-hidden="true">
     {initials}
     {photoURL && <img className="absolute inset-0 size-full object-cover" src={photoURL} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = "none"; }} />}
   </span>;
 }
 
 function SettingsRow({ title, detail, id, children }: { title: string; detail: ReactNode; id: string; children: ReactNode }) {
-  return <section className={cn(panelClass, "flex flex-wrap items-center justify-between gap-4")} aria-labelledby={id}>
+  return <section className={cn(settingsPanelClass, "flex flex-wrap items-center justify-between gap-4")} aria-labelledby={id}>
     <div className="min-w-0">
-      <h2 id={id} className="m-0 font-sans text-ui font-medium tracking-normal text-ink">{title}</h2>
-      <p className="mt-0.5 mb-0 text-label text-muted-foreground">{detail}</p>
+      <h2 id={id} className="m-0 font-sans text-body font-medium tracking-normal text-ink">{title}</h2>
+      <p className="mt-0.5 mb-0 text-ui text-muted-foreground">{detail}</p>
     </div>
     {children}
   </section>;
@@ -51,19 +51,19 @@ export function Settings({ api, identity, email, photoURL, logout, busy, error }
   busy?: boolean;
   error?: string;
 }) {
-  return <div className="flex flex-col gap-4">
-    <section className={cn(panelClass, "flex flex-wrap items-center gap-x-3 gap-y-4")} aria-labelledby="account-heading">
+  return <div className="flex flex-col gap-5">
+    <section className={cn(settingsPanelClass, "flex flex-wrap items-center gap-x-3.5 gap-y-4")} aria-labelledby="account-heading">
       <Avatar identity={identity} photoURL={photoURL} />
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <h2 id="account-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">{identity || "Your account"}</h2>
-        <p className="mt-0.5 mb-0 text-label text-muted-foreground">{email && email !== identity ? `${email} · ` : ""}Signed in with Google</p>
+        <h2 id="account-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">{identity || "Your account"}</h2>
+        <p className="mt-0.5 mb-0 text-ui text-muted-foreground">{email && email !== identity ? `${email} · ` : ""}Google</p>
       </div>
-      <Button asChild variant="outline" size="compact" className="max-sm:w-full"><a href="https://myaccount.google.com/" target="_blank" rel="noopener noreferrer">Manage Google Account <Icon name="external" /></a></Button>
+      <Button asChild variant="outline" size="compact" className="h-[38px] px-3.5 text-ui max-sm:w-full"><a href="https://myaccount.google.com/" target="_blank" rel="noopener noreferrer">Manage Google Account <Icon name="external" /></a></Button>
     </section>
     <Appearance />
     <GenerationDefaultsSection api={api} />
     <SettingsRow id="session-heading" title="Session" detail="Signed in on this browser">
-      <Button variant="outline" size="compact" onClick={logout} disabled={busy} aria-busy={busy}><Icon name="log-out" />{busy ? "Signing out..." : "Sign out"}</Button>
+      <Button variant="outline" size="compact" className="h-[38px] px-3.5 text-ui" onClick={logout} disabled={busy} aria-busy={busy}><Icon name="log-out" />{busy ? "Signing out..." : "Sign out"}</Button>
       {error && <InlineNoticeBanner tone="danger" className="basis-full">{error}</InlineNoticeBanner>}
     </SettingsRow>
   </div>;
