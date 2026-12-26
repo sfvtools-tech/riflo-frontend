@@ -9,7 +9,8 @@ import { buildControls, resolvedFields, threadMaximum, type GenerationDefaults, 
 import { retentionRefreshDelay } from "./retention";
 import { createId } from "../../shared/lib/id";
 import { pluralize } from "../../shared/lib/format";
-import { Button } from "@/components/ui/button";
+import { Button, tapArea } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { pendingRetry, readSessionStorage } from "./pending-retry";
 import { createPortal } from "react-dom";
 import { CreateContentChooser, FormatChoiceCard } from "./CreateContentChooser";
@@ -415,7 +416,7 @@ export function GenerationPanel({
   } : exhausted.length ? {
     title: "Allowance limit reached", detail: sharedMessage, href: "/usage", action: "View usage",
   } : sourceBlocked ? {
-    title: "The stored video copy has expired", detail: "Import the original into a new project to create the affected formats. Your saved content is still available.", href: "/projects", action: "Import a video",
+    title: "The stored video copy has expired", detail: "Written formats still work", href: "/projects", action: "Import a video",
   } : excluded ? {
     title: "Some formats aren't included in your access", detail: "You can create the available formats and open any saved content.", href: "/usage", action: "View access details",
   } : null : null;
@@ -442,15 +443,15 @@ export function GenerationPanel({
   const descriptions: Record<Format, string> = {
     x_posts: "Single post or thread", linkedin_posts: "A post written for LinkedIn",
     blogs: "A long-form editorial article", newsletters: "The highlights as an email",
-    carousels: "A swipeable slide deck", short_videos: "A vertical clip cut from video",
+    carousels: "Slides as square images", short_videos: "A vertical clip cut from video",
   };
   const lowCredits = (key: Format) => !temporary && !!availability?.credits && costFor(key) > availability.credits.remaining;
   // Short card copy for H1-C2; the full reason shows in Step 2.
   function cardRestriction(key: Format): { reason: string; detail: string } | null {
     if (!formatReason(key)) return null;
-    if (lowCredits(key)) return { reason: "Low credits", detail: `Needs ${pluralize(costFor(key), "credit")}` };
     if (availability?.outputs[key].reason === "requires_reimport") return { reason: "Video expired", detail: "Restore video to cut clips" };
-    return { reason: "Unavailable", detail: formatReason(key) };
+    if (lowCredits(key)) return { reason: "Low credits", detail: `Needs ${pluralize(costFor(key), "credit")}` };
+    return access && formatReason(key) === access.label ? { reason: access.label, detail: descriptions[key] } : { reason: "Unavailable", detail: formatReason(key) };
   }
   function shortCost(key: Format) {
     if (!availability?.credits || maximumFor(key) === null) return null;
@@ -474,14 +475,16 @@ export function GenerationPanel({
     const cost = costFor(key);
     return `${(maximumFor(key) ?? 1) > 1 ? "Up to " : ""}${pluralize(cost, "credit")}`;
   }
+  // Figma notice: px12/py10, 16px icon, one 12px line.
+  const notice = "px-3 py-2.5 [&>div]:text-label [&>span]:h-4 [&>span>svg]:size-4";
   const choices = <div className="generation-options flex flex-col gap-3">
-    {restriction ? <InlineNoticeBanner tone="warning" action={<a className="inline-flex items-center gap-1 text-warning no-underline hover:underline" href={restriction.href}>{restriction.action}<Icon name="arrow-right" size={12} /></a>}>
-      <strong className="font-medium">{restriction.title}</strong>{restriction.detail && <span className="block text-label text-muted-foreground">{restriction.detail}</span>}
+    {restriction ? <InlineNoticeBanner tone="warning" className={notice} action={<a className={cn("inline-flex items-center gap-1 text-warning no-underline hover:underline", tapArea)} href={restriction.href}>{restriction.action}<Icon name="arrow-right" size={12} /></a>}>
+      <strong className="font-medium">{restriction.title}</strong>{restriction.detail && `. ${restriction.detail}`}
     </InlineNoticeBanner> : sharedMessage && <p className="m-0 rounded-md bg-subtle px-3 py-2 text-label text-muted-foreground" role="status">{sharedMessage}</p>}
-    {availabilityError && <InlineNoticeBanner tone="warning" action={<Button variant="link" size="xs" className="h-auto px-0 text-warning" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>}>
-      <strong className="font-medium">Availability couldn't be checked</strong><span className="block text-label text-muted-foreground">Retry to see the available formats and costs.</span>
+    {availabilityError && <InlineNoticeBanner tone="warning" className={notice} action={<Button variant="link" size="xs" className={cn("h-auto px-0 text-label text-warning", tapArea)} onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>}>
+      <strong className="font-medium">Availability couldn't be checked</strong>. Retry to see the available formats and costs.
     </InlineNoticeBanner>}
-    {!selectedFormat ? <div className="grid grid-cols-3 gap-2.5 max-md:grid-cols-2">
+    {!selectedFormat ? <div className="grid grid-cols-3 gap-3 max-md:grid-cols-2 max-sm:gap-2.5">
       {formats.map(([key]) => {
         const limited = cardRestriction(key);
         return <FormatChoiceCard key={key} format={key} title={formatSingularLabel(key)} cost={key === "x_posts" && availability?.credits && (maximumFor(key) ?? 1) === 1 ? `From ${costLabel(key)}` : costLabel(key)}
@@ -493,8 +496,8 @@ export function GenerationPanel({
         {availability?.controls?.available && availability.controls.defaultsStatus === "unavailable" && <p role="status" className="m-0 text-label text-warning">Saved defaults could not be loaded. Built-in defaults and your explicit choices will be used.</p>}
         {controlError && <p ref={controlErrorRef} id="generation-control-error" role="alert" tabIndex={-1} className="m-0 text-ui text-destructive">{controlError}</p>}
         {submissionError && !request && <p role="alert" className="m-0 text-ui text-destructive">{submissionError}</p>}
-        {formatReason(selectedFormat) && <InlineNoticeBanner tone={lowCredits(selectedFormat) ? "danger" : "warning"}
-          action={lowCredits(selectedFormat) ? <a className="inline-flex items-center gap-1 text-destructive no-underline hover:underline" href="/usage">View usage<Icon name="arrow-right" size={12} /></a> : undefined}>
+        {formatReason(selectedFormat) && <InlineNoticeBanner tone={lowCredits(selectedFormat) ? "danger" : "warning"} className={notice}
+          action={lowCredits(selectedFormat) ? <a className={cn("inline-flex items-center gap-1 text-destructive no-underline hover:underline", tapArea)} href="/usage">View usage<Icon name="arrow-right" size={12} /></a> : undefined}>
           {lowCredits(selectedFormat) && availability?.credits
             ? `Not enough credits${isThread(selectedFormat) ? ` for up to ${maximumFor(selectedFormat)} posts` : ""} (${availability.credits.remaining} left, needs ${costFor(selectedFormat)})`
             : formatReason(selectedFormat)}
@@ -511,10 +514,10 @@ export function GenerationPanel({
           onChange={value => setWritingDrafts(current => ({ ...current, [selectedFormat]: value }))}
         />
       )}
-      {outputs.some(output => output.feature === selectedFormat) && <Button type="button" variant="link" size="xs" className="h-auto w-fit px-0" onClick={() => { handoffCreationFocus.current = true; viewSaved(selectedFormat); setCreationOpen(false); }}>View saved {formatSingularLabel(selectedFormat)}</Button>}
+      {outputs.some(output => output.feature === selectedFormat) && <Button type="button" variant="link" size="xs" className={cn("h-auto w-fit px-0", tapArea)} onClick={() => { handoffCreationFocus.current = true; viewSaved(selectedFormat); setCreationOpen(false); }}>View saved {formatSingularLabel(selectedFormat)}</Button>}
     </>}
   </div>;
-  const creditsLeft = availability?.credits ? <span className={selectedFormat && lowCredits(selectedFormat) ? "text-destructive" : undefined}>{pluralize(availability.credits.remaining, "credit")} left</span> : undefined;
+  const creditsLeft = availability?.credits ? <span className={(selectedFormat ? lowCredits(selectedFormat) : formats.some(([key]) => lowCredits(key))) ? "text-destructive" : undefined}>{pluralize(availability.credits.remaining, "credit")} left</span> : undefined;
   // With saved outputs on screen, simple progress and failure move into the floating pill.
   const failedFeature = batch?.slots.find(slot => slot.status === "failed")?.feature ?? null;
   const failureHint = generationFailureMessage(batch);
@@ -538,10 +541,10 @@ export function GenerationPanel({
     credits={creditsLeft}
     onBack={selectedFormat ? () => { setSelectedFormat(null); setControlError(""); setSubmissionError(""); } : undefined}
     footer={selectedFormat ? <>
-      <div className="min-w-0" role="status"><p className="m-0 font-mono text-mono text-muted-foreground">{costLabel(selectedFormat)}{isThread(selectedFormat) && maximumFor(selectedFormat) !== null ? " required" : ""}</p>
+      <div className="min-w-0" role="status"><p className={cn("m-0 font-mono text-mono font-medium", lowCredits(selectedFormat) ? "text-text-subtle" : "text-muted-foreground")}>{costLabel(selectedFormat)}{isThread(selectedFormat) && maximumFor(selectedFormat) !== null ? " required" : ""}</p>
         {isThread(selectedFormat) && <p className="m-0 mt-0.5 text-caption text-text-subtle">Reserved up to the maximum. Charged for posts delivered.</p>}
       </div>
-      <Button type="submit" form={creationFormId} className="shrink-0 max-sm:w-full" disabled={!canGenerate || temporary || !availableFor(selectedFormat)}>
+      <Button type="submit" form={creationFormId} className="h-11 shrink-0 rounded-sm px-4 text-ui disabled:bg-subtle disabled:text-text-subtle md:h-11 min-[835px]:h-9 max-sm:w-full" disabled={!canGenerate || temporary || !availableFor(selectedFormat)}>
         Create {isThread(selectedFormat) ? "thread" : formatSingularLabel(selectedFormat).replace(/^(?!LinkedIn|X)./, letter => letter.toLowerCase())}
       </Button>
     </> : undefined}>{choices}</CreateContentChooser>;

@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { tapArea } from "@/components/ui/button"
 
 export type SegmentedOption<T extends string> = { value: T; label: React.ReactNode }
 
@@ -26,7 +27,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
       role="radiogroup"
       aria-label={label}
       data-slot="segmented-control"
-      className={cn("inline-flex h-[38px] w-fit items-stretch gap-[3px] rounded-md border border-solid border-border-soft bg-subtle p-[3px]", className)}
+      className={cn("inline-flex h-[38px] w-fit items-stretch gap-0.5 rounded-sm bg-subtle p-[3px]", className)}
     >
       {options.map((option, index) => {
         const checked = option.value === value
@@ -41,8 +42,9 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             onClick={() => onChange(option.value)}
             onKeyDown={event => move(event, index)}
             className={cn(
-              "cursor-pointer whitespace-nowrap rounded-[7px] border-0 px-3 [font-family:inherit] text-ui transition-[color,background-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:text-text-disabled",
-              checked ? "bg-surface font-medium text-ink shadow-[var(--elev-1)]" : "bg-transparent text-muted-foreground hover:text-ink",
+              "cursor-pointer whitespace-nowrap rounded-sm border border-solid px-2.5 [font-family:inherit] text-ui transition-[color,background-color,border-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default disabled:text-text-disabled",
+              tapArea,
+              checked ? "border-border-soft bg-surface font-medium text-ink shadow-[var(--elev-1)]" : "border-transparent bg-transparent text-muted-foreground hover:text-ink",
             )}
           >
             {option.label}

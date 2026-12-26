@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { Button } from '@/components/ui/button';
+import { Button, tapArea } from '@/components/ui/button';
 import { Field, FieldLabel, FieldDescription } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -117,14 +117,17 @@ const descriptions: Record<string, string> = {
   length: 'Approximate target, results can be shorter',
 };
 const creationLabels: Record<string, string> = { ...labels, mode: 'Style' };
+// Figma 30px --paper field on desktop; touch widths keep 44px and 16px mobile text.
+const compactField = 'h-11 bg-paper dark:bg-paper min-[835px]:h-[30px] min-[835px]:rounded-sm min-[835px]:py-0 min-[835px]:text-label';
 const rangeLabel = (start: number, end: number) => `${formatTimestamp(start)}-${formatTimestamp(end)}`;
 
 /** One row of Step 2: label (and hint) on the left, the control on the right. */
-function ControlRow({ id, label, hint, children, stacked = false }: { id: string; label: string; hint?: string; children: ReactNode; stacked?: boolean }) {
-  return <div className={cn('flex gap-x-4 gap-y-2 border-0 border-b border-solid border-border-soft py-3', stacked ? 'flex-col' : 'items-center justify-between max-[420px]:flex-col max-[420px]:items-stretch')}>
+/** Wide controls stack under a 12px label at <=420px; switches always stay on the right. */
+function ControlRow({ id, label, hint, children, inline = false }: { id: string; label: string; hint?: string; children: ReactNode; inline?: boolean }) {
+  return <div className={cn('flex items-center justify-between gap-x-4 gap-y-2 border-0 border-b border-solid border-border-soft py-2.5', !inline && 'max-[420px]:flex-col max-[420px]:items-stretch')}>
     <div className="min-w-0">
-      <p id={`${id}-label`} className="m-0 text-ui font-medium text-ink">{label}</p>
-      {hint && <p id={`${id}-hint`} className="m-0 mt-0.5 text-label text-muted-foreground">{hint}</p>}
+      <p id={`${id}-label`} className={cn('m-0 text-ui font-medium text-ink', !inline && 'max-[420px]:text-label max-[420px]:text-muted-foreground')}>{label}</p>
+      {hint && <p id={`${id}-hint`} className="m-0 mt-0.5 text-label text-text-subtle">{hint}</p>}
     </div>
     {children}
   </div>;
@@ -134,8 +137,8 @@ function ControlRow({ id, label, hint, children, stacked = false }: { id: string
 function DisclosureRow({ label, value, open, onToggle, children }: { label: string; value: string; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
   return <details className="group border-0 border-b border-solid border-border-soft" open={open} onToggle={event => onToggle(event.currentTarget.open)}>
     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-2 text-ui font-medium text-ink [&::-webkit-details-marker]:hidden">
-      <span>{label}</span>
-      <span className="flex min-w-0 items-center gap-1.5 truncate font-mono text-mono font-normal text-muted-foreground group-open:text-primary">{value}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" className="shrink-0 transition-transform duration-[var(--motion-control)] group-open:rotate-180" /></span>
+      <span className="shrink-0">{label}</span>
+      <span className="flex min-w-0 items-center gap-2 text-label font-normal text-muted-foreground group-open:text-primary"><span className="truncate">{value}</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 transition-transform duration-[var(--motion-control)] group-open:rotate-180" /></span>
     </summary>
     <div className="pb-4">{children}</div>
   </details>;
@@ -174,8 +177,9 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     else delete result[format];
     onChange(result);
   }
-  // Figma order: style (single or thread) leads, everything else keeps backend order.
-  const fields = Object.entries(options.choices[format]).sort(([a], [b]) => Number(b === 'mode') - Number(a === 'mode')).filter(([key, choices]) =>
+  // Figma order: Style, then thread Maximum posts and Numbering; everything else keeps backend order.
+  const rank = (key: string) => ['mode', 'maxPosts', 'numbering'].indexOf(key) >>> 0;
+  const fields = Object.entries(options.choices[format]).sort(([a], [b]) => rank(a) - rank(b)).filter(([key, choices]) =>
     choices.length && !(format === 'x_posts' && isThreadField(key) && resolved.mode !== 'thread'));
   const rows = fields.map(([key, choices]) => {
     const id = `creation-${format}-${key}`;
@@ -187,16 +191,16 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     if (choices.every(choice => typeof choice === 'boolean')) {
       // Speech captions default on unless saved or built-in defaults say otherwise.
       const checked = current === undefined ? choices.includes(true) : current === true;
-      return <ControlRow key={key} id={id} label={label} hint={hint}>
+      return <ControlRow key={key} id={id} label={label} hint={hint} inline>
         <ToggleSwitch id={id} aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} checked={checked} disabled={disabled} onCheckedChange={next => setField(key, next)} />
       </ControlRow>;
     }
     const segmented = current !== undefined && !threadUnavailable && choices.length <= 4 && choices.every(choice => typeof choice === 'string');
     return <ControlRow key={key} id={id} label={label} hint={hint}>
-      {segmented ? <SegmentedControl label={label} className="h-8 shrink-0 max-[420px]:w-full [&>button]:flex-1 [&>button]:text-label" disabled={disabled}
+      {segmented ? <SegmentedControl label={label} className="h-[34px] shrink-0 max-[834px]:h-11 max-[834px]:p-1 max-[420px]:w-full [&>button]:flex-1 [&>button]:text-label" disabled={disabled}
           value={String(current)} onChange={next => setField(key, choices.find(choice => String(choice) === next))}
           options={choices.map(choice => ({ value: String(choice), label: controlLabel(choice, key) }))} />
-        : <div className="w-auto min-w-36 shrink-0"><NativeSelect id={id} size="sm" aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} disabled={disabled}
+        : <div className="w-auto min-w-36 shrink-0"><NativeSelect id={id} className={cn(compactField, 'font-medium')} aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} disabled={disabled}
           value={value[format]?.[key] === undefined ? '' : String(value[format]![key])}
           onChange={event => setField(key, event.target.value ? choices.find(choice => String(choice) === event.target.value) : undefined)}>
           <NativeSelectOption value="">{current === undefined ? 'Choose' : controlLabel(current, key)}</NativeSelectOption>
@@ -208,8 +212,8 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     : source.start || source.end ? `${source.start || '?'}-${source.end || '?'}`
     : `Full video${duration ? ` (${formatTimestamp(duration)})` : ''}`;
   const focusField = <Field>
-    <FieldLabel htmlFor={`focus-${format}`}>Focus <span className="font-normal text-muted-foreground">Optional</span></FieldLabel>
-    <Textarea id={`focus-${format}`} value={source.focus} maxLength={options.focusMaxCharacters} disabled={disabled} rows={2}
+    <FieldLabel htmlFor={`focus-${format}`} className="text-ui">Focus <span className="font-normal text-muted-foreground">Optional</span></FieldLabel>
+    <Textarea id={`focus-${format}`} value={source.focus} maxLength={options.focusMaxCharacters} disabled={disabled} rows={2} className="min-h-[68px] rounded-sm bg-paper dark:bg-paper min-[601px]:text-ui"
       placeholder={clip ? 'e.g. The moment we explain the pricing change' : 'e.g. Turn the three pricing changes into a step-by-step piece'}
       onChange={e => onSourceChange({ ...source, focus: e.target.value })} />
   </Field>;
@@ -217,8 +221,8 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     <legend className="sr-only">Source window (optional)</legend>
     <div className="grid grid-cols-2 gap-3">
       {(['start', 'end'] as const).map(key => <Field key={key}>
-        <FieldLabel htmlFor={`${format}-${key}`}>{key === 'start' ? 'Start' : 'End'} time</FieldLabel>
-        <Input id={`${format}-${key}`} type="text" placeholder={key === 'start' ? '0:00' : '1:30'} value={source[key]} className="h-9 font-mono text-mono"
+        <FieldLabel htmlFor={`${format}-${key}`} className="text-label font-normal text-muted-foreground">{key === 'start' ? 'Start' : 'End'} time</FieldLabel>
+        <Input id={`${format}-${key}`} type="text" placeholder={key === 'start' ? '0:00' : '1:30'} value={source[key]} className={compactField}
           onChange={e => onSourceChange({ ...source, [key]: e.target.value, [key === 'start' ? 'exactStart' : 'exactEnd']: undefined })}
           aria-describedby={`${format}-window-hint`} />
       </Field>)}
@@ -234,8 +238,8 @@ export function CreationOptions({format, options, value, onChange, source, onSou
         <h3 id="suggested-moments-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">
           Suggested moments <span className="font-normal text-text-subtle">Optional</span>
         </h3>
-        {activeMoment && <Button className="h-auto px-0 text-label font-medium text-primary hover:bg-transparent hover:underline" type="button" variant="ghost" size="sm" disabled={disabled}
-          onClick={() => onSourceChange({ focus: source.focus === activeMoment.title ? '' : source.focus, start: '', end: '' })}>Use full video</Button>}
+        <Button className={cn('h-auto px-0 text-label font-medium text-primary hover:bg-transparent hover:underline', tapArea)} type="button" variant="ghost" size="sm" disabled={disabled}
+          onClick={() => onSourceChange({ focus: activeMoment && source.focus === activeMoment.title ? '' : source.focus, start: '', end: '' })}>Use full video</Button>
       </div>
       <div className="grid gap-2">
         {moments.map(moment => {
@@ -243,12 +247,12 @@ export function CreationOptions({format, options, value, onChange, source, onSou
           const end = formatExactTimestamp(moment.endSeconds);
           const selected = activeMoment?.id === moment.id;
           return <button key={moment.id} type="button" disabled={disabled} aria-pressed={selected}
-            className={cn('relative grid w-full cursor-pointer gap-1 rounded-lg border border-solid px-3.5 py-2.5 text-left font-[inherit] transition-[background-color,border-color] duration-[var(--motion-control)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-              selected ? 'border-primary bg-primary-tint' : 'border-border-soft bg-surface hover:border-border-hover hover:bg-surface-hover')}
+            className={cn('relative grid w-full cursor-pointer gap-1 rounded-md border border-solid px-3.5 py-3 text-left font-[inherit] transition-[background-color,border-color] duration-[var(--motion-control)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+              selected ? 'border-[1.5px] border-primary bg-primary-tint' : 'border-border-soft bg-surface hover:border-border-hover hover:bg-surface-hover')}
             onClick={() => onSourceChange(selected ? { focus: source.focus === moment.title ? '' : source.focus, start: '', end: '' } : { focus: moment.title, start, end, exactStart: moment.startSeconds, exactEnd: moment.endSeconds })}>
             <span className="flex items-baseline justify-between gap-3 max-sm:flex-col max-sm:gap-0.5">
               <strong className="text-ui font-medium text-ink">{moment.title}</strong>
-              <span className={cn('shrink-0 font-mono text-mono tabular-nums', selected ? 'text-primary' : 'text-muted-foreground')}>{rangeLabel(moment.startSeconds, moment.endSeconds)} · {Math.round(moment.endSeconds - moment.startSeconds)}s</span>
+              <span className={cn('shrink-0 font-mono text-mono tabular-nums', selected ? 'text-primary' : 'font-medium text-text-subtle')}>{rangeLabel(moment.startSeconds, moment.endSeconds)} · {Math.round(moment.endSeconds - moment.startSeconds)}s</span>
             </span>
             {moment.summary && <span className="text-label text-muted-foreground max-sm:hidden">{moment.summary}</span>}
             {selected && <Icon name="circle-check" size={16} className="absolute top-2.5 right-3 text-primary sm:hidden" />}
