@@ -107,19 +107,6 @@ h3 {
 svg {
   flex-shrink: 0;
 }
-.brand {
-  display: inline-flex;
-  align-items: center;
-  font-family: var(--display);
-  font-size: 38px;
-  letter-spacing: -0.045em;
-  gap: 8px;
-  line-height: 1;
-}
-.brand-dot {
-  color: var(--brand-mark);
-  margin-left: -0.13em;
-}
 .brand-link {
   display: inline-flex;
   width: max-content;
@@ -133,16 +120,8 @@ svg {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 28px;
+  gap: 16px;
   padding: 32px;
-}
-.studio-loading-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 20px;
 }
 .eyebrow {
   font-size: 12px;
@@ -191,6 +170,7 @@ svg {
   padding: 0;
   border: 0;
   border-right: 1px solid var(--rail-border);
+  border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
   background: var(--rail);
   color: var(--ink);
   overflow-y: auto;
@@ -200,9 +180,15 @@ svg {
 }
 .nav-drawer[open] { transform: none; }
 @starting-style { .nav-drawer[open] { transform: translateX(-100%); } }
-.nav-drawer::backdrop { background: var(--scrim); }
+.nav-drawer::backdrop {
+  background: var(--scrim);
+  opacity: 0;
+  transition: opacity var(--motion-route) var(--ease), overlay var(--motion-route) allow-discrete, display var(--motion-route) allow-discrete;
+}
+.nav-drawer[open]::backdrop { opacity: 1; }
+@starting-style { .nav-drawer[open]::backdrop { opacity: 0; } }
 html:has(.nav-drawer[open]), html:has(.confirm-dialog[open]), html:has(.import-dialog[open]) { overflow: hidden; }
-@media (prefers-reduced-motion: reduce) { .nav-drawer { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nav-drawer, .nav-drawer::backdrop { transition: none; } }
 
 .page {
   padding: 48px 48px 40px;
@@ -240,23 +226,6 @@ html:has(.nav-drawer[open]), html:has(.confirm-dialog[open]), html:has(.import-d
   white-space: nowrap;
 }
 
-.empty-panel {
-  container-type: inline-size;
-  padding: 64px 32px;
-  text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-.empty-panel h2 {
-  margin: 20px 0 16px;
-}
-.empty-panel p {
-  max-width: 470px;
-  margin: 0 auto 24px;
-  color: var(--muted);
-  font-size: 14px;
-}
 /* One back control for pages and dialogs. */
 .back-link {
   display: inline-flex;
@@ -306,12 +275,6 @@ html:has(.nav-drawer[open]), html:has(.confirm-dialog[open]), html:has(.import-d
 @media (max-width: 760px) {
   .page {
     padding: 32px 20px;
-  }
-  .empty-panel {
-    padding: 40px 20px;
-  }
-  .empty-panel p {
-    font-size: 13px;
   }
 }
 
@@ -610,11 +573,9 @@ svg.generation-feedback-symbol { border: 0; }
   border-radius: 12px;
   color: var(--ink);
 }
-[role="alert"] h1, [role="alert"] h2, [role="alert"] h3,
+/* Page-level h1 titles (system states) stay in ink; inline alert headings carry the red. */
+[role="alert"] h2, [role="alert"] h3,
 [role="alert"] > svg { color: var(--error); }
-.empty-panel[role="alert"] { border-color: color-mix(in srgb, var(--error) 40%, var(--border)); }
-/* The message carries the red; the panel heading stays in ink. */
-.empty-panel[role="alert"] h2 { color: var(--ink); }
 
 /* Disclosure rows used by generation defaults in Settings. */
 

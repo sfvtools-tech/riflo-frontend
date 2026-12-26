@@ -27,7 +27,7 @@
   --on-story: #f8f6f2;
   --story-muted: #b4c2c5;
   --story-accent: #e8995f;
-  --scrim: #1f1c1870;
+  --scrim: #0a0a0a6b;
   --kingfisher-blue: #076b88;
   --kingfisher-blue-hover: #065a73;
   --kingfisher-blue-pressed: #054a60;
@@ -175,7 +175,7 @@
   --control-border: #8a8479;
   --media: #121110;
   --story: #0d1f25;
-  --scrim: #000000a3;
+  --scrim: #0a0a0a94;
   --on-primary: #171614;
   --error-bg: #311e1c;
   --error-border: #5a302c;

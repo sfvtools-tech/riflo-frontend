@@ -53,6 +53,7 @@
   --color-rail: var(--rail);
   --color-rail-hover: var(--rail-hover);
   --color-rail-selected: var(--rail-selected);
+  --color-rail-border: var(--rail-border);
   --color-subtle: var(--subtle);
   --color-subtle-hover: var(--subtle-hover);
   --color-primary-tint: var(--primary-tint);

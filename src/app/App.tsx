@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { useRouteMotion } from "../shared/ui/motion";
 import { SignIn } from "../features/signin/SignIn";
 import { Brand } from "../shared/ui/Brand";
+import { Icon } from "../shared/ui/Icon";
+import { LoadErrorState, systemActionClass } from "../shared/ui/Patterns";
 import { useAppearanceTheme } from "../shared/ui/Appearance";
 import { BrandSettings } from "../features/brand/BrandSettings";
 import { Settings, SettingsFrame } from "../features/account/Settings";
@@ -24,12 +26,23 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <main className="page">
-        <section className="empty-panel" role="alert">
-          <h1>Something went wrong</h1>
-          <p>Riflo ran into an unexpected error. Reload the page to continue.</p>
-          <Button type="button" onClick={() => window.location.reload()}>Reload</Button>
-        </section>
+      <main className="flex min-h-svh flex-col">
+        <a href="/projects" aria-label="Riflo projects" className="flex h-14 items-center px-5 no-underline md:absolute md:top-5 md:left-10 md:h-11 md:p-0">
+          <Brand className="text-[22px] md:text-[20px]" />
+        </a>
+        <div className="flex flex-1 items-center justify-center px-7">
+          <LoadErrorState
+            heading="h1"
+            icon="triangle-alert"
+            tone="error"
+            title="Riflo ran into an unexpected error"
+            detail="Reloading usually fixes this. Your saved projects are safe."
+            actions={<>
+              <Button type="button" className={systemActionClass} onClick={() => window.location.reload()}><Icon name="rotate-cw" className="size-3.5" />Reload Riflo</Button>
+              <Button variant="outline" asChild className={systemActionClass}><a href="/projects">Back to projects</a></Button>
+            </>}
+          />
+        </div>
       </main>
     );
   }
@@ -85,11 +98,9 @@ function LiveStudio({ location }: { location: URL }) {
   if (session.loading) {
     return (
       <main className="studio-loading" role="status">
-        <Brand />
-        <div className="studio-loading-status">
-          <span className="generation-spinner" aria-hidden="true" />
-          <span>Loading</span>
-        </div>
+        <Brand className="gap-2.5 text-[28px]" />
+        <Icon name="loader" size={22} className="animate-spin text-primary motion-reduce:animate-none" />
+        <span className="text-body-sm font-medium text-muted-foreground">Checking your session</span>
       </main>
     );
   }
@@ -164,7 +175,7 @@ function Studio({
         ) : (route === "project" || route === "project-settings") && projectId ? (
           <LiveProjects api={api} route={route} projectId={projectId} />
         ) : (
-          <Workspace api={api} route={route === "projects" || route === "usage" || route === "connections" ? route : "missing"} />
+          <Workspace api={api} logout={logout} busy={busy} route={route === "projects" || route === "usage" || route === "connections" ? route : "missing"} />
         )}
       </main>
     </Shell>

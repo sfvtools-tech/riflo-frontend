@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Icon } from "./Icon";
-import { Button } from "@/components/ui/button";
+import { Icon, type IconName } from "./Icon";
+import { Button, tapArea } from "@/components/ui/button";
 
 // Figma 03 Riflo Patterns. Phase 4 wires these into the project workspace.
 
@@ -119,14 +119,33 @@ export function PageHeader({ title, subtitle, action }: { title: ReactNode; subt
   );
 }
 
-/** Card-free centred failure state with a single retry. */
-export function LoadErrorState({ title, detail, onRetry, busy = false }: { title: string; detail: ReactNode; onRetry: () => void; busy?: boolean }) {
+/** Figma system state button: 46h full-width stacked on mobile, 38h inline on desktop (44px tap area kept). */
+export const systemActionClass = `h-[46px] w-full rounded-md text-body md:h-[38px] md:w-auto md:rounded-sm md:px-[18px] md:text-body-sm ${tapArea}`;
+
+/** Figma system state (404, account/load errors, ErrorBoundary): icon tile, title, copy, primary + optional outline. */
+export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "cloud-alert", tone = "neutral", actions, heading: Heading = "h2", alert = true }: {
+  title: string;
+  detail: ReactNode;
+  onRetry?: () => void;
+  busy?: boolean;
+  icon?: IconName;
+  tone?: "neutral" | "error";
+  /** Extra actions after the retry button (or the primary action when there is no retry). */
+  actions?: ReactNode;
+  heading?: "h1" | "h2";
+  alert?: boolean;
+}) {
   return (
-    <section role="alert" className="mx-auto flex max-w-md flex-col items-center gap-2 py-20 text-center">
-      <span className="mb-2 grid size-12 place-items-center rounded-lg bg-subtle text-muted-foreground"><Icon name="cloud-alert" size={22} /></span>
-      <h2 className="m-0 font-display text-heading-lg text-ink">{title}</h2>
-      <div className="m-0 text-body-sm text-muted-foreground">{detail}</div>
-      <Button variant="outline" size="compact" className="mt-3" onClick={onRetry} disabled={busy}><Icon name="rotate-cw" />Try again</Button>
+    <section role={alert ? "alert" : undefined} className="mx-auto flex w-full flex-col items-center py-20 text-center">
+      <span className={cn("grid size-[52px] place-items-center rounded-md border border-solid md:size-16", tone === "error" ? "border-destructive-border bg-destructive-bg text-destructive" : "border-border-soft bg-subtle text-muted-foreground")}>
+        <Icon name={icon} size={24} className="md:size-7" />
+      </span>
+      <Heading className="mt-5 mb-0 font-sans text-heading-lg font-semibold text-ink md:text-page">{title}</Heading>
+      <div className="mt-2 max-w-[380px] text-body text-muted-foreground">{detail}</div>
+      <div className="mt-5 flex w-full flex-col gap-2.5 md:mt-6 md:w-auto md:flex-row md:justify-center">
+        {onRetry && <Button className={systemActionClass} onClick={onRetry} disabled={busy}><Icon name="rotate-cw" className="size-3.5" />Try again</Button>}
+        {actions}
+      </div>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useReadyMotion } from "../shared/ui/motion";
 import { PageSkeleton } from "../shared/ui/PageSkeleton";
-import { LoadErrorState, PageHeader } from "../shared/ui/Patterns";
+import { LoadErrorState, PageHeader, systemActionClass } from "../shared/ui/Patterns";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { useEffect, useState } from "react";
 import { errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../shared/api/client";
@@ -20,19 +20,25 @@ import { accessMessage } from "../features/account/access-message";
 
 export type WorkspaceRoute = "projects" | "usage" | "connections" | "missing";
 
-export function Workspace({ route, api }: { route: WorkspaceRoute; api: StudioApi }) {
+type AccountProps = { logout?: () => Promise<void>; busy?: boolean };
+
+export function Workspace({ route, ...props }: AccountProps & { route: WorkspaceRoute; api: StudioApi }) {
   if (route === "missing") {
     return (
-      <section className="empty-panel">
-        <h1>Page not found</h1>
-        <Button asChild><a href="/projects">Back to projects</a></Button>
-      </section>
+      <LoadErrorState
+        heading="h1"
+        alert={false}
+        icon="file-question"
+        title="We couldn't find that page"
+        detail="The link may be mistyped or out of date. Everything you saved is safe in Projects."
+        actions={<Button asChild className={systemActionClass}><a href="/projects">Back to projects</a></Button>}
+      />
     );
   }
-  return <AccountWorkspace route={route} api={api} />;
+  return <AccountWorkspace route={route} {...props} />;
 }
 
-function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "missing">; api: StudioApi }) {
+function AccountWorkspace({ route, api, logout, busy }: AccountProps & { route: Exclude<WorkspaceRoute, "missing">; api: StudioApi }) {
   const usesDrive = route === "projects" || route === "connections";
   const [capabilities, setCapabilities] = useState<Capabilities | null>(() => api.snapshot("/v1/capabilities", readCapabilities));
   const [connection, setConnection] = useState<Connection | null>(() => api.snapshot("/v1/drive/connection", readConnection));
@@ -110,7 +116,15 @@ function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "miss
   const access = capabilities && accessMessage(capabilities.subscription, capabilities.lifecycle, capabilities.intake);
   if (error && !capabilities && route !== "projects") {
     return (
-      <LoadErrorState title="Couldn't load your account" detail={error} onRetry={() => setRefresh(value => value + 1)} />
+      <LoadErrorState
+        heading="h1"
+        icon="user-x"
+        tone="error"
+        title="Couldn't load your account"
+        detail={<>We couldn't reach your account right now. Your projects and drafts are safe.<span className="mt-1 block text-label">{error}</span></>}
+        onRetry={() => setRefresh(value => value + 1)}
+        actions={logout && <Button variant="outline" className={systemActionClass} disabled={busy} onClick={() => void logout()}>Sign out</Button>}
+      />
     );
   }
   if (!capabilities && route !== "projects") {

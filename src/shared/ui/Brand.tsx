@@ -1,23 +1,12 @@
 import { Feather } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export function Brand() {
+/** Standalone wordmark for system pages (splash, ErrorBoundary): bare feather + Calistoga; size via font-size class. */
+export function Brand({ className }: { className?: string }) {
   return (
-    <span className="brand">
-      <svg
-        viewBox="0 0 32 32"
-        width="32"
-        height="32"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M7 25V14a7 7 0 0 1 14 0v2H11m10-2a5 5 0 0 1 5 5v6M11 14v11"
-          stroke="currentColor"
-          strokeWidth="4"
-          strokeLinecap="round"
-        />
-      </svg>
-      riflo<span className="brand-dot">.</span>
+    <span className={cn("inline-flex items-center gap-2 font-display leading-none text-ink", className)}>
+      <Feather size="0.93em" strokeWidth={1.75} className="text-[var(--brand-mark)]" aria-hidden="true" />
+      Riflo
     </span>
   );
 }
@@ -26,10 +15,10 @@ export function Brand() {
 export function BrandLockup({ markOnly = false }: { markOnly?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2 text-ink">
-      <span aria-hidden="true" className="grid size-[22px] shrink-0 place-items-center rounded-xs bg-primary text-primary-foreground">
-        <Feather size={13} strokeWidth={1.75} />
+      <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-sm bg-primary text-primary-foreground", markOnly ? "size-7" : "size-[26px]")}>
+        <Feather size={markOnly ? 15 : 14} strokeWidth={1.75} />
       </span>
-      {!markOnly && <span className="font-display text-[18px] leading-none">Riflo</span>}
+      {!markOnly && <span className="font-display text-[18px] leading-[22px]">Riflo</span>}
     </span>
   );
 }

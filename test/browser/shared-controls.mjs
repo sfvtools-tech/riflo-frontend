@@ -40,10 +40,10 @@ export async function checkSharedControls({command,evaluate,navigate,waitFor,wai
   assert.equal(await evaluate(`document.querySelector('.writing-preferences a').getAttribute('href')`),'/settings/brand');
   assert.equal(await evaluate(`document.querySelector('.writing-preferences').textContent.includes('Saved preferences couldn')`),false,'project preferences do not depend on profile reads');
   await screenshots('writing-preferences');await creation.close();setState({brandFails:false});
-  await navigate('/missing');await waitFor('Page not found');
-  assert.equal(await evaluate(`document.querySelector('.empty-panel a').dataset.slot`),'button');
+  await navigate('/missing');await waitFor("We couldn't find that page");
+  assert.equal(await evaluate(`document.querySelector('#main section a[href="/projects"]').dataset.slot`),'button');
   await screenshots('fallback');
-  await evaluate(`document.querySelector('.empty-panel a').click()`);await waitUntil(`location.pathname==='/projects'`,'fallback anchor navigation');
+  await evaluate(`document.querySelector('#main section a[href="/projects"]').click()`);await waitUntil(`location.pathname==='/projects'`,'fallback anchor navigation');
   evidence.push('cold account failure/retry','cached access failure/retry','Projects Drive status failure and single pending retry','project preferences independent of profile reads','preview select label/keyboard focus/native GET submit','fallback anchor navigation','375/1440 light/dark without overflow');
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'shared-controls-checks.json'),JSON.stringify(evidence,null,2));
   console.log('PASS: Shared recovery, local writing preferences, fallback links and responsive light/dark controls.');

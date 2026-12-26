@@ -75,15 +75,15 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
           data-collapsed={collapsed || undefined}
         >
           <NavPanel {...panel} collapsed={collapsed} control={
-            <Button variant="ghost" size="icon-sm" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} onClick={toggleCollapsed}>
+            <Button variant="ghost" size="icon" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} onClick={toggleCollapsed}>
               <Icon name="panel-left" />
             </Button>
           } />
         </aside>
         <div className="workspace-body">
-          {route !== "project" && <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-soft bg-paper/95 px-3 backdrop-blur md:h-[60px] md:px-5 lg:hidden">
+          {route !== "project" && <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2.5 border-0 border-b border-solid border-border-soft bg-paper/95 pr-4 pl-3 backdrop-blur md:h-[60px] lg:hidden">
             <Button variant="ghost" size="icon" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
-              <Icon name="menu" size={18} />
+              <Icon name="menu" />
             </Button>
             <a href="/projects" aria-label="Riflo projects" className="flex min-h-11 items-center"><BrandLockup /></a>
             <div className="ml-auto flex items-center gap-2">
@@ -100,7 +100,7 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
           >
             <NavPanel {...panel} collapsed={false} control={
               <Button variant="ghost" size="icon" ref={(button: HTMLButtonElement | null) => button?.setAttribute("autofocus", "")} aria-label="Close navigation" onClick={() => setDrawerOpen(false)}>
-                <Icon name="close" size={18} />
+                <Icon name="close" />
               </Button>
             } />
           </dialog>
@@ -122,24 +122,24 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
 }) {
   const row = "flex items-center rounded-sm text-ui text-muted-foreground no-underline transition-colors duration-[var(--motion-control)] ease-[var(--ease)] hover:bg-rail-hover hover:text-ink aria-[current=page]:bg-rail-selected aria-[current=page]:font-medium aria-[current=page]:text-ink max-lg:text-body";
   return (
-    <div className={cn("flex min-h-full flex-col px-3 pt-4 pb-3", collapsed && "items-center")}>
-      <div className={cn("flex h-9 items-center justify-between", collapsed ? "justify-center" : "pl-1")}>
-        <a href="/projects" aria-label="Riflo projects" className="flex min-h-9 items-center rounded-sm"><BrandLockup markOnly={collapsed} /></a>
+    <div className={cn("flex min-h-full flex-col p-4", collapsed && "items-center")}>
+      <div className={cn("flex min-h-9 items-center justify-between", collapsed ? "justify-center" : "pl-1")}>
+        <a href="/projects" aria-label="Riflo projects" className="flex min-h-9 items-center rounded-sm max-lg:min-h-11"><BrandLockup markOnly={collapsed} /></a>
         {!collapsed && control}
       </div>
       {collapsed ? (
-        <Button variant="outline" size="icon" className="mt-4 rounded-sm" aria-label="New project" title="New project" onClick={requestImport}><Icon name="plus" /></Button>
+        <Button variant="outline" size="icon" className="mt-4 rounded-md" aria-label="New project" title="New project" onClick={requestImport}><Icon name="plus" /></Button>
       ) : (
         <Button className="mt-4 w-full" onClick={requestImport}><Icon name="plus" />New project</Button>
       )}
-      <nav aria-label="Main navigation" className="mt-4 flex flex-col gap-0.5">
+      <nav aria-label="Main navigation" className="mt-4 flex flex-col gap-1">
         {destinations.map(item => (
           <a
             key={item.path}
             href={item.path}
             title={collapsed ? item.label : undefined}
             aria-current={item.routes.includes(route) ? "page" : undefined}
-            className={cn(row, collapsed ? "size-9 justify-center" : "h-9 gap-2.5 px-2.5 max-lg:h-11")}
+            className={cn(row, "font-medium lg:text-body-sm", collapsed ? "size-10 justify-center" : "h-9 gap-2.5 px-2.5 max-lg:h-11")}
           >
             <Icon name={item.icon} />
             <span className={collapsed ? "sr-only" : undefined}>{item.label}</span>
@@ -148,8 +148,8 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
       </nav>
       {!collapsed && recents.length > 0 && (
         <section aria-labelledby="recent-projects" className="mt-6">
-          <h2 id="recent-projects" className="m-0 px-2.5 pb-1.5 font-[inherit] text-caption font-medium tracking-[0.04em] text-text-subtle uppercase">Recents</h2>
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+          <h2 id="recent-projects" className="m-0 px-2.5 pb-1 font-[inherit] text-caption font-medium tracking-[0.005em] text-text-subtle uppercase">Recents</h2>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {recents.map(project => {
               const current = project.id === projectId;
               return (
@@ -164,20 +164,20 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
           </ul>
         </section>
       )}
-      <div className={cn("mt-auto flex w-full flex-col gap-3 pt-6", collapsed && "items-center")}>
+      <div className={cn("mt-auto flex w-full flex-col gap-2.5 pt-6", collapsed && "items-center")}>
         {collapsed && control}
         {!collapsed && credits && (
           <div className="rounded-md border border-solid border-border-soft bg-surface px-3 py-2.5">
             <div className="flex items-center justify-between text-label text-muted-foreground">
-              <span>Creation credits</span>
+              <span className="font-medium">Creation credits</span>
               <span className="font-mono text-mono font-medium slashed-zero tabular-nums text-ink">{credits.remaining} / {credits.limit}</span>
             </div>
-            <div className="mt-2 h-1 overflow-hidden rounded-full bg-subtle" role="presentation">
+            <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-subtle" role="presentation">
               <div className="h-full rounded-full bg-primary" style={{ width: `${credits.limit ? Math.min(100, (credits.remaining / credits.limit) * 100) : 0}%` }} />
             </div>
           </div>
         )}
-        <div className={cn("flex items-center gap-2.5", !collapsed && "pl-1")}>
+        <div className={cn("flex items-center gap-2 py-1.5", !collapsed && "px-1")}>
           <Initials identity={account.identity} photoURL={account.photoURL} />
           {!collapsed && (
             <>
@@ -186,7 +186,7 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
                 {account.email && account.email !== account.identity && <span className="block truncate text-label text-muted-foreground">{account.email}</span>}
               </div>
               {account.logout && (
-                <Button variant="ghost" size="icon-sm" aria-label="Sign out" title="Sign out" disabled={account.busy} onClick={() => void account.logout?.()}>
+                <Button variant="ghost" size="icon" aria-label="Sign out" title="Sign out" disabled={account.busy} onClick={() => void account.logout?.()}>
                   <Icon name="log-out" />
                 </Button>
               )}
@@ -202,7 +202,7 @@ function Initials({ identity, photoURL }: { identity?: string; photoURL?: string
   const words = (identity || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
   const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "JA").slice(0, 2)).toUpperCase();
   return (
-    <span aria-hidden="true" className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-caption font-semibold text-primary">
+    <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-caption font-medium text-primary">
       {initials}
       {photoURL && <img src={photoURL} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={event => { event.currentTarget.style.display = "none"; }} />}
     </span>
