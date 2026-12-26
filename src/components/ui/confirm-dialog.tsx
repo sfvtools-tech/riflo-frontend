@@ -44,17 +44,17 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
       aria-labelledby={titleId}
       onCancel={event => { event.preventDefault(); if (!busy) onCancel() }}
       onClick={event => { if (event.target === event.currentTarget && !busy) onCancel() }}
-      className="confirm-dialog outline-none m-auto w-[420px] max-w-[calc(100vw-32px)] rounded-xl border border-solid border-border-soft bg-surface p-[22px] text-ink shadow-[var(--shadow)] backdrop:bg-[var(--scrim)] max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:px-[22px] max-md:pt-3 max-md:pb-7"
+      className="confirm-dialog outline-none m-auto w-[420px] max-w-[calc(100vw-32px)] rounded-xl border border-solid border-border bg-surface p-[22px] text-ink shadow-[var(--shadow)] backdrop:bg-[var(--scrim)] max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:px-[22px] max-md:pt-3 max-md:pb-7"
     >
       <div className="flex flex-col gap-4">
-        <span aria-hidden="true" className="mx-auto h-1 w-9 rounded-full bg-border-hover md:hidden" />
-        <div className="flex flex-col gap-2">
-          <h2 id={titleId} className="m-0 text-heading-lg font-semibold">{title}</h2>
-          {description && <div className="m-0 text-body-sm text-muted-foreground">{description}</div>}
+        <span aria-hidden="true" className="mx-auto h-1 w-9 rounded-full bg-border md:hidden" />
+        <div className="flex flex-col gap-1.5">
+          <h2 id={titleId} className="m-0 text-heading-lg font-semibold max-md:text-xl">{title}</h2>
+          {description && <div className="m-0 text-ui text-muted-foreground">{description}</div>}
         </div>
         <div className="flex flex-col-reverse gap-2.5 md:flex-row md:justify-end">
-          <Button ref={cancel} variant="outline" className="max-md:w-full" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
-          {canConfirm && <Button ref={confirm} variant={destructive ? "destructive" : "default"} className="max-md:w-full" disabled={busy} onClick={onConfirm}>{confirmLabel}</Button>}
+          <Button ref={cancel} variant="outline" className="max-md:w-full md:max-lg:h-11" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
+          {canConfirm && <Button ref={confirm} variant={destructive ? "destructive" : "default"} className="max-md:w-full md:max-lg:h-11" disabled={busy} onClick={onConfirm}>{confirmLabel}</Button>}
         </div>
       </div>
     </dialog>

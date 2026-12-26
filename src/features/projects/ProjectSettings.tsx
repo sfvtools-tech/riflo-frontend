@@ -1,6 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, tapArea } from "@/components/ui/button";
 import { ApiError, errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../../shared/api/client";
 import { formatDateTime } from "../../shared/lib/format";
 import { Icon } from "../../shared/ui/Icon";
@@ -9,12 +9,12 @@ import { DeleteProject } from "./DeleteProject";
 import { readProject, sourceLabel, videoDuration, videoSize, type Project } from "./project-response";
 import { readAvailability, type Availability } from "./generation-response";
 
-const cardClass = "rounded-lg border border-solid border-border-soft bg-surface p-4";
+const cardClass = "rounded-lg border border-solid border-border-soft bg-paper px-4 py-3.5";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="flex items-baseline justify-between gap-4 py-1.5 text-ui">
-    <dt className="shrink-0 text-muted-foreground">{label}</dt>
-    <dd className="m-0 min-w-0 text-right text-ink tabular-nums [overflow-wrap:anywhere]">{children}</dd>
+  return <div className="flex items-baseline justify-between gap-4 py-1.5 text-label">
+    <dt className="shrink-0 text-text-subtle">{label}</dt>
+    <dd className="m-0 min-w-0 text-right font-medium text-ink tabular-nums [overflow-wrap:anywhere]">{children}</dd>
   </div>;
 }
 
@@ -24,8 +24,8 @@ export function ProjectDetailsCards({ api, project }: { api: StudioApi; project:
   return <>
     <section className={cardClass} aria-labelledby={`${id}-source`}>
       <div className="flex items-center justify-between gap-3">
-        <h3 id={`${id}-source`} className="m-0 font-sans text-ui font-medium tracking-normal">Source video</h3>
-        {project.sourceUrl && <a className="-my-2 inline-flex items-center gap-1 py-2 text-label font-medium text-primary no-underline hover:underline" href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={12} /></a>}
+        <h3 id={`${id}-source`} className="m-0 font-sans text-body-sm font-medium tracking-normal">Source video</h3>
+        {project.sourceUrl && <a className={`inline-flex items-center gap-1 text-label font-medium text-primary no-underline hover:underline ${tapArea}`} href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={12} /></a>}
       </div>
       <p className="mt-2 mb-1 text-ui font-medium break-words text-ink">{project.source.name}</p>
       <dl className="m-0">
@@ -36,7 +36,7 @@ export function ProjectDetailsCards({ api, project }: { api: StudioApi; project:
       </dl>
     </section>
     <section className={cardClass} aria-labelledby={`${id}-retention`}>
-      <h3 id={`${id}-retention`} className="m-0 mb-1 font-sans text-ui font-medium tracking-normal">Storage & availability</h3>
+      <h3 id={`${id}-retention`} className="m-0 mb-1 font-sans text-body-sm font-medium tracking-normal">Storage & availability</h3>
       <ProjectRetention api={api} id={project.id} />
     </section>
   </>;

@@ -17,16 +17,16 @@ export function FormatSwitcherTab({ label, count, active = false, className, ...
       role="tab"
       aria-selected={active}
       className={cn(
-        "relative inline-flex h-[35px] cursor-pointer items-start gap-[7px] rounded-sm border-0 bg-transparent px-2.5 pt-2 font-[inherit] text-ui whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring",
+        "relative inline-flex h-[35px] cursor-pointer items-start gap-[5px] rounded-sm max-lg:h-11 max-lg:min-w-11 max-lg:justify-center border-0 bg-transparent px-2.5 pt-2 font-[inherit] text-ui whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring",
         active
-          ? "font-medium text-ink after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ink after:content-['']"
+          ? "font-medium text-ink after:absolute after:inset-x-3.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ink after:content-['']"
           : "text-muted-foreground hover:bg-subtle hover:text-ink",
         className,
       )}
       {...props}
     >
       {label}
-      {count !== undefined && <span className="font-mono text-mono slashed-zero tabular-nums text-text-subtle">{count}</span>}
+      {count !== undefined && <span className={cn("font-mono text-mono slashed-zero tabular-nums", active ? "text-muted-foreground" : "text-text-subtle")}>{count}</span>}
     </button>
   );
 }
@@ -45,17 +45,17 @@ export function DraftCard({ title, meta, state = "default", className, ...props 
       aria-current={state === "selected" ? "true" : undefined}
       aria-busy={state === "generating" || undefined}
       className={cn(
-        "flex w-full cursor-pointer flex-col items-start gap-1 rounded-md border border-solid border-transparent px-3 py-[9px] text-left font-[inherit] outline-none transition-[background-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring",
-        state === "selected" && "border-border-soft bg-surface shadow-[var(--elev-1)]",
-        state === "generating" && "bg-subtle",
+        "flex w-full cursor-pointer flex-col items-start gap-1 rounded-md border border-solid border-transparent px-3 py-2 text-left font-[inherit] outline-none transition-[background-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring",
+        state === "selected" && "border-border-soft bg-surface",
+        state === "generating" && "border-border-soft bg-subtle",
         state === "default" && "bg-transparent hover:bg-subtle",
         className,
       )}
       {...props}
     >
       <span className={cn(
-        "block w-full truncate font-medium",
-        state === "selected" ? "text-body-sm text-ink" : "text-ui",
+        "block w-full truncate",
+        state === "selected" ? "text-body-sm font-medium text-ink" : "text-ui",
         state === "generating" ? "text-muted-foreground" : "text-ink",
       )}>{title}</span>
       <span className={cn("flex w-full items-center gap-1 truncate text-label", state === "generating" ? "text-primary" : "text-muted-foreground")}>
@@ -80,29 +80,46 @@ export function FloatingStatusPill({ status, label, action, onDismiss, className
     <div
       role={status === "failed" ? "alert" : "status"}
       className={cn(
-        "inline-flex min-h-10 w-fit max-w-full items-center gap-2.5 rounded-full border border-solid bg-surface py-2 pr-3 pl-3.5 text-ui font-medium text-ink shadow-[var(--elev-2)]",
-        status === "failed" ? "border-destructive-border" : "border-border-soft",
+        "inline-flex min-h-9 w-fit max-w-full items-center gap-2.5 rounded-full border border-solid bg-surface py-[7px] pr-4 pl-3.5 text-ui font-medium text-ink shadow-[var(--elev-2)]",
+        status === "failed" ? "border-destructive-border" : "border-border",
         className,
       )}
     >
-      {status === "generating" && <Icon name="loader" className="animate-spin text-primary motion-reduce:animate-none" />}
-      {status === "ready" && <Icon name="circle-check" className="text-success" />}
-      {status === "failed" && <Icon name="circle-alert" className="text-destructive" />}
+      {status === "generating" && <Icon name="loader" size={15} className="animate-spin text-primary motion-reduce:animate-none" />}
+      {status === "ready" && <Icon name="circle-check" size={15} className="text-success" />}
+      {status === "failed" && <Icon name="circle-alert" size={15} className="text-destructive" />}
       <span className="min-w-0">{label}</span>
       {action && (
         <>
-          <span aria-hidden="true" className="h-4 w-px bg-border" />
-          <button type="button" onClick={action.onClick} className="relative cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-ui font-medium text-primary outline-none after:absolute after:-inset-3 after:content-[''] hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring">
+          <span aria-hidden="true" className="h-3.5 w-px bg-border" />
+          <button type="button" onClick={action.onClick} className={cn("cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-ui font-medium text-primary outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring", tapArea)}>
             {action.label}
           </button>
         </>
       )}
       {onDismiss && (
-        <button type="button" aria-label="Dismiss" onClick={onDismiss} className="relative grid size-5 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted-foreground outline-none after:absolute after:-inset-3 after:content-[''] hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" aria-label="Dismiss" onClick={onDismiss} className={cn("grid size-5 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted-foreground outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring", tapArea)}>
           <Icon name="close" size={14} />
         </button>
       )}
     </div>
+  );
+}
+
+/** Import › Transcribe › Ready lifecycle tracker for project preparation states. */
+export function StepTracker({ current }: { current: number }) {
+  return (
+    <ol aria-label="Project progress" className="m-0 flex list-none flex-wrap items-center justify-center gap-x-2 gap-y-1 p-0 text-label text-text-subtle">
+      {["Import", "Transcribe", "Ready"].map((step, index) => (
+        <li key={step} aria-current={index === current ? "step" : undefined} className={cn("flex items-center gap-1.5", index === current && "font-medium text-ink", index < current && "text-success")}>
+          {index > 0 && <span aria-hidden="true" className="mr-0.5 h-px w-5 bg-border md:w-8" />}
+          <span aria-hidden="true" className={cn("grid size-4 place-items-center rounded-full border border-solid font-mono text-caption", index < current ? "border-success-border" : index === current ? "border-transparent text-primary" : "border-border")}>
+            {index < current ? <Icon name="check" size={10} /> : index === current ? <Icon name="loader" size={14} className="animate-spin motion-reduce:animate-none" /> : index + 1}
+          </span>
+          {step}
+        </li>
+      ))}
+    </ol>
   );
 }
 

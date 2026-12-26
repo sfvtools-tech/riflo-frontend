@@ -49,7 +49,7 @@ export function DeleteProject({ api, project, className }: { api: StudioApi; pro
   }
 
   return <>
-    {project && <Button ref={trigger} aria-haspopup="dialog" variant="destructive-subtle" className={cn("gap-2", className)} onClick={() => {
+    {project && <Button ref={trigger} aria-haspopup="dialog" variant="destructive-subtle" className={cn("gap-2 rounded-sm text-body-sm md:max-lg:h-11 lg:h-[42px]", className)} onClick={() => {
       setSelected(project);
       setSetupRequired(false);
       setError("");

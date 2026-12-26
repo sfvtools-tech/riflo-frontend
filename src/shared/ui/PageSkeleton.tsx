@@ -45,11 +45,24 @@ export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; conten
     );
   }
   if (kind === "project") {
-    return <div className="page-skeleton project-workspace-page project-page-skeleton" role="status" aria-label="Loading project">
-      {!contentOnly && <div className="project-source-summary" aria-hidden="true">
-        <div className="workspace-skeleton-header skeleton-copy"><Line size="title" /><Line size="short" /></div>
-      </div>}
-      <div className="project-state-skeleton" aria-hidden="true"><span className="skeleton" /><div className="skeleton-copy"><Line size="short" /><Line size="title" /><Line /><Line size="short" /></div></div>
+    // Mirrors the loaded workspace (Figma 109:2, 500:3037): tab bar, draft rail or mobile picker, reader sheet.
+    return <div className="page-skeleton flex flex-1 flex-col" role="status" aria-label="Loading project">
+      <div aria-hidden="true" className="flex gap-3 border-0 border-b border-solid border-border-soft px-6 py-3 max-md:gap-2 max-md:px-4">
+        {["w-16", "w-8", "w-14", "w-20", "w-16", "w-10"].map((w, i) => <SkeletonBlock key={i} className={cn("h-4 rounded-full max-md:h-6", w)} />)}
+      </div>
+      <div aria-hidden="true" className="project-state-skeleton flex min-h-[320px] flex-1 gap-4 p-4 max-md:flex-col max-md:gap-3 lg:gap-5 lg:p-5">
+        <div className="flex w-[240px] shrink-0 flex-col gap-1 max-md:hidden lg:w-[272px]">
+          <SkeletonBlock className="mb-2 ml-1 w-28" />
+          {[0, 1, 2, 3].map(i => <div key={i} className={cn("flex flex-col gap-2 rounded-md border border-solid px-3 py-3", i === 0 ? "border-border-soft bg-surface" : "border-transparent")}>
+            <SkeletonBlock className="w-4/5" /><SkeletonBlock className="h-2.5 w-2/5" />
+          </div>)}
+        </div>
+        <SkeletonBlock className="h-11 shrink-0 rounded-md md:hidden" />
+        <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-xl border border-solid border-border-soft bg-surface p-5 md:min-h-[560px] md:p-8">
+          <div className="mb-3 flex items-center gap-3"><SkeletonBlock kind="circle" className="md:hidden" /><div className="flex flex-1 flex-col gap-2"><SkeletonBlock className="h-4 w-2/3" /><SkeletonBlock className="w-2/5" /></div></div>
+          {["w-full", "w-11/12", "w-5/6", "w-3/5", "w-full", "w-11/12", "w-2/3"].map((w, i) => <SkeletonBlock key={i} className={w} />)}
+        </div>
+      </div>
     </div>;
   }
   const row = (key: number) => <div key={key} className={cn(panelClass, "flex items-center gap-3 px-4 py-3.5 sm:px-5")}>

@@ -1,6 +1,7 @@
 import { createId } from "../../shared/lib/id";
 import { Button } from "@/components/ui/button";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { systemActionClass } from "../../shared/ui/Patterns";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, errorMessage, isAbortError, type StudioApi, type RetryAllowance } from "../../shared/api/client";
 import { pluralize } from "../../shared/lib/format";
 import { useSession } from "../../shared/auth/session";
@@ -10,8 +11,10 @@ import { sourceAllowanceSummary } from "../account/usage-response";
 import { pendingRetry, readSessionStorage } from "./pending-retry";
 import { retentionRefreshDelay } from "./retention";
 
-export function ImportRetry({ api, project, onRetried, onRefresh, restore = false }: {
+export function ImportRetry({ api, project, onRetried, onRefresh, restore = false, actions }: {
   api: StudioApi; project: Project; restore?: boolean; onRetried: (project: Project) => void; onRefresh: () => void;
+  /** Secondary recovery action shown beside the retry button. */
+  actions?: ReactNode;
 }) {
   const { user } = useSession();
   const pending = useMemo(() => pendingRetry(readSessionStorage(), user!.uid, project.id, restore ? "restoration" : "import"), [user, project.id, restore]);
@@ -149,7 +152,7 @@ export function ImportRetry({ api, project, onRetried, onRefresh, restore = fals
     {restore && <p>Restore a private Riflo copy from the original link. Successful restoration uses source-processing minutes. Your original Drive or YouTube video stays unchanged.</p>}
     {restore && !project.sourceRestore && <p className="state-warning">Restoration is unavailable for this project. Import the original video as a new project.</p>}
     {restore && availability?.reason === "source_restore_not_available" && <p className="state-warning">This source cannot currently be restored. Refresh its status or import the video as a new project.</p>}
-    {availability?.reason === "source_access_required" && <p>Check that the original video is accessible. For Drive, reconnect or update file access before retrying.</p>}
+    {restore && availability?.reason === "source_access_required" && <p>Check that the original video is accessible. For Drive, reconnect or update file access before retrying.</p>}
     {availability?.reason === "allowance_exceeded" && <p className="state-warning" role="status">Not enough source video allowance remains.{!restore && project.importRetry?.allowance && ` ${sourceAllowanceSummary(project.importRetry.allowance)}`} Other imported videos may have allowance reserved. Open an existing ready project or <a className="text-link" href="/usage">check usage</a>.</p>}
     {availability?.reason === "subscription_required" && <p className="state-warning">{restore ? "Active paid access is required to restore this source." : "Active account access is required to retry this import."}</p>}
     {waitLabel && <p className="state-warning" role="status">Try again in about {waitLabel}.</p>}
@@ -157,7 +160,8 @@ export function ImportRetry({ api, project, onRetried, onRefresh, restore = fals
     {request && !busy && !error && <p>{restore ? "We could not confirm whether restoration started. Check its status before trying again." : "We could not confirm whether your retry started. Check its status before trying again."}</p>}
     <p role="status" className={busy ? undefined : "sr-only"}>{busy ? (restore ? "Checking restoration status..." : "Checking import status...") : ""}</p>
     <div className="flex flex-wrap items-center gap-3">
-      <Button disabled={busy || remainingMs > 0 || (!request && !availability?.available)} onClick={() => void retry()}>{busy ? restore ? "Checking restoration status..." : "Checking import status..." : request ? restore ? "Check restoration status" : "Check import status" : restore ? "Restore source" : "Retry import"}</Button>
+      <Button className={systemActionClass} disabled={busy || remainingMs > 0 || (!request && !availability?.available)} onClick={() => void retry()}>{busy ? restore ? "Checking restoration status..." : "Checking import status..." : request ? restore ? "Check restoration status" : "Check import status" : restore ? "Restore source" : "Retry import"}</Button>
+      {actions}
       {request && !busy && <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={discard}>Discard saved request</Button>}
     </div>
     <p className="quiet-note">{restore ? "Restoration starts only when you choose Restore source. It does not start content generation or recover expired transcripts." : "We'll check the original link again. This does not start content generation."}</p>

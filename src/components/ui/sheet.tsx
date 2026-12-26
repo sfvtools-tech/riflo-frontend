@@ -26,13 +26,13 @@ export function Sheet({ open, onClose, label, variant = "drawer", className, chi
       onClose={onClose}
       onClick={event => { if (event.target === event.currentTarget) onClose() }}
       className={cn(
-        "sheet-panel box-border flex-col overflow-hidden border-solid border-border-soft bg-surface p-0 text-ink shadow-[var(--shadow)] backdrop:bg-[var(--scrim)] open:flex",
+        "sheet-panel box-border flex-col overflow-hidden border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow)] backdrop:bg-[var(--scrim)] open:flex",
         "mx-0 mt-auto mb-0 max-h-[85svh] w-full max-w-none rounded-t-sheet border-x-0 border-t border-b-0",
         variant === "drawer" && "md:mt-0 md:mr-0 md:ml-auto md:h-svh md:max-h-none md:w-[360px] md:rounded-none md:border-y-0 md:border-r-0 md:border-l",
         className,
       )}
     >
-      <span aria-hidden="true" className={cn("mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border-hover", variant === "drawer" && "md:hidden")} />
+      <span aria-hidden="true" className={cn("mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border", variant === "drawer" && "md:hidden")} />
       {children}
     </dialog>
   )

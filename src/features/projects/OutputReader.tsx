@@ -117,7 +117,7 @@ export function OutputReader({
     {drafts.map((item, index) => (
       <DraftCard key={item.id} state={!pendingTab && item.id === output.id ? "selected" : "default"} title={draftTitle(item, index)} meta={draftMeta(item)} onClick={() => choose(item.id)} />
     ))}
-    {onCreate && <Button variant="outline" size="compact" className="mt-2 h-9 w-full border-dashed bg-transparent text-muted-foreground max-md:h-11 max-md:border-solid max-md:bg-surface max-md:text-ink" onClick={() => { setDraftsOpen(false); onCreate(activeFormat); }}>
+    {onCreate && <Button variant="outline" size="compact" className="mt-2 h-10 w-full border-dashed bg-transparent text-muted-foreground max-md:h-11 max-md:border-solid max-md:bg-surface max-md:text-ink" onClick={() => { setDraftsOpen(false); onCreate(activeFormat); }}>
       <Icon name="plus" />{newLabel(activeFormat)}
     </Button>}
   </>;
@@ -139,8 +139,8 @@ export function OutputReader({
           {output.retentionMode === "while_paid" ? "Saved while paid" : `Saved until ${formatDate(output.expiresAt)}`}
         </span>
       </div>
-      <div className="flex min-h-0 flex-1 gap-4 p-4 max-md:flex-col max-md:gap-3 max-md:p-3 lg:gap-5 lg:p-5">
-        <nav aria-label={`${tabLabel(activeFormat)} drafts`} className="flex w-[244px] shrink-0 flex-col gap-1 max-md:hidden lg:w-[260px]">
+      <div className="flex min-h-0 flex-1 gap-4 p-4 max-md:flex-col max-md:gap-3 lg:gap-5 lg:p-5">
+        <nav aria-label={`${tabLabel(activeFormat)} drafts`} className="flex w-[240px] shrink-0 flex-col gap-1 max-md:hidden lg:w-[272px]">
           <p className="m-0 flex items-baseline justify-between px-1 pb-1.5 text-label text-muted-foreground">
             <span>{tabLabel(activeFormat)} drafts · {drafts.length}</span>
             <span className="text-text-subtle">Newest</span>
@@ -172,10 +172,10 @@ export function OutputReader({
         <div className="flex flex-col gap-1 overflow-y-auto px-4 pb-6">{draftList}</div>
       </Sheet>
       {(status || firstReady) && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
           {status}
           {firstReady && <FloatingStatusPill status="ready"
-            label={readyBatch?.status === "partial" ? "Some new content is ready" : `New ${outputLabel(firstReady)} ready`}
+            label={readyBatch?.status === "partial" ? "Some new content is ready" : `New ${outputLabel(firstReady).replace(/^(?!LinkedIn|X)./, letter => letter.toLowerCase())} ready`}
             action={{ label: "View", onClick: () => { setViewedReadyIds(current => [...current, firstReady.id]); focusOutput(firstReady.id); } }}
             onDismiss={() => setViewedReadyIds(current => [...current, ...readyOutputs.map(item => item.id)])} />}
         </div>

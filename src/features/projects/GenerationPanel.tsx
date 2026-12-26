@@ -1,7 +1,7 @@
 import { CircleAlert, RotateCcw } from "lucide-react";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { FloatingStatusPill } from "../../shared/ui/Patterns";
+import { FloatingStatusPill, StepTracker, systemActionClass } from "../../shared/ui/Patterns";
 import { Icon } from "../../shared/ui/Icon";
 import { Sheets } from "../../shared/ui/Sheets";
 import { CreationOptions, CreationControlsSummary } from './GenerationControls';
@@ -27,6 +27,7 @@ import { useSession } from "../../shared/auth/session";
 import { importPending, transcriptionStageMessages, type Project } from "./project-response";
 import {
   batchActive,
+  formatMeta,
   formatSingularLabel,
   formats,
   generationHeadline,
@@ -46,7 +47,7 @@ import {
 } from "./generation-response";
 import { observeOperation } from "./observe-operation";
 import { canReleaseSubmission, confirmDiscardPending } from "./submission-response";
-import { OutputReader } from "./OutputReader";
+import { OutputReader, tabFormats } from "./OutputReader";
 import { WritingPreferences } from "../brand/WritingPreferences";
 import { emptyWritingPreference, writingBrand, type WritingPreferenceDraft } from "../brand/brand-response";
 import { accessMessage } from "../account/access-message";
@@ -112,7 +113,7 @@ export function GenerationPanel({
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
   const minAcceptedRefresh = useRef(0);
-  const [emptyCreateMount, setEmptyCreateMount] = useState<HTMLDivElement | null>(null);
+  const [dismissedFailure, setDismissedFailure] = useState<string | null>(null);
   const [viewRequest, setViewRequest] = useState<{ feature: Format; sequence: number } | null>(null);
   const operation = useRef<AbortController | null>(null);
   const transcriptOperation = useRef<AbortController | null>(null);
@@ -517,17 +518,18 @@ export function GenerationPanel({
   // With saved outputs on screen, simple progress and failure move into the floating pill.
   const failedFeature = batch?.slots.find(slot => slot.status === "failed")?.feature ?? null;
   const failureHint = generationFailureMessage(batch);
+  const failureKey = batch?.id ?? "";
   const pill = outputs.length > 0 && generationFeedback && !(request && !busy) && !(error && observationRetrying)
     ? temporary
       ? <FloatingStatusPill status="generating" label={request ? `Starting ${activeFormats || "your content"}...` : active ? generationHeadline(batch!, latestFormats) : "Generating content..."} />
       : <FloatingStatusPill status="failed" label={reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : failureHint !== generationFailureMessage(null) ? failureHint : `${failedFeature ? formatSingularLabel(failedFeature) : "Content"} couldn't finish`}
-          action={failedFeature && !reset ? { label: "Retry", onClick: () => openCreate(failedFeature) } : undefined} />
+          action={failedFeature && !reset ? { label: "Retry", onClick: () => openCreate(failedFeature) } : undefined} onDismiss={() => setDismissedFailure(failureKey)} />
     : null;
   const generatingFormats = active && batch ? [...new Set(batch.slots.filter(slot => slot.status === "pending").map(slot => slot.feature))] : [];
   function openCreate(format: Format) {
     setSelectedFormat(format); setControlError(""); setSubmissionError(""); setCreationOpen(true);
   }
-  const chooser = <CreateContentChooser triggerMount={empty ? emptyCreateMount : createMount} open={creationOpen} onOpenChange={setCreationOpen}
+  const chooser = <CreateContentChooser triggerMount={createMount} open={creationOpen} onOpenChange={setCreationOpen}
     onCloseAutoFocus={event => { if (handoffCreationFocus.current) { event.preventDefault(); handoffCreationFocus.current = false; } }}
     onOpen={() => { setSelectedFormat(null); setControlError(""); setSubmissionError(""); }}
     title={selectedFormat ? formatSingularLabel(selectedFormat) : "Create content"}
@@ -570,14 +572,15 @@ export function GenerationPanel({
         {transcriptRequest && !transcriptBusy ? <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" /> : !transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
         <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry..." : "We couldn't confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "The transcript could not be prepared" : "Transcript ready"}</p>
           <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won't start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "This page updates automatically when your transcript is ready." : transcriptionConfigFailed ? "Transcription isn't configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Retry uses the imported video, with no extra source allowance or content outputs." : "Choose a format in Create content when you're ready."}</small>
+          {outputs.length === 0 && (project.preparation === "pending" || project.preparation === "transcribing") && <StepTracker current={1} />}
           {transcriptError && <small className="state-error">{transcriptError}</small>}
           {!transcriptionConfigFailed && availability?.transcription?.reason === "transcription_not_retryable" && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={16} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
           {error && observationRetrying && <small className="state-warning">Progress could not be updated. Reconnecting to check progress.</small>}
         </div>
         {(transcriptRequest || (!transcriptionConfigFailed && availability?.transcription?.retryAvailable)) && (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button size="sm" variant="outline" disabled={transcriptBusy || confirmingTranscript || busy || active || checkingAvailability} onClick={() => void retryTranscript()}>
-              {transcriptBusy ? "Starting retry..." : transcriptRequest ? "Check retry status" : "Retry transcription"}
+            <Button size="sm" variant={outputs.length === 0 ? "default" : "outline"} className={outputs.length === 0 ? systemActionClass : undefined} disabled={transcriptBusy || confirmingTranscript || busy || active || checkingAvailability} onClick={() => void retryTranscript()}>
+              {outputs.length === 0 && !transcriptBusy && <Icon name="rotate-cw" className="size-3.5" />}{transcriptBusy ? "Starting retry..." : transcriptRequest ? "Check retry status" : "Retry transcription"}
             </Button>
             {transcriptRequest && !transcriptBusy && (
               <Button type="button" size="sm" variant="link" className="h-auto px-1" onClick={discardTranscriptRequest}>
@@ -618,7 +621,7 @@ export function GenerationPanel({
         readyBatch={readyBatch}
         viewRequest={viewRequest}
         generating={generatingFormats}
-        status={pill}
+        status={!temporary && dismissedFailure === failureKey ? null : pill}
         onCreate={loaded ? openCreate : undefined}
       />
       {loaded && !outputsKnown && <section className="results-section" aria-labelledby="saved-content-heading">
@@ -630,7 +633,10 @@ export function GenerationPanel({
           <Sheets compact />
           <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>No content yet</h2>
             <p>Turn your video into posts, articles, and more.<br />Choose a format to create your first output.</p></div>
-          <div ref={setEmptyCreateMount} />
+          <div className="flex max-w-[460px] flex-wrap justify-center gap-2">
+            {tabFormats.map(([key]) => <Button key={key} variant="outline" size="sm" className="rounded-full md:max-lg:h-11" onClick={() => openCreate(key)}><Icon name={formatMeta[key].icon} />{formatSingularLabel(key)}</Button>)}
+          </div>
+          {creditsLeft && <p className="mt-4 mb-0 font-mono text-mono text-text-subtle">{creditsLeft}</p>}
         </div>
       </section>}
     </div>
