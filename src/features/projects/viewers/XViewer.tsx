@@ -24,14 +24,14 @@ function MoreMenu({ items }: { items: { label: string; onSelect: () => void }[] 
   }, [open]);
   return (
     <div ref={root} className="relative">
-      <Button variant="ghost" size="icon-sm" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+      <Button variant="ghost" size="icon-sm" className="touch:size-11" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
         <Icon name="ellipsis" />
       </Button>
       {open && (
         <div id={id} role="menu" className="absolute top-full right-0 z-20 mt-1 flex w-40 flex-col rounded-md border border-solid border-border-soft bg-surface p-1 shadow-[var(--elev-2)]">
           {items.map(item => (
             <button key={item.label} type="button" role="menuitem" onClick={() => { setOpen(false); item.onSelect(); }}
-              className="h-9 cursor-pointer rounded-sm border-0 bg-transparent px-2.5 text-left font-[inherit] text-ui text-ink outline-none hover:bg-subtle focus-visible:bg-subtle">
+              className="h-9 cursor-pointer rounded-sm touch:h-11 border-0 bg-transparent px-2.5 text-left font-[inherit] text-ui text-ink outline-none hover:bg-subtle focus-visible:bg-subtle">
               {item.label}
             </button>
           ))}
@@ -91,7 +91,7 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
   const total = thread.posts.length;
   return (
     <ViewerFrame label="X thread" meta={pluralize(total, "post")} notice={notice} output={output} actions={actions}>
-      <div className="relative md:pr-[76px]">
+      <div className="relative @lg:pr-[76px]">
         <ol className={`${card} m-0 list-none p-4`} aria-label="Thread posts">
           {thread.posts.map((_, index) => {
             const text = threadPostText(thread, index);
@@ -100,17 +100,18 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
               <li key={index} className="relative flex gap-3">
                 <div className="flex flex-col items-center">
                   <Avatar size="sm" />
-                  {!last && <span aria-hidden="true" className="my-1 w-px flex-1 bg-border" />}
+                  {!last && <span aria-hidden="true" className="my-1 w-0.5 flex-1 bg-border" />}
                 </div>
                 <div className={cn("min-w-0 flex-1", !last && "pb-5")}>
-                  <PostHeader suffix={index === 0 ? "now" : `${index + 1}/${total}`} extra={<>
-                    <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}><Icon name="copy" size={14} /></Button>
-                    {index === 0 && <MoreMenu items={menu} />}
+                  {/* Numbered posts already lead with "n/m"; otherwise the header carries it. */}
+                  <PostHeader suffix={thread.numbering === "include" ? "now" : `${index + 1}/${total}`} extra={<>
+                    <Button variant="ghost" size="icon-sm" className="touch:size-11 @lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}><Icon name="copy" size={14} /></Button>
+                    <MoreMenu items={menu} />
                   </>} />
                   <p className="mt-1 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{text}</p>
                   <Reactions />
                 </div>
-                <Button variant="outline" size="compact" className="absolute top-0 -right-[92px] max-md:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}>
+                <Button variant="outline" size="compact" className="absolute top-0 -right-[92px] @max-lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}>
                   <Icon name="copy" />Copy
                 </Button>
               </li>

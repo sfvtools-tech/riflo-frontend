@@ -19,17 +19,17 @@ export function NewsletterViewer({ api, projectId, output }: ViewerProps) {
         {envelope.length > 0 ? (
           <dl className={`${card} m-0 divide-y divide-border-soft max-md:rounded-none max-md:border-0 max-md:border-b max-md:shadow-none`}>
             {envelope.map(([label, value]) => (
-              <div key={label} className="flex items-center gap-4 px-4 py-2 max-md:flex-col max-md:items-start max-md:gap-0.5 max-md:py-3">
-                <dt className="w-16 shrink-0 text-label text-text-subtle max-md:font-mono max-md:text-caption max-md:uppercase max-md:tracking-[0.06em]">{label}</dt>
-                <dd className="m-0 min-w-0 flex-1 text-ui text-ink max-md:text-body">{value}</dd>
-                <Button variant="ghost" size="icon-sm" className="max-md:hidden" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(value, `${label} copied`)}><Icon name="copy" size={14} /></Button>
+              <div key={label} className="relative flex min-h-11 items-center gap-4 px-4 py-1.5 md:touch:py-0 max-md:flex-col max-md:items-start max-md:gap-0.5 max-md:py-3 max-md:pr-14">
+                <dt className="w-14 shrink-0 text-label text-text-subtle max-md:font-mono max-md:text-caption max-md:uppercase max-md:tracking-[0.06em]">{label}</dt>
+                <dd className={label === "Subject" ? "m-0 min-w-0 flex-1 text-body-sm font-medium text-ink max-md:text-body" : "m-0 min-w-0 flex-1 text-ui text-muted-foreground"}>{value}</dd>
+                <Button variant="ghost" size="icon-sm" className="touch:size-11 max-md:absolute max-md:top-1.5 max-md:right-1.5" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(value, `${label} copied`)}><Icon name="copy" size={14} /></Button>
               </div>
             ))}
           </dl>
         ) : (
           <p className={`${card} m-0 px-4 py-3 text-ui font-medium text-muted-foreground max-md:rounded-none max-md:border-0 max-md:border-b max-md:shadow-none`}>Newsletter draft</p>
         )}
-        <div className={`${card} px-8 py-7 max-md:rounded-none max-md:border-0 max-md:px-4 max-md:py-5 max-md:shadow-none`}>
+        <div className={`${card} p-6 max-md:rounded-none max-md:border-0 max-md:p-4 max-md:shadow-none`}>
           <Blocks blocks={parseBlocks(body)} className="[&>p]:text-ink" />
         </div>
       </article>

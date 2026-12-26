@@ -8,6 +8,8 @@
 @source "../features";
 @source "../shared/ui";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* Tablet-and-below or any touch pointer: controls keep a real 44px box. */
+@custom-variant touch (@media (width <= 1024px), (pointer: coarse));
 
 /* Existing Kingfisher semantics remain authoritative. Never redefine --muted,
    --accent or --radius: their legacy meanings differ from shadcn's defaults.
@@ -62,6 +64,8 @@
   --color-text-subtle: var(--text-subtle);
   --color-text-disabled: var(--text-disabled);
   --color-editorial: var(--editorial);
+  --color-media: var(--media);
+  --color-on-story: var(--on-story);
   --color-border-soft: var(--border-soft);
   --color-border-hover: var(--border-hover);
   --color-border-focus: var(--border-focus);
@@ -83,9 +87,10 @@
   --text-page: var(--type-page-size);
   --text-page--line-height: var(--type-page-line);
   --text-page--letter-spacing: var(--type-page-tracking);
-  --text-editorial: var(--type-editorial-size);
-  --text-editorial--line-height: var(--type-editorial-line);
-  --text-editorial--letter-spacing: var(--type-editorial-tracking);
+  /* Editorial type is text-display: text-editorial is the copper colour. */
+  --text-display: var(--type-editorial-size);
+  --text-display--line-height: var(--type-editorial-line);
+  --text-display--letter-spacing: var(--type-editorial-tracking);
   --text-heading-lg: var(--type-heading-lg-size);
   --text-heading-lg--line-height: var(--type-heading-lg-line);
   --text-heading-lg--letter-spacing: var(--type-heading-lg-tracking);

@@ -1,10 +1,10 @@
 // Pure helpers for viewers: carousel export formats, a minimal JPEG-page PDF writer, and text parsing.
 
 export const carouselFormats = [
-  { value: "png", label: "PNG", detail: "Lossless, 1080 px", mime: "image/png" },
+  { value: "png", label: "PNG", detail: "Lossless slides", mime: "image/png" },
   { value: "jpg", label: "JPG", detail: "Smaller files", mime: "image/jpeg" },
-  { value: "webp", label: "WebP", detail: "Web optimised", mime: "image/webp" },
-  { value: "pdf", label: "PDF", detail: "LinkedIn document", mime: "application/pdf" },
+  { value: "webp", label: "WebP", detail: "Web optimized", mime: "image/webp" },
+  { value: "pdf", label: "PDF", detail: "LinkedIn doc", mime: "application/pdf" },
 ] as const;
 export type CarouselFormat = (typeof carouselFormats)[number]["value"];
 

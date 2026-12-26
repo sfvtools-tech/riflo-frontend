@@ -13,7 +13,7 @@ export function Blocks({ blocks, className }: { blocks: Block[]; className?: str
     <div className={cn("flex flex-col gap-3 text-body text-ink [overflow-wrap:anywhere]", className)}>
       {blocks.map((block, index) => {
         switch (block.kind) {
-          case "h1": return <h2 key={index} className="m-0 font-display text-editorial font-normal text-ink">{block.text}</h2>;
+          case "h1": return <h2 key={index} className="m-0 font-display text-display font-normal text-ink">{block.text}</h2>;
           case "h2": return <h3 key={index} className="m-0 mt-3 font-sans text-heading-md font-semibold tracking-normal text-ink">{block.text}</h3>;
           case "h3": return <h4 key={index} className="m-0 mt-2 font-sans text-body font-semibold text-ink">{block.text}</h4>;
           case "quote": return <blockquote key={index} className="m-0 border-0 border-l-2 border-solid border-editorial pl-4 text-muted-foreground [hanging-punctuation:first]"><Inline text={block.text} /></blockquote>;
@@ -43,14 +43,14 @@ export function ArticleViewer({ api, projectId, output }: ViewerProps) {
         <ActionButton primary icon="copy" label="Copy article" onClick={() => void copy(output.text)} />
         <ActionButton icon="download" label={busy ? "Downloading" : "Download TXT"} disabled={busy} onClick={() => void download()} />
       </>}>
-      <article className={`${card} mx-auto w-full max-w-[680px] px-12 py-10 max-md:px-4 max-md:py-5`} aria-label="Article preview">
+      <article className={`${card} mx-auto w-full max-w-[680px] p-7 max-md:px-4 max-md:py-5`} aria-label="Article preview">
         <p className="mt-0 mb-2 font-mono text-mono text-text-subtle md:hidden">{meta}</p>
-        {title && <h2 className="m-0 font-display text-editorial font-normal text-ink max-md:text-heading-lg">{title}</h2>}
+        {title && <h2 className="m-0 font-display text-display font-normal text-ink max-md:text-heading-lg">{title}</h2>}
         {title && <p className="mt-4 mb-0 flex items-center gap-2 border-0 border-b border-solid border-border-soft pb-5 text-label text-muted-foreground max-md:hidden">
           <Avatar size="sm" className="size-6 text-[9px]" />
           <span className="font-medium text-ink">{name}</span><span aria-hidden="true">·</span>Riflo
         </p>}
-        <Blocks blocks={rest} className={title ? "mt-5" : undefined} />
+        <Blocks blocks={rest} className={cn("[&>p:first-child]:text-ink", title && "mt-5")} />
       </article>
     </ViewerFrame>
   );

@@ -34,8 +34,9 @@ export async function checkOutputs({command,evaluate,waitFor,waitUntil,capture,s
   await waitUntil(`document.querySelector('video')?.videoWidth===160&&document.querySelector('video')?.videoHeight===90`,'private MP4 metadata decoded');
   assert.equal(await evaluate(`(()=>{const r=document.querySelector('video').parentElement.getBoundingClientRect();return Math.abs(r.width/r.height-9/16)<0.01})()`),true,'clip frame is 9:16');
   assert.equal(await evaluate(`(()=>{const frame=document.querySelector('video').parentElement,dock=${viewer}.querySelector('button[aria-label=Play]').parentElement;return !frame.contains(dock)&&dock.getBoundingClientRect().top>=frame.getBoundingClientRect().bottom})()`),true,'clip controls sit in a detached dock below the frame');
-  await evaluate(`${viewer}.querySelector('button[aria-label="Safe zones"]').click()`);
-  await waitUntil(`${viewer}.querySelector('button[aria-label="Safe zones"]').getAttribute('aria-pressed')==='true'&&document.querySelector('video').parentElement.textContent.includes('Top UI')`,'safe zones overlay');
+  const safeZones=`[...${viewer}.querySelectorAll('button[aria-pressed]')].find(b=>b.textContent.includes('safe zones'))`;
+  await evaluate(`${safeZones}.click()`);
+  await waitUntil(`${safeZones}.getAttribute('aria-pressed')==='true'&&document.querySelector('video').parentElement.textContent.includes('Top UI')`,'safe zones overlay');
   assert.equal(await evaluate(`(async()=>{const video=document.querySelector('video');video.muted=true;const frame=new Promise((resolve,reject)=>{video.requestVideoFrameCallback(()=>resolve(true));setTimeout(()=>reject(Error('MP4 frame decode stalled')),3000)});await video.play();const decoded=await frame;video.pause();return decoded})()`),true,'native video playback presents a decoded frame');
   await evaluate(`${viewer}.querySelector('a[download="clip1.mp4"]').click()`);
   await shots('video');

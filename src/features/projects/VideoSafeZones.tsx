@@ -3,7 +3,7 @@
 export function VideoSafeZones() {
   return (
     <div
-      className="pointer-events-none absolute inset-0 overflow-hidden text-[10px] font-medium tracking-wide text-white/90 select-none"
+      className="pointer-events-none absolute inset-0 overflow-hidden font-sans text-[10px] font-medium tracking-wide text-white/90 select-none"
       aria-hidden="true"
     >
       <div className="absolute inset-x-0 top-0 flex h-[15%] items-center justify-center bg-black/30">
