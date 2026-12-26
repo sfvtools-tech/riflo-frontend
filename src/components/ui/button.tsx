@@ -11,7 +11,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressed focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:bg-disabled",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressed focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:bg-primary/45 disabled:text-primary-foreground",
         destructive:
           "bg-destructive-fill text-destructive-foreground hover:bg-destructive-hover active:bg-destructive-pressed focus-visible:border-destructive focus-visible:ring-destructive/50 disabled:bg-disabled",
         "destructive-subtle":

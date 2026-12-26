@@ -127,6 +127,8 @@
   --space-12: 48px;
   --space-16: 64px;
   --shadow: 0 24px 64px -16px var(--shadow-color), 0 2px 6px var(--orbit-soft);
+  /* Figma New project dialog lift. */
+  --shadow-dialog: 0 18px 44px -8px #14120d24;
   /* Resting sheets lift one step off the paper; hovered ones lift two. */
   --elev-1: 0 1px 2px var(--orbit-soft), 0 1px 1px var(--orbit-soft);
   --elev-2: 0 6px 20px -8px var(--shadow-color), 0 1px 2px var(--orbit-soft);
@@ -192,6 +194,7 @@
   --destructive-pressed: var(--red-800);
   --shadow-color: #00000066;
   --orbit-soft: #00000040;
+  --shadow-dialog: 0 18px 44px -8px var(--shadow-color);
   /* Sign-in kingfisher night (Figma 5:57 desktop, 243:7734 mobile). Mobile glow centres are Figma's flipped transform read top-down. */
   --signin-bg-desktop: radial-gradient(52% 48% at 68% 48%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.09) 50%, rgba(163,72,23,0) 100%), radial-gradient(95% 90% at 81% 57%, rgba(19,69,85,0.78) 0%, rgba(11,42,52,0.45) 50%, rgba(6,17,22,0) 100%), #071419;
   --signin-bg-mobile: radial-gradient(75% 45% at 50% 32%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.09) 50%, rgba(163,72,23,0) 100%), radial-gradient(110% 70% at 50% 37%, rgba(19,69,85,0.78) 0%, rgba(11,42,52,0.45) 50%, rgba(6,17,22,0) 100%), #071419;
