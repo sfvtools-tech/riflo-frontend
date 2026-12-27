@@ -1225,8 +1225,10 @@ loadingChecks: try {
   }
   regression={id:'regression_import',import:true,replies:[[403,'allowance_exceeded']]};regressionCalls.length=0;
   await navigate('/projects');await click('New project');await waitFor('Google Drive link');
-  async function checkRegressionImport(){await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await dclick('Create project');}
+  // Clearing first counts as an edit, so a rejected link can be resubmitted as a new request.
+  async function checkRegressionImport(){await evaluate(`(()=>{const input=document.querySelector('#drive-link'),set=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));};set('');set('https://drive.google.com/file/d/test_video/view?resourcekey=original_key');})()`);await dclick('Create project');}
   await checkRegressionImport();await waitFor('source video allowance');assert.equal(await evaluate(`document.querySelector('#drive-link').disabled`),false);
+  assert.equal(await evaluate(`document.querySelector('button[type=submit][form=import-form]').disabled`),true,'limit rejection keeps Create disabled until the link changes');
   await checkRegressionImport();await waitFor('No content yet');assert.notEqual(regressionCalls[0].headers['Idempotency-Key'],regressionCalls[1].headers['Idempotency-Key']);
   for(const first of ['lost','malformed']) {
     regression={id:`regression_import_${first}`,import:true,replies:[first,[403,'allowance_exceeded'],[403,'subscription_required']]};regressionCalls.length=0;

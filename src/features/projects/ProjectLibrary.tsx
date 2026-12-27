@@ -271,7 +271,7 @@ export function ProjectLibrary({
       )}
       <dialog
         ref={dialog}
-        className="import-dialog fixed inset-0 z-40 m-auto max-h-[calc(100svh-48px)] w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow-dialog)] backdrop:bg-[var(--scrim)] open:flex max-sm:mb-0 max-sm:max-h-[90svh] max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:rounded-t-sheet max-sm:border-x-0 max-sm:border-b-0"
+        className="import-dialog fixed inset-0 z-40 m-auto max-h-[calc(100svh-48px)] w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow-dialog)] backdrop:bg-[var(--scrim)] open:flex max-md:mb-0 max-md:max-h-[90svh] max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:border-x-0 max-md:border-b-0"
         aria-labelledby="import-title"
         onClose={() => { if (ownCloses.current) ownCloses.current--; else setAdding(false); }}
         onClick={event => {
@@ -282,11 +282,11 @@ export function ProjectLibrary({
       >
         {adding && (
           <>
-            <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border sm:hidden" />
-            <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3 sm:pt-[18px] sm:pb-3.5 sm:pl-6">
+            <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border md:hidden" />
+            <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3 md:pt-[18px] md:pb-3.5 md:pl-6">
               <h2 id="import-title" className="text-heading-md font-semibold text-ink">New project</h2>
-              <Button variant="ghost" size="icon-sm" className="sm:size-[27px]" aria-label="Close" onClick={() => setAdding(false)}>
-                <Icon name="close" className="size-[18px] sm:size-[15px]" />
+              <Button variant="ghost" size="icon-sm" className="md:size-[27px]" aria-label="Close" onClick={() => setAdding(false)}>
+                <Icon name="close" className="size-[18px] md:size-[15px]" />
               </Button>
             </div>
             {capabilities ? (

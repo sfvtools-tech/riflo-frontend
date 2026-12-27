@@ -62,9 +62,6 @@ const operations = {
   },
 } satisfies Record<string, Record<number, readonly string[]>>;
 
-export const confirmDiscardPending = () =>
-  window.confirm("Only discard this saved request if you confirmed no new work started. Continue?");
-
 export function canReleaseSubmission(
   error: unknown,
   operation: keyof typeof operations,

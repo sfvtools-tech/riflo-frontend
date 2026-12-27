@@ -47,7 +47,8 @@ import {
   type Format,
 } from "./generation-response";
 import { observeOperation } from "./observe-operation";
-import { canReleaseSubmission, confirmDiscardPending } from "./submission-response";
+import { canReleaseSubmission } from "./submission-response";
+import { confirmDiscardPending } from "../../app/navigation";
 import { OutputReader, tabFormats } from "./OutputReader";
 import { WritingPreferences } from "../brand/WritingPreferences";
 import { emptyWritingPreference, writingBrand, type WritingPreferenceDraft } from "../brand/brand-response";
@@ -352,8 +353,8 @@ export function GenerationPanel({
       if (!signal.aborted) { setTranscriptBusy(false); transcriptSubmitting.current = false; }
     }
   }
-  function discardRequest() {
-    if (submitting.current || busy || transcriptBusy || !request || !confirmDiscardPending()) return;
+  async function discardRequest() {
+    if (submitting.current || busy || transcriptBusy || !request || !await confirmDiscardPending()) return;
     try {
       pending.clear(request.key);
     } catch {
@@ -363,8 +364,8 @@ export function GenerationPanel({
     setRequest(null);
     setSubmissionError("");
   }
-  function discardTranscriptRequest() {
-    if (transcriptSubmitting.current || transcriptBusy || busy || !transcriptRequest || !confirmDiscardPending()) return;
+  async function discardTranscriptRequest() {
+    if (transcriptSubmitting.current || transcriptBusy || busy || !transcriptRequest || !await confirmDiscardPending()) return;
     try {
       transcriptPending.clear(transcriptRequest);
     } catch {

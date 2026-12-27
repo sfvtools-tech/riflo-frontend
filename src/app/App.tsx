@@ -58,8 +58,8 @@ export function App() {
 }
 
 function DiscardDialog() {
-  const { detail, settle } = useDiscardPrompt();
-  return detail ? <ConfirmDialog open title="Discard unsaved changes?" description={detail} confirmLabel="Discard changes" destructive onConfirm={() => settle(true)} onCancel={() => settle(false)} /> : null;
+  const { prompt, settle } = useDiscardPrompt();
+  return prompt ? <ConfirmDialog open {...prompt} destructive onConfirm={() => settle(true)} onCancel={() => settle(false)} /> : null;
 }
 
 function LiveStudio({ location }: { location: URL }) {

@@ -8,7 +8,10 @@ import { Icon } from "../../shared/ui/Icon";
 import { ApiError, errorMessage, isAbortError, type StudioApi, type RetryAllowance } from "../../shared/api/client";
 import { pluralize } from "../../shared/lib/format";
 import { pendingImport, readSessionStorage, type PendingImport } from "./pending-import";
-import { canReleaseSubmission, confirmDiscardPending, submitProjectCommand } from "./submission-response";
+import { canReleaseSubmission, submitProjectCommand } from "./submission-response";
+import { confirmDiscardPending } from "../../app/navigation";
+import { AccessBanner } from "../../shared/ui/Patterns";
+import { accessMessage } from "../account/access-message";
 import { useSession } from "../../shared/auth/session";
 import {
   sourceAvailability, intakeAvailable,
@@ -22,6 +25,7 @@ import {
   parseDriveLink,
   youtubeVideoUrl,
   type DriveFile,
+  type VideoDetails,
 } from "./project-response";
 
 export function ImportVideo({
@@ -78,7 +82,7 @@ export function ImportVideo({
       : driveFileUrl(restoredIntent.input.fileId, restoredIntent.input.resourceKey))
     : "");
   const [selection, setSelection] = useState<PendingImport | null>(restoredIntent);
-  const [pickedFile, setPickedFile] = useState<DriveFile | null>(null);
+  const [pickedFile, setPickedFile] = useState<(DriveFile & { details: VideoDetails | null }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [invalidLink, setInvalidLink] = useState(false);
@@ -146,7 +150,8 @@ export function ImportVideo({
     let draft = selection;
     if (!uncertain) {
       try {
-        draft = { input: source === "youtube" ? { source: "youtube", url: link } : pickedFile ?? parseDriveLink(link), details: null, key: createId(), submittedURL: link };
+        const { details, ...input } = source === "youtube" ? { source: "youtube" as const, url: link, details: null } : pickedFile ?? { ...parseDriveLink(link), details: null };
+        draft = { input, details, key: createId(), submittedURL: link };
       } catch (cause) {
         setError(errorMessage(cause));
         setInvalidLink(true);
@@ -240,8 +245,8 @@ export function ImportVideo({
     setInvalidLink(false);
     setQuota(null);
   }
-  function discard() {
-    if (inFlight.current || busy || !selection || !confirmDiscardPending()) return;
+  async function discard() {
+    if (inFlight.current || busy || !selection || !await confirmDiscardPending("import")) return;
     try {
       pending.clear(selection);
     } catch {
@@ -266,41 +271,46 @@ export function ImportVideo({
   const leftSeconds = quota && typeof quota === "object" ? quota.remainingSeconds : usage?.remaining.sourceSeconds;
   const limits = capabilities.operationalLimits;
   const maxMinutes = limits ? Math.floor(limits.maxSourceSeconds / 60) : 0;
+  const maxLength = limits && `Up to ${maxMinutes % 60 === 0 ? pluralize(maxMinutes / 60, "hour") : pluralize(maxMinutes, "minute")}`;
+  // Drive keeps its access hint for screen readers; YouTube shows one calm line (Figma 600:1667).
   const helpText = source === "drive"
     ? hasPicker
       ? "If Riflo cannot open the link, use Choose from Drive."
       : "Use a video already shared with Riflo. If access fails, check the file's permissions or choose another source."
-    : "Use a video you own or have permission to reuse. Public or unlisted videos only; no sign-in, live or age-restricted videos.";
+    : `${maxLength ? `${maxLength} · ` : ""}Public or unlisted videos you have permission to use`;
+  const formats = "MP4, MOV, WebM";
+  const access = !intakeAvailable(capabilities) ? accessMessage(capabilities.subscription, capabilities.lifecycle, capabilities.intake) : null;
   // Limit rejections mark the link invalid and drop the limits line (Figma 262:7360).
   const overLimit = Boolean(quota && error);
   const linkInvalid = invalidLink || overLimit;
   // Figma web buttons are 38px, r8, 13.5px; mobile keeps the shared touch heights.
-  const webButton = "sm:h-[38px] md:h-[38px] sm:rounded-sm sm:text-body-sm";
+  const webButton = "md:h-[38px] md:rounded-sm md:text-body-sm";
   const sources = [
     ["drive", "Google Drive", "hard-drive"],
     ["youtube", "YouTube", "youtube"],
   ] as const;
   return (
     <section ref={containerRef} id="project-import" className="flex min-h-0 flex-1 flex-col" aria-label="Import a video">
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-1 pb-4 sm:gap-3.5 sm:px-6 sm:pb-[22px]">
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-1 pb-4 md:gap-3.5 md:px-6 md:pb-[22px]">
+        {access && <AccessBanner>{access.banner}</AccessBanner>}
         {invalidPending && (
           <InlineNoticeBanner tone="danger">
-            <span className="text-destructive sm:font-medium">A saved import could not be read. New imports are paused because we cannot safely confirm whether it already started.</span>
+            <span className="text-destructive md:font-medium">A saved import could not be read. New imports are paused because we cannot safely confirm whether it already started.</span>
           </InlineNoticeBanner>
         )}
         {uncertain && !busy && !invalidPending && (
-          <InlineNoticeBanner tone="warning">
-            <span className="text-warning sm:font-medium">Your last import didn't finish confirming. Check its status before starting another.</span>
+          <InlineNoticeBanner tone="warning" icon="clock">
+            <span className="md:font-medium">Your last import didn't finish confirming. Check its status before starting another.</span>
           </InlineNoticeBanner>
         )}
         {!savedCheck && (
-          <fieldset className="source-choice m-0 grid min-w-0 grid-cols-2 gap-1 rounded-md border-0 bg-subtle p-1 sm:flex sm:w-fit" disabled={busy || uncertain}>
+          <fieldset className="source-choice m-0 grid min-w-0 grid-cols-2 gap-1 rounded-md border-0 bg-subtle p-1 md:flex md:w-fit" disabled={busy || uncertain}>
             <legend className="sr-only">Video source</legend>
             {sources.map(([key, label, icon]) => (
               <label
                 key={key}
                 data-selected={source === key}
-                className="flex h-9 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-solid border-transparent px-3 text-body-sm font-medium text-muted-foreground transition-[color,background-color,border-color] duration-[var(--motion-control)] ease-[var(--ease)] hover:text-ink has-[:checked]:border-border-soft has-[:checked]:bg-surface has-[:checked]:text-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:text-text-disabled has-focus-visible:ring-2 has-focus-visible:ring-ring sm:h-8 sm:gap-[7px] sm:pr-3.5 sm:pl-3 sm:text-ui motion-reduce:transition-none"
+                className="flex h-9 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-solid border-transparent px-3 text-body-sm font-medium text-muted-foreground transition-[color,background-color,border-color] duration-[var(--motion-control)] ease-[var(--ease)] hover:text-ink has-[:checked]:border-border-soft has-[:checked]:bg-surface has-[:checked]:text-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:text-text-disabled has-focus-visible:ring-2 has-focus-visible:ring-ring md:h-8 md:gap-[7px] md:pr-3.5 md:pl-3 md:text-ui motion-reduce:transition-none"
               >
                 <input
                   className="sr-only"
@@ -335,20 +345,20 @@ export function ImportVideo({
             Google Drive status is unavailable. Check it again or choose YouTube.
           </InlineNoticeBanner>
         ) : source === "drive" && !connection?.connected ? (
-          <div className="flex flex-col gap-1 rounded-md border border-solid border-border-soft bg-paper p-4 sm:p-[18px]">
-            <strong className="text-ui font-medium text-ink sm:text-body">Connect your Google Drive first</strong>
-            <p className="text-label text-muted-foreground sm:text-ui">A shared link alone doesn't grant access to private files.</p>
-            <div className="mt-3 flex gap-2 max-sm:flex-col sm:mt-3.5 sm:gap-2.5">
-              <Button asChild size="sm" className={cn("max-sm:w-full", webButton)}><a href="/connections">Go to connections</a></Button>
+          <div className="flex flex-col gap-1 rounded-md border border-solid border-border-soft bg-paper p-4 max-md:rounded-lg md:p-[18px]">
+            <strong className="text-body font-medium text-ink">Connect your Google Drive first</strong>
+            <p className="text-ui text-muted-foreground">A shared link alone doesn't grant access to private files.</p>
+            <div className="mt-3.5 flex gap-2 max-md:flex-col md:gap-2.5">
+              <Button asChild size="sm" className={cn("max-md:w-full md:px-4", webButton)}><a href="/connections">Go to connections</a></Button>
               {available.youtube.configured && (
-                <Button variant="outline" size="sm" className={cn("max-sm:w-full", webButton)} onClick={() => choose("youtube")}>Use YouTube instead</Button>
+                <Button variant="outline" size="sm" className={cn("max-md:w-full md:px-3.5", webButton)} onClick={() => choose("youtube")}>Use YouTube instead</Button>
               )}
             </div>
           </div>
         ) : (
           <form
             id="import-form"
-            className="flex flex-col gap-2.5"
+            className="flex flex-col gap-2.5 md:gap-3.5"
             onSubmit={(event) => {
               event.preventDefault();
               void submit();
@@ -357,11 +367,11 @@ export function ImportVideo({
             <label className="sr-only" htmlFor={source === "drive" ? "drive-link" : "youtube-link"}>
               {source === "drive" ? "Google Drive link" : "YouTube link"}
             </label>
-            <div className="flex gap-2.5 max-sm:flex-col">
+            <div className="flex gap-2.5 max-md:flex-col">
               <div className="relative min-w-0 flex-1">
                 <Icon name="link" size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-subtle" />
                 <Input
-                  className={cn("h-[46px] rounded-md border-border bg-paper pl-9 shadow-none placeholder:text-text-subtle aria-invalid:border-[1.5px] aria-invalid:border-destructive-fill max-[760px]:text-base sm:font-medium min-[761px]:text-body-sm dark:bg-paper", busy && "border-[1.5px] border-primary")}
+                  className={cn("h-[46px] rounded-md border-border bg-paper pl-9 max-md:h-11 shadow-none placeholder:text-text-subtle aria-invalid:border-[1.5px] aria-invalid:border-destructive-fill max-md:text-base md:font-medium md:text-body-sm dark:bg-paper", busy && "border-[1.5px] border-primary")}
                   id={source === "drive" ? "drive-link" : "youtube-link"}
                   type="url"
                   value={link}
@@ -384,8 +394,7 @@ export function ImportVideo({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-[46px] px-3.5 text-body-sm disabled:border-border disabled:bg-surface disabled:text-muted-foreground max-sm:bg-paper max-sm:disabled:bg-paper md:h-[46px]"
-                  aria-label="Choose from Google Drive"
+                  className="h-[46px] px-3.5 text-body-sm disabled:border-border disabled:bg-surface disabled:text-muted-foreground max-md:h-11 max-md:bg-paper max-md:text-body max-md:disabled:bg-paper md:h-[46px]"
                   disabled={busy || uncertain || !canImport}
                   onClick={pick}
                 >
@@ -394,29 +403,29 @@ export function ImportVideo({
                 </Button>
               )}
             </div>
-            <p id="source-link-help" className={source === "drive" ? "sr-only" : "text-label text-muted-foreground"}>{helpText}</p>
-            {limits && !overLimit && (
+            <p id="source-link-help" className={source === "drive" ? "sr-only" : "text-label text-text-subtle tabular-nums"}>{helpText}</p>
+            {source === "drive" && limits && !overLimit && (
               <p className="text-label text-text-subtle tabular-nums">
-                Up to {maxMinutes % 60 === 0 ? pluralize(maxMinutes / 60, "hour") : pluralize(maxMinutes, "minute")} · {(limits.maxSourceBytes / 1e9).toLocaleString()} GB
+                {maxLength} · {(limits.maxSourceBytes / 1e9).toLocaleString()} GB<span className="max-md:hidden"> · {formats}</span>
               </p>
             )}
           </form>
         )}
         {savedCheck && selection && (
           // Web: one card with the actions inside. Mobile (Figma 495:2929): text-only card, full-width actions below.
-          <div className="flex items-center gap-4 rounded-md border border-solid border-border-soft bg-paper px-4 py-3.5 max-sm:flex-col max-sm:items-stretch max-sm:border-0 max-sm:bg-transparent max-sm:p-0">
-            <div className="min-w-0 flex-1 max-sm:rounded-md max-sm:border max-sm:border-solid max-sm:border-border-soft max-sm:bg-paper max-sm:px-3.5 max-sm:py-3">
+          <div className="flex items-center gap-4 rounded-md border border-solid border-border-soft bg-paper px-4 py-3.5 max-md:flex-col max-md:items-stretch max-md:border-0 max-md:bg-transparent max-md:p-0">
+            <div className="min-w-0 flex-1 max-md:rounded-md max-md:border max-md:border-solid max-md:border-border-soft max-md:bg-paper max-md:px-3.5 max-md:py-3">
               <p className="text-caption font-medium text-text-subtle">{source === "youtube" ? "YouTube" : "Google Drive"}</p>
               <strong className="mt-0.5 block truncate text-body font-medium text-ink">{selection.details?.name ?? "Your saved video"}</strong>
-              <p className="mt-0.5 font-mono text-mono break-all text-muted-foreground">{link.replace(/^https:\/\//, "")}</p>
+              <p className="mt-0.5 truncate font-mono text-mono text-muted-foreground">{link.replace(/^https:\/\//, "")}</p>
             </div>
-            <div className="flex shrink-0 flex-col items-center gap-2 max-sm:items-stretch max-sm:gap-2.5">
+            <div className="flex shrink-0 flex-col items-center gap-2 max-md:items-stretch max-md:gap-2.5">
               <Button className={cn("h-[46px]", webButton)} disabled={busy} onClick={submit}>
                 {busy ? "Checking import status..." : "Check import status"}
               </Button>
               {!busy && (
-                <Button type="button" variant="outline" className="text-destructive hover:text-destructive sm:h-auto sm:border-transparent sm:bg-transparent sm:p-0 sm:text-label sm:hover:border-transparent sm:hover:bg-transparent sm:hover:underline md:h-auto" onClick={discard}>
-                  <span className="sm:hidden">Discard saved import</span><span className="max-sm:hidden">Discard</span>
+                <Button type="button" variant="outline" className="text-destructive hover:text-destructive max-md:bg-paper md:h-auto md:border-transparent md:bg-transparent md:p-0 md:text-label md:hover:border-transparent md:hover:bg-transparent md:hover:underline" onClick={discard}>
+                  <span className="md:hidden">Discard saved import</span><span className="max-md:hidden">Discard</span>
                 </Button>
               )}
             </div>
@@ -431,35 +440,40 @@ export function ImportVideo({
         </p>
         {error && (
           <InlineNoticeBanner tone="danger" id={linkInvalid ? "source-link-error" : undefined}>
-            <span className="text-destructive sm:font-medium">
+            <span className="text-destructive md:font-medium">
               {error}
-              {quota && <> <a className={cn("font-medium underline underline-offset-2", tapArea)} href="/usage">Check usage</a></>}
+              {quota && <> <a className={cn("font-medium", tapArea)} href="/usage">Check usage</a></>}
             </span>
           </InlineNoticeBanner>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-3 border-0 border-t border-solid border-border-soft bg-paper px-5 py-[13px] sm:pl-6 max-sm:flex-col-reverse max-sm:items-stretch max-sm:gap-[18px] max-sm:border-t-0 max-sm:bg-transparent max-sm:pt-0 max-sm:pb-[max(34px,env(safe-area-inset-bottom))]">
-        <p className={leftSeconds === undefined ? "sr-only" : cn("text-label font-medium max-sm:font-mono max-sm:text-mono", quota ? "text-destructive" : "text-muted-foreground max-sm:text-text-subtle")}>
-          {leftSeconds !== undefined && `${Math.floor(leftSeconds / 60)} min left`}
-        </p>
-        <div className="flex items-center gap-2 sm:ml-auto">
+      <div className="flex shrink-0 items-center gap-3 border-0 border-t border-solid border-border-soft bg-paper px-5 py-[13px] md:pl-6 max-md:flex-col-reverse max-md:items-stretch max-md:gap-[18px] max-md:border-t-0 max-md:bg-transparent max-md:pt-0 max-md:pb-[max(34px,env(safe-area-inset-bottom))]">
+        {/* Mobile Drive footer pairs time left with accepted formats (Figma 495:2153). */}
+        <div className="flex items-center justify-between gap-3">
+          <p className={leftSeconds === undefined ? "sr-only" : cn("text-label font-medium max-md:font-mono max-md:text-mono", quota ? "text-destructive" : "text-muted-foreground max-md:text-text-subtle")}>
+            {leftSeconds !== undefined && `${Math.floor(leftSeconds / 60)} min left`}
+          </p>
+          {source === "drive" && showForm && <span className="font-mono text-mono text-text-subtle md:hidden">{formats}</span>}
+        </div>
+        <div className="flex items-center gap-2 md:ml-auto">
           {showForm ? (
             <>
-              <Button type="button" variant="ghost" className={cn("max-sm:hidden sm:px-3", webButton)} disabled={busy} onClick={onCancel}>Cancel</Button>
+              <Button type="button" variant="ghost" className={cn("max-md:hidden md:px-3", webButton)} disabled={busy} onClick={onCancel}>Cancel</Button>
               <Button
                 type="submit"
                 form="import-form"
-                className={cn("h-[46px] max-sm:w-full", webButton)}
-                disabled={!busy && (uncertain || !canImport || !link)}
+                className={cn("h-[46px] max-md:w-full", webButton)}
+                // A limit rejection keeps Create off until the link or source changes (both clear the error).
+                disabled={!busy && (uncertain || !canImport || !link || overLimit)}
                 aria-disabled={busy || undefined}
                 aria-busy={busy || undefined}
               >
-                {busy && !confirming && <Icon name="loader" className="animate-spin motion-reduce:animate-none" />}
+                {busy && !confirming && <Icon name="loader" className="animate-spin motion-reduce:animate-none md:size-3.5" />}
                 {busy && !confirming ? "Checking video..." : "Create project"}
               </Button>
             </>
           ) : (
-            <Button type="button" variant="ghost" className={cn("max-sm:hidden sm:px-3", webButton)} onClick={onCancel}>Close</Button>
+            <Button type="button" variant="ghost" className={cn("max-md:hidden md:px-3", webButton)} onClick={onCancel}>Close</Button>
           )}
         </div>
       </div>

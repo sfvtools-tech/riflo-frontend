@@ -10,11 +10,12 @@ const tones: Record<NoticeTone, { box: string; icon: IconName }> = {
   danger: { box: "border-destructive-border bg-destructive-bg text-destructive", icon: "circle-alert" },
 }
 
-export function InlineNoticeBanner({ tone = "info", action, children, className, ...props }: React.ComponentProps<"div"> & {
+export function InlineNoticeBanner({ tone = "info", icon, action, children, className, ...props }: React.ComponentProps<"div"> & {
   tone?: NoticeTone
+  icon?: IconName
   action?: React.ReactNode
 }) {
-  const { box, icon } = tones[tone]
+  const { box, icon: toneIcon } = tones[tone]
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
@@ -22,7 +23,7 @@ export function InlineNoticeBanner({ tone = "info", action, children, className,
       className={cn("flex items-start gap-2.5 rounded-md border border-solid px-3.5 py-3", box, className)}
       {...props}
     >
-      <span className="flex h-[18px] items-center"><Icon name={icon} size={16} /></span>
+      <span className="flex h-[18px] items-center"><Icon name={icon ?? toneIcon} size={16} /></span>
       {/* The action wraps under the copy once the copy would drop below 12rem, instead of squeezing it into a column. */}
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5">
         <div className="min-w-0 flex-1 basis-48 text-ui text-ink">{children}</div>

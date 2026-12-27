@@ -3,7 +3,9 @@ import { readLocation } from "./routes";
 
 // Detail copy of the mounted unsaved-changes guard; the app-root dialog asks before leaving it.
 let unsaved: string | null = null;
-let confirmDiscard: (detail: string) => Promise<boolean> = () => Promise.resolve(true);
+export type DiscardPrompt = { title: string; description: string; confirmLabel: string; cancelLabel?: string };
+const unsavedPrompt = (description: string): DiscardPrompt => ({ title: "Discard unsaved changes?", description, confirmLabel: "Discard changes" });
+let confirmDiscard: (prompt: DiscardPrompt) => Promise<boolean> = () => Promise.resolve(true);
 let shown = window.location.href;
 
 export function navigate(path: string, replace = false) {
@@ -12,7 +14,7 @@ export function navigate(path: string, replace = false) {
     throw new Error("Navigation must stay within Riflo.");
   }
   if (unsaved && url.href !== window.location.href) {
-    void confirmDiscard(unsaved).then(ok => { if (ok) { unsaved = null; navigate(path, replace); } });
+    void confirmDiscard(unsavedPrompt(unsaved)).then(ok => { if (ok) { unsaved = null; navigate(path, replace); } });
     return;
   }
   window.history[replace ? "replaceState" : "pushState"](null, "", url);
@@ -78,21 +80,29 @@ export function useUnsavedGuard(active: boolean, detail: string) {
   }, [active, detail]);
 }
 
-/** App-root bridge: renders the shared discard dialog for guarded in-app navigation. */
+/** Saved import/generation requests: only discard once the user confirms no new work started. */
+export const confirmDiscardPending = (what: "import" | "request" = "request") => confirmDiscard({
+  title: `Discard saved ${what}?`,
+  description: "Only discard this saved request if you confirmed no new work started.",
+  confirmLabel: `Discard saved ${what}`,
+  cancelLabel: "Keep",
+});
+
+/** App-root bridge: renders the shared discard dialog for guarded navigation and saved requests. */
 export function useDiscardPrompt() {
-  const [pending, setPending] = useState<{ detail: string; resolve: (ok: boolean) => void } | null>(null);
+  const [pending, setPending] = useState<{ prompt: DiscardPrompt; resolve: (ok: boolean) => void } | null>(null);
   useEffect(() => {
-    confirmDiscard = detail => new Promise(resolve => setPending({ detail, resolve }));
+    confirmDiscard = prompt => new Promise(resolve => setPending({ prompt, resolve }));
     return () => { confirmDiscard = () => Promise.resolve(true); };
   }, []);
-  return { detail: pending?.detail, settle: (ok: boolean) => { pending?.resolve(ok); setPending(null); } };
+  return { prompt: pending?.prompt, settle: (ok: boolean) => { pending?.resolve(ok); setPending(null); } };
 }
 
 // "New project" in the shell opens the import panel on /projects, even when the library mounts later.
 let importRequested = false;
 export function requestImport() {
   if (unsaved) {
-    void confirmDiscard(unsaved).then(ok => { if (ok) { unsaved = null; requestImport(); } });
+    void confirmDiscard(unsavedPrompt(unsaved)).then(ok => { if (ok) { unsaved = null; requestImport(); } });
     return;
   }
   importRequested = true;

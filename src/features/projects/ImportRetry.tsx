@@ -6,7 +6,8 @@ import { ApiError, errorMessage, isAbortError, type StudioApi, type RetryAllowan
 import { pluralize } from "../../shared/lib/format";
 import { useSession } from "../../shared/auth/session";
 import { type Project } from "./project-response";
-import { canReleaseSubmission, confirmDiscardPending, submitProjectCommand } from "./submission-response";
+import { canReleaseSubmission, submitProjectCommand } from "./submission-response";
+import { confirmDiscardPending } from "../../app/navigation";
 import { sourceAllowanceSummary } from "../account/usage-response";
 import { pendingRetry, readSessionStorage } from "./pending-retry";
 import { retentionRefreshDelay } from "./retention";
@@ -127,8 +128,8 @@ export function ImportRetry({ api, project, onRetried, onRefresh, restore = fals
       if (!controller.signal.aborted) { setBusy(false); operation.current = null; }
     }
   }
-  function discard() {
-    if (busy || !request || !confirmDiscardPending()) return;
+  async function discard() {
+    if (busy || !request || !await confirmDiscardPending()) return;
     try {
       pending.clear(request);
     } catch {
