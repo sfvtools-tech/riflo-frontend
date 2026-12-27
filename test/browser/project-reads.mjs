@@ -79,10 +79,10 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
   const saved={id:'detail_saved',feature:'x_posts',status:'ready',errorCode:null};
   for(const [name,status,slots,message] of [
     ['ready','completed',[saved],null],
-    ['partial','partial',[saved,{id:'failed_blog',feature:'blogs',status:'failed',errorCode:'provider_unavailable'}],'Some content could not finish'],
+    ['partial','partial',[saved,{id:'failed_blog',feature:'blogs',status:'failed',errorCode:'provider_unavailable'}],"1 of 2 ready · 1 couldn't finish"],
     ['failed','failed',[{...saved,status:'failed',errorCode:'provider_unavailable'}],"X post couldn't finish"],
     ['reset','failed',[{...saved,status:'failed',errorCode:'generation_reset'}],'Previous generation was reset. You can create again.'],
-    ['duplicate','failed',[{...saved,status:'failed',errorCode:'duplicate_generated_output'}],'The result repeated existing content. Try another focus.'],
+    ['duplicate','failed',[{...saved,status:'failed',errorCode:'duplicate_generated_output'}],"X post couldn't finish · 0 credits"],
   ]) {
     // Deliberate old storage extras verify only the JSON response boundary changes.
     await open({mode:'ready',batch:{id:'public_'+name,status,slots:slots.map((slot,ordinal)=>({...slot,ordinal,attempts:2})),selection:{x_posts:1},createdAt:'private-created',updatedAt:'private-updated',brand:{status:'applied',privateSnapshot:'removed'}}});
@@ -90,7 +90,7 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
     assert.equal(await evaluate(savedCount),1,'status slots never create phantom saved outputs');
     await shots('generation-'+name,true);
   }
-  await open({mode:'failed',job:true});await waitFor('The transcript could not be prepared');
+  await open({mode:'failed',job:true});await waitFor("Couldn't transcribe this video");
   assert.equal(await evaluate(`document.querySelectorAll('.output-workspace [aria-busy=true]').length`),0,'failed ASR claims no generating draft');
   assert.equal(await evaluate(savedCount),1,'failed zero-slot ASR adds no saved output');
   await shots('transcription-failed-batch',true);

@@ -521,19 +521,28 @@ export function GenerationPanel({
   const creditsLeft = availability?.credits ? <span className={(selectedFormat ? lowCredits(selectedFormat) : formats.some(([key]) => lowCredits(key))) ? "text-destructive" : undefined}>{pluralize(availability.credits.remaining, "credit")} left</span> : undefined;
   // With saved outputs on screen, simple progress and failure move into the floating pill.
   const failedFeature = batch?.slots.find(slot => slot.status === "failed")?.feature ?? null;
-  const failureHint = generationFailureMessage(batch);
   const failureKey = batch?.id ?? "";
-  const pill = outputs.length > 0 && generationFeedback && !(request && !busy) && !(error && observationRetrying)
+  const failedCount = batch?.slots.filter(slot => slot.status === "failed").length ?? 0;
+  const readyFeature = batch?.slots.find(slot => slot.status === "ready" && outputs.some(output => output.id === slot.id))?.feature;
+  const restoringDrafts = outputs.length > 0 && project.importIntent === "source_restore" && importPending(project);
+  const pill = restoringDrafts ? <FloatingStatusPill status="generating" label="Restoring source video..." detail="Drafts stay available" />
+    : outputs.length > 0 && generationFeedback && request && !busy ? <FloatingStatusPill status="warning" label="Couldn't confirm request" actions={[{ label: "Check status", onClick: () => void start() }, { label: "Discard", onClick: () => void discardRequest() }]} />
+    : outputs.length > 0 && generationFeedback && !(error && observationRetrying)
     ? temporary
-      ? <FloatingStatusPill status="generating" label={request ? `Starting ${activeFormats || "your content"}...` : active ? generationHeadline(batch!, latestFormats) : "Generating content..."} />
-      : <FloatingStatusPill status="failed" label={reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : failureHint !== generationFailureMessage(null) ? failureHint : `${failedFeature ? formatSingularLabel(failedFeature) : "Content"} couldn't finish`}
-          action={failedFeature && !reset ? { label: "Retry", onClick: () => openCreate(failedFeature) } : undefined} onDismiss={() => setDismissedFailure(failureKey)} />
+      ? <FloatingStatusPill status="generating" label={request ? `Starting ${activeFormats || "your content"}...` : active ? generationHeadline(batch!, latestFormats) : "Generating content..."} detail="Updates automatically" />
+      : reset ? <FloatingStatusPill status="failed" label={resetMessage} onDismiss={() => setDismissedFailure(failureKey)} />
+      : batch?.status === "partial" ? <FloatingStatusPill status="warning" label={`${batch.slots.length - failedCount} of ${batch.slots.length} ready · ${failedCount} couldn't finish`}
+          actions={readyFeature ? [{ label: "View", arrow: true, onClick: () => viewSaved(readyFeature) }] : []} onDismiss={() => setDismissedFailure(failureKey)} />
+      : <FloatingStatusPill status="failed" label={`${failedFeature ? formatSingularLabel(failedFeature) : "Content"} couldn't finish · 0 credits`}
+          actions={failedFeature ? [{ label: "Adjust options", onClick: () => openCreate(failedFeature) }] : []} onDismiss={() => setDismissedFailure(failureKey)} />
     : null;
   const generatingFormats = active && batch ? [...new Set(batch.slots.filter(slot => slot.status === "pending").map(slot => slot.feature))] : [];
   function openCreate(format: Format) {
     setSelectedFormat(format); setControlError(""); setSubmissionError(""); setCreationOpen(true);
   }
-  const chooser = <CreateContentChooser triggerMount={createMount} open={creationOpen} onOpenChange={setCreationOpen}
+  // Create content waits for import/transcription and is disabled while a batch runs.
+  const preparing = importPending(project) && project.importIntent !== "source_restore" || project.status === "source_ready" && (project.preparation === "pending" || project.preparation === "transcribing");
+  const chooser = <CreateContentChooser triggerMount={preparing ? null : createMount} triggerDisabled={active || !!availability?.activeBatch || busy} open={creationOpen} onOpenChange={setCreationOpen}
     onCloseAutoFocus={event => { if (handoffCreationFocus.current) { event.preventDefault(); handoffCreationFocus.current = false; } }}
     onOpen={() => { setSelectedFormat(null); setControlError(""); setSubmissionError(""); }}
     title={selectedFormat ? formatSingularLabel(selectedFormat) : "Create content"}
@@ -552,7 +561,7 @@ export function GenerationPanel({
   return (
     <div ref={motion} className={`project-workspace${empty ? " project-generation-empty" : ""}`}>
       {loaded && chooser}
-      {createMount && !loaded && createPortal(<span className="skeleton skeleton-button" aria-hidden="true" />, createMount)}
+      {createMount && !loaded && !preparing && createPortal(<span className="skeleton skeleton-button" aria-hidden="true" />, createMount)}
       {!temporary && checked && access && <AccessBanner className="mb-6">{access.banner}</AccessBanner>}
       {error && (!temporary || !observationRetrying) && (
         <div className="inline-notice" role="alert">
@@ -571,17 +580,21 @@ export function GenerationPanel({
       </div>}
       {!importPending(project) && (transcriptRecovery || transcriptionConfigFailed || !!transcriptError || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !transcriptError || availability?.transcription?.reason === "transcription_not_retryable") && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${(availability?.transcription?.status === "failed" || transcriptionConfigFailed) && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing")}>
         {transcriptRequest && !transcriptBusy ? <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" /> : !transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
-        <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry..." : "We couldn't confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "The transcript could not be prepared" : "Transcript ready"}</p>
-          <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won't start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "This page updates automatically when your transcript is ready." : transcriptionConfigFailed ? "Transcription isn't configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Retry uses the imported video, with no extra source allowance or content outputs." : "Choose a format in Create content when you're ready."}</small>
-          {outputs.length === 0 && (project.preparation === "pending" || project.preparation === "transcribing") && <StepTracker current={1} />}
+        <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry..." : "We couldn't confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? outputs.length === 0 ? "Transcribing your video" : "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "Couldn't transcribe this video" : "Transcript ready"}</p>
+          <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won't start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "Preparing your transcript · Safe to leave, updates live" : transcriptionConfigFailed ? "Transcription isn't configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Transcription was interrupted before it finished. Retrying uses your imported video, with no extra minutes or credits." : "Choose a format in Create content when you're ready."}</small>
+          {outputs.length === 0 && (project.preparation === "pending" || project.preparation === "transcribing") && <><StepTracker current={1} /><span className="progress-indeterminate" aria-hidden="true"><span /></span></>}
           {transcriptError && <small className="state-error">{transcriptError}</small>}
+          {availability?.transcription?.status === "failed" && !transcriptionConfigFailed && availability.transcription.reason !== "transcription_not_retryable" && !temporary && <div className="source-recovery-links">
+            {project.sourceUrl && <><a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={12} /></a><span aria-hidden="true" className="text-text-subtle">·</span></>}
+            <details className="source-error-details"><summary>Error details</summary><p>Error reference: {availability.transcription.errorCode ?? "unknown"}</p></details>
+          </div>}
           {!transcriptionConfigFailed && availability?.transcription?.reason === "transcription_not_retryable" && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={16} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
           {error && observationRetrying && <small className="state-warning">Progress could not be updated. Reconnecting to check progress.</small>}
         </div>
         {(transcriptRequest || (!transcriptionConfigFailed && availability?.transcription?.retryAvailable)) && (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button size="sm" variant={outputs.length === 0 ? "default" : "outline"} className={outputs.length === 0 ? systemActionClass : undefined} disabled={transcriptBusy || confirmingTranscript || busy || active || checkingAvailability} onClick={() => void retryTranscript()}>
-              {outputs.length === 0 && !transcriptBusy && <Icon name="rotate-cw" className="size-3.5" />}{transcriptBusy ? "Starting retry..." : transcriptRequest ? "Check retry status" : "Retry transcription"}
+              {!transcriptBusy && !transcriptRequest && <Icon name="rotate-cw" className="size-3.5" />}{transcriptBusy ? "Starting retry..." : transcriptRequest ? "Check retry status" : "Retry transcription"}
             </Button>
             {transcriptRequest && !transcriptBusy && (
               <Button type="button" size="sm" variant="link" className="h-auto px-1" onClick={discardTranscriptRequest}>
@@ -600,8 +613,9 @@ export function GenerationPanel({
           : active ? generationHeadline(batch!, latestFormats)
           : busy || availability?.activeBatch || confirmingGeneration ? "Generating content..." : reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : generationFailureMessage(batch)}</p>
           <small>{request && !busy ? "Retrying this request won't create a duplicate"
-            : active ? batch?.status === "queued" ? "Waiting to start" : batch?.status === "transcribing" ? "Preparing transcript" : outputs.length ? "You can keep reading your saved content" : "Your first output will appear here when it is ready. This page updates automatically."
+            : active ? batch?.status === "queued" ? "Waiting to start" : batch?.status === "transcribing" ? "Preparing transcript" : outputs.length ? "You can keep reading your saved content" : "Your first draft will appear here automatically. Safe to leave."
             : busy || availability?.activeBatch || confirmingGeneration ? "Checking its progress" : reset ? "Your video and saved content are unchanged" : outputs.length ? "Your saved content is still available. You can choose a format to try a new request." : "Choose a format in Create content to try again"}</small>
+          {outputs.length === 0 && temporary && !(request && !busy) && <><span className="progress-indeterminate" aria-hidden="true"><span /></span><small>Updates live · Usually under 30 seconds</small></>}
           {error && temporary && observationRetrying && <small className="state-warning">Progress or results could not be updated. Reconnecting to check progress.</small>}
           {request && !busy && <small>{selectedSummary}{submissionError ? ` · ${submissionError}` : ""}</small>}
         </div>
@@ -622,7 +636,7 @@ export function GenerationPanel({
         readyBatch={readyBatch}
         viewRequest={viewRequest}
         generating={generatingFormats}
-        status={!temporary && dismissedFailure === failureKey ? null : pill}
+        status={!restoringDrafts && !temporary && dismissedFailure === failureKey ? null : pill}
         onCreate={loaded ? openCreate : undefined}
       />
       {loaded && !outputsKnown && <section className="results-section" aria-labelledby="saved-content-heading">
@@ -632,12 +646,12 @@ export function GenerationPanel({
       {empty && <section className="workspace-empty" aria-labelledby="saved-content-heading">
         <div className="workspace-empty-paper">
           <Sheets compact />
-          <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>No content yet</h2>
-            <p>Turn your video into posts, articles, and more.<br />Choose a format to create your first output.</p></div>
+          <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>What would you like to create first?</h2>
+            <p>Choose a format to create your first draft</p></div>
           <div className="flex max-w-[460px] flex-wrap justify-center gap-2">
             {tabFormats.map(([key]) => <Button key={key} variant="outline" size="sm" className="rounded-full md:max-lg:h-11" onClick={() => openCreate(key)}><Icon name={formatMeta[key].icon} />{formatSingularLabel(key)}</Button>)}
           </div>
-          {creditsLeft && <p className="mt-4 mb-0 font-mono text-mono text-text-subtle">{creditsLeft}</p>}
+          {availability?.credits && <p className="mt-4 mb-0 font-mono text-mono text-text-subtle">{pluralize(availability.credits.remaining, "credit")} remaining</p>}
         </div>
       </section>}
     </div>

@@ -6,7 +6,7 @@ import { Button, tapArea } from "@/components/ui/button";
 
 // Figma 03 Riflo Patterns. Phase 4 wires these into the project workspace.
 
-/** H1c borderless tab: padded underline when active. Place inside a role="tablist". */
+/** H1c underline tab below 1024px; desktop segmented pill inside a grey track. Place inside a role="tablist". */
 export function FormatSwitcherTab({ label, count, active = false, className, ...props }: ComponentProps<"button"> & {
   label: ReactNode;
   count?: number;
@@ -18,10 +18,10 @@ export function FormatSwitcherTab({ label, count, active = false, className, ...
       role="tab"
       aria-selected={active}
       className={cn(
-        "relative inline-flex h-[35px] cursor-pointer items-start gap-[5px] rounded-sm max-lg:h-11 max-lg:min-w-11 max-lg:justify-center border-0 bg-transparent px-2.5 pt-2 font-[inherit] text-ui whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring",
+        "relative inline-flex h-[30px] cursor-pointer items-center gap-[5px] rounded-sm border-0 bg-transparent px-3 font-[inherit] text-ui whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring max-lg:h-11 max-lg:min-w-11 max-lg:items-start max-lg:justify-center max-lg:px-2.5 max-lg:pt-2",
         active
-          ? "font-medium text-ink after:absolute after:inset-x-3.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ink after:content-['']"
-          : "text-muted-foreground hover:bg-subtle hover:text-ink",
+          ? "font-medium text-ink lg:bg-surface lg:shadow-[var(--elev-1)] max-lg:after:absolute max-lg:after:inset-x-3.5 max-lg:after:bottom-0 max-lg:after:h-0.5 max-lg:after:rounded-full max-lg:after:bg-ink max-lg:after:content-['']"
+          : "text-muted-foreground hover:text-ink max-lg:hover:bg-subtle",
         className,
       )}
       {...props}
@@ -67,13 +67,15 @@ export function DraftCard({ title, meta, state = "default", className, ...props 
   );
 }
 
-export type FloatingStatus = "generating" | "ready" | "failed";
+export type FloatingStatus = "generating" | "ready" | "failed" | "warning";
+type PillAction = { label: string; onClick: () => void; arrow?: boolean };
 
-/** Elevated bottom-centre pill for background work. */
-export function FloatingStatusPill({ status, label, action, onDismiss, className }: {
+/** Elevated bottom-centre pill for background work: label │ detail or actions (· separated), optional dismiss. */
+export function FloatingStatusPill({ status, label, detail, actions = [], onDismiss, className }: {
   status: FloatingStatus;
   label: ReactNode;
-  action?: { label: string; onClick: () => void };
+  detail?: ReactNode;
+  actions?: PillAction[];
   onDismiss?: () => void;
   className?: string;
 }) {
@@ -87,17 +89,18 @@ export function FloatingStatusPill({ status, label, action, onDismiss, className
       )}
     >
       {status === "generating" && <Icon name="loader" size={15} className="animate-spin text-primary motion-reduce:animate-none" />}
-      {status === "ready" && <Icon name="circle-check" size={15} className="text-success" />}
+      {status === "ready" && <Icon name="check" size={15} className="text-success" />}
       {status === "failed" && <Icon name="circle-alert" size={15} className="text-destructive" />}
+      {status === "warning" && <Icon name="triangle-alert" size={15} className="text-warning" />}
       <span className="min-w-0">{label}</span>
-      {action && (
-        <>
-          <span aria-hidden="true" className="h-3.5 w-px bg-border" />
-          <button type="button" onClick={action.onClick} className={cn("cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-ui font-medium text-primary outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring", tapArea)}>
-            {action.label}
-          </button>
-        </>
-      )}
+      {(detail || actions.length > 0) && <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" />}
+      {detail && <span className="min-w-0 font-normal text-muted-foreground">{detail}</span>}
+      {actions.map((action, index) => <span key={action.label} className="inline-flex items-center gap-2.5">
+        {index > 0 && <span aria-hidden="true" className="text-text-subtle">·</span>}
+        <button type="button" onClick={action.onClick} className={cn("inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-[inherit] text-ui font-medium text-primary outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring", tapArea)}>
+          {action.label}{action.arrow && <Icon name="arrow-right" size={14} />}
+        </button>
+      </span>)}
       {onDismiss && (
         <button type="button" aria-label="Dismiss" onClick={onDismiss} className={cn("grid size-5 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted-foreground outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring", tapArea)}>
           <Icon name="close" size={14} />
@@ -141,7 +144,7 @@ export function PageHeader({ title, subtitle, action }: { title: ReactNode; subt
 export const systemActionClass = `h-[46px] w-full rounded-md text-body md:h-[38px] md:w-auto md:rounded-sm md:px-[18px] md:text-body-sm ${tapArea}`;
 
 /** Figma system state (404, account/load errors, ErrorBoundary): icon tile, title, copy, primary + optional outline. */
-export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "cloud-alert", tone = "neutral", actions, heading: Heading = "h2", alert = true, inline = false, className }: {
+export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "cloud-alert", tone = "neutral", actions, caption, heading: Heading = "h2", alert = true, inline = false, className }: {
   title: string;
   detail: ReactNode;
   onRetry?: () => void;
@@ -150,6 +153,8 @@ export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "c
   tone?: "neutral" | "error";
   /** Extra actions after the retry button (or the primary action when there is no retry). */
   actions?: ReactNode;
+  /** Quiet line under the actions (e.g. signed-in account). */
+  caption?: ReactNode;
   heading?: "h1" | "h2";
   alert?: boolean;
   /** In-page stage (Figma 251:7104, 495:1824): centred in the remaining height, display title, 14px rhythm. */
@@ -167,6 +172,7 @@ export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "c
         {onRetry && <Button className={systemActionClass} onClick={onRetry} disabled={busy}><Icon name="rotate-cw" className="size-3.5" />Try again</Button>}
         {actions}
       </div>
+      {caption && <p className="mt-4 mb-0 text-label text-text-subtle">{caption}</p>}
     </section>
   );
 }

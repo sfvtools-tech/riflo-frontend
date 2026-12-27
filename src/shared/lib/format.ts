@@ -45,3 +45,12 @@ export function formatDuration(seconds: number) {
 export function pluralize(count: number, singular: string, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+/** Draft-card age: "2m ago", "1h ago", "Yesterday", then the date. */
+export function relativeAge(value: string, now = Date.now()) {
+  const minutes = Math.floor((now - Date.parse(value)) / 60_000);
+  if (minutes < 60) return `${Math.max(1, minutes)}m ago`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h ago`;
+  if (minutes < 2880) return "Yesterday";
+  return formatDate(value);
+}

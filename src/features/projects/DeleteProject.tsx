@@ -61,8 +61,7 @@ export function DeleteProject({ api, project, className }: { api: StudioApi; pro
       canConfirm={!setupRequired}
       title="Delete project?"
       description={<>
-        <p className="m-0 font-medium break-words text-ink">{target?.source.name}</p>
-        <p className="mt-2 mb-0">This permanently removes the project and its saved drafts from Riflo. Your original video stays untouched in {target ? sourceLabel(target.source) : "its source"}.</p>
+        <p className="m-0">This permanently removes this project and its saved drafts from Riflo. Your original video stays untouched in {target ? sourceLabel(target.source) : "its source"}.</p>
         {error && <p className="mt-3 mb-0 text-destructive" role="alert">{error}</p>}
         <span className="sr-only" role="status">{busy ? "Deleting project" : ""}</span>
       </>}

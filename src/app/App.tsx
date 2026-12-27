@@ -154,7 +154,8 @@ function Studio({
   const settings = route === "settings" || route === "brand" || route === "usage";
   // Account load failures replace the whole shell; retry remounts it to read again.
   const [accountError, setAccountError] = useState("");
-  const page = settings ? "settings" : location.pathname + location.search;
+  // Project Details (/settings) is a drawer over the same workspace, not a new page.
+  const page = settings ? "settings" : route === "project-settings" ? `/projects/${projectId}` : location.pathname + location.search;
   const main = useRouteMotion(page);
   const previous = useRef(page);
   useEffect(() => {

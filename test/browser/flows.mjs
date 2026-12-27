@@ -861,7 +861,7 @@ loadingChecks: try {
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
   await capture('cold-content-1440');
   await releaseReads();
-  // Loaded content: the empty-state "No content yet" and saved list share the saved-content heading.
+  // Loaded content: the empty-state "What would you like to create first?" and saved list share the saved-content heading.
   await waitUntil(`Boolean(document.querySelector('#saved-content-heading'))&&!document.querySelector('[aria-label="Loading saved content"]')`,'loaded project content');assert.equal(imports.length,2);
   for(const width of [375,768,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});
@@ -931,10 +931,10 @@ loadingChecks: try {
     await capture(`results-text-${width}`);
   }
   if (process.env.RIFLO_SMOKE_FEEDBACK_ONLY === '1') {
-    // Partial batch: the failed format reports through the floating alert pill; ready content stays readable.
-    await waitUntil(`[...document.querySelectorAll('[role=alert]')].some(el=>el.textContent.includes('Some content could not finish'))`,'partial failure pill');
-    const pillIcon=`[...document.querySelectorAll('[role=alert]')].find(el=>el.textContent.includes('Some content could not finish')).querySelector('svg')`;
-    assert.equal(await evaluate(`${pillIcon}.classList.contains('text-destructive')`),true,'failed pill uses the error role');
+    // Partial batch: one combined warning pill ("{ready} of {total} ready · {failed} couldn't finish"); ready content stays readable.
+    await waitUntil(`[...document.querySelectorAll('[role=status]')].some(el=>/\\d+ of \\d+ ready · \\d+ couldn't finish/.test(el.textContent))`,'partial batch pill');
+    const pillIcon=`[...document.querySelectorAll('[role=status]')].find(el=>/\\d+ of \\d+ ready · \\d+ couldn't finish/.test(el.textContent)).querySelector('svg')`;
+    assert.equal(await evaluate(`${pillIcon}.classList.contains('text-warning')`),true,'partial pill uses the warning tone');
     await evaluate(`navigator.clipboard.writeText=async()=>{}`);await click('Copy post');
     await waitUntil(`[...${viewer}.querySelectorAll('[role=status].text-success')].some(el=>el.textContent==='Copied')`,'copy success uses the success role');
     await evaluate(`navigator.clipboard.writeText=async()=>{throw Error('fixture clipboard failure')}`);
@@ -1016,7 +1016,7 @@ loadingChecks: try {
   await navigate('/projects');await click('Check import status');await waitFor(uncertainImport);
   assert.equal(await evaluate(importLocked),true);
   await dclick('Check import status');
-  await waitFor('No content yet');
+  await waitFor('What would you like to create first?');
   assert.equal(youtubeImports.length,3);
   assert.equal(new Set(youtubeImports.map(request=>request.headers['Idempotency-Key'])).size,1);
   assert.deepEqual(youtubeImports.map(request=>JSON.parse(request.postData)),Array.from({length:3},()=>({source:'youtube',url:'https://youtu.be/abcdefghijk?si=fixture'})));
@@ -1124,7 +1124,7 @@ loadingChecks: try {
   disconnected=false;
   async function openRegression(name,replies,saved=false) {
     regression={id:`regression_${name}`,replies:[...replies],saved};regressionCalls.length=0;
-    await navigate(`/projects/${regression.id}`);await waitFor(saved?'Saved regression output remains available.':'No content yet');
+    await navigate(`/projects/${regression.id}`);await waitFor(saved?'Saved regression output remains available.':'What would you like to create first?');
   }
   async function selectOne() {
     await creation.choose('x_posts');
@@ -1132,7 +1132,8 @@ loadingChecks: try {
     await evaluate(`${creation.submit}.click()`);
   }
   // Fresh creation is blocked when Step 2's submit for another format stays disabled.
-  const creationBlocked=async description=>{await creation.choose('linkedin_posts');assert.equal(await evaluate(`${creation.submit}.disabled`),true,description);await creation.close();};
+  // A running batch disables the Create content launcher itself.
+  const creationBlocked=async description=>{if(await evaluate(`document.querySelector('.create-content-chooser button')?.disabled===true`))return;await creation.choose('linkedin_posts');assert.equal(await evaluate(`${creation.submit}.disabled`),true,description);await creation.close();};
   const creationAvailable=async description=>{await creation.choose('x_posts');await waitUntil(`${creation.submit}?.disabled===false`,description);await creation.close();};
   const generatingPill=`[...document.querySelectorAll('[role=status]')].some(el=>el.querySelector('svg.animate-spin')&&/Generating|Starting/.test(el.textContent))`;
   const lifecycleGeometry=[];
@@ -1168,9 +1169,6 @@ loadingChecks: try {
   regression.progressBroken=false;await click('Refresh results');
   await openRegression('active',[],true);regression.active=true;await reloadDocument();
   await waitUntil(generatingPill,'active generation keeps saved content readable');
-  await creation.openChooser();
-  assert.equal(await evaluate(`${cards}.length`),6);
-  await creation.close();
   await creationBlocked('active work blocks fresh creation');
   await evaluate(`navigator.clipboard.writeText=async()=>{}`);await click('Copy post');await waitFor('Copied');
   for(const width of [375,1440]){await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});await capture(`active-direct-${width}`);}
@@ -1213,7 +1211,8 @@ loadingChecks: try {
   assert.deepEqual(JSON.parse(regressionCalls[0].postData).outputs,{x_posts:2,linkedin_posts:2});
   await verifyStableSelection("saved-results");
   await openRegression('existing',[[409,'generation_exists']]);await selectOne();await waitFor('Saved regression output remains available.');
-  assert.equal(await evaluate(`document.body.innerText.includes('Retry request')`),true,'Unrelated current batch cannot resolve an unanswered request');
+  // With saved drafts the unconfirmed request is the "Couldn't confirm request" pill.
+  assert.equal(await evaluate(`document.body.innerText.includes("Couldn't confirm request")&&document.body.innerText.includes('Check status')`),true,'Unrelated current batch cannot resolve an unanswered request');
   for(const mode of ['error','malformed']) {
     await openRegression(`availability_${mode}`,[],true);regression[mode==='error'?'availabilityBroken':'availabilityMalformed']=true;await reloadDocument();
     await creation.openChooser();await waitFor('Retry availability check');
@@ -1229,7 +1228,7 @@ loadingChecks: try {
   async function checkRegressionImport(){await evaluate(`(()=>{const input=document.querySelector('#drive-link'),set=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));};set('');set('https://drive.google.com/file/d/test_video/view?resourcekey=original_key');})()`);await dclick('Create project');}
   await checkRegressionImport();await waitFor('source video allowance');assert.equal(await evaluate(`document.querySelector('#drive-link').disabled`),false);
   assert.equal(await evaluate(`document.querySelector('button[type=submit][form=import-form]').disabled`),true,'limit rejection keeps Create disabled until the link changes');
-  await checkRegressionImport();await waitFor('No content yet');assert.notEqual(regressionCalls[0].headers['Idempotency-Key'],regressionCalls[1].headers['Idempotency-Key']);
+  await checkRegressionImport();await waitFor('What would you like to create first?');assert.notEqual(regressionCalls[0].headers['Idempotency-Key'],regressionCalls[1].headers['Idempotency-Key']);
   for(const first of ['lost','malformed']) {
     regression={id:`regression_import_${first}`,import:true,replies:[first,[403,'allowance_exceeded'],[403,'subscription_required']]};regressionCalls.length=0;
     await navigate('/projects');await click('New project');await waitFor('Google Drive link');

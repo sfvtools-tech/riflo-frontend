@@ -1,7 +1,6 @@
 import type { StudioApi } from "../../shared/api/client";
 import { GenerationPanel } from "./GenerationPanel";
 import { LiveProjectDetail } from "./LiveProjectDetail";
-import { ProjectSettings } from "./ProjectSettings";
 
 export function LiveProjects({
   route,
@@ -12,11 +11,9 @@ export function LiveProjects({
   projectId: string;
   api: StudioApi;
 }) {
-  if (route === "project-settings") {
-    return <ProjectSettings key={projectId} api={api} projectId={projectId} />;
-  }
+  // /projects/:id/settings is the workspace with Details open.
   return (
-    <LiveProjectDetail key={projectId} api={api} projectId={projectId}>
+    <LiveProjectDetail key={projectId} api={api} projectId={projectId} initialDetailsOpen={route === "project-settings"}>
       {(project, createMount) => (
         <GenerationPanel api={api} project={project} createMount={createMount} />
       )}

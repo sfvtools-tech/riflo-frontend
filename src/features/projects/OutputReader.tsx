@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import type { StudioApi } from "../../shared/api/client";
-import { formatDate, pluralize } from "../../shared/lib/format";
+import { formatDate, pluralize, relativeAge } from "../../shared/lib/format";
 import { Icon } from "../../shared/ui/Icon";
 import { DraftCard, FloatingStatusPill, FormatSwitcherTab } from "../../shared/ui/Patterns";
 import { useContentMotion } from "../../shared/ui/motion";
@@ -15,6 +15,7 @@ import { LinkedInViewer } from "./viewers/LinkedInViewer";
 import { NewsletterViewer } from "./viewers/NewsletterViewer";
 import { XViewer } from "./viewers/XViewer";
 import { firstLine, parseNewsletter, wordCount } from "./viewers/export";
+import { videoDuration } from "./project-response";
 import type { ViewerProps } from "./viewers/shared";
 
 // Figma H1c order and short tab names.
@@ -37,14 +38,23 @@ function draftTitle(item: Output, index: number) {
   const text = item.feature === "newsletters" ? parseNewsletter(item.text).subject ?? firstLine(parseNewsletter(item.text).body) : firstLine(item.text);
   return text || `${outputLabel(item)} ${index + 1}`;
 }
-function draftMeta(item: Output) {
+type Range = { startSeconds: number; endSeconds: number };
+function clipSeconds(data: Output["data"]) {
+  const value = data as { segments?: Range[] } & Partial<Range> | undefined;
+  const ranges = Array.isArray(value?.segments) ? value.segments : value ? [value as Range] : [];
+  const total = ranges.reduce((sum, range) => sum + (range.endSeconds - range.startSeconds), 0);
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+function draftKind(item: Output) {
   const thread = outputThread(item);
   if (thread) return `Thread · ${pluralize(thread.posts.length, "post")}`;
   if (item.feature === "x_posts") return "Single post";
   if (item.feature === "carousels") return pluralize(item.assets?.length ?? 0, "slide");
-  if (item.feature === "short_videos") return "Short clip";
+  if (item.feature === "short_videos") { const seconds = clipSeconds(item.data); return seconds ? videoDuration(seconds) : "Short clip"; }
+  if (item.feature === "blogs") return `${Math.max(1, Math.round(wordCount(item.text) / 200))} min read`;
   return pluralize(wordCount(item.text), "word");
 }
+const draftMeta = (item: Output) => [draftKind(item), item.createdAt && relativeAge(item.createdAt)].filter(Boolean).join(" · ");
 
 export function OutputReader({
   outputs,
@@ -112,20 +122,21 @@ export function OutputReader({
   const shown = pendingTab ? null : output;
   const Viewer = shown ? viewers[shown.feature] : null;
   const firstReady = readyOutputs[0];
+  const partial = readyBatch?.status === "partial" ? { total: readyBatch.slots.length, ready: readyBatch.slots.filter(slot => slot.status === "ready").length } : null;
   const draftList = <>
     {isGenerating && <DraftCard state="generating" title={newLabel(activeFormat)} meta="Generating" />}
     {drafts.map((item, index) => (
       <DraftCard key={item.id} state={!pendingTab && item.id === output.id ? "selected" : "default"} title={draftTitle(item, index)} meta={draftMeta(item)} onClick={() => choose(item.id)} />
     ))}
-    {onCreate && <Button variant="outline" size="compact" className="mt-2 h-10 w-full border-dashed bg-transparent text-muted-foreground max-md:h-11 max-md:border-solid max-md:bg-surface max-md:text-ink" onClick={() => { setDraftsOpen(false); onCreate(activeFormat); }}>
+    {onCreate && <Button variant="outline" size="compact" className="mt-2 h-10 w-full border-dashed bg-transparent text-muted-foreground max-lg:border-solid max-lg:bg-surface max-lg:text-ink max-md:h-11 md:max-lg:h-9" onClick={() => { setDraftsOpen(false); onCreate(activeFormat); }}>
       <Icon name="plus" />{newLabel(activeFormat)}
     </Button>}
   </>;
   return (
     <section className="output-workspace flex min-w-0 flex-1 flex-col" aria-label="Generated content">
       <h2 id="saved-content-heading" tabIndex={-1} className="sr-only">Saved content</h2>
-      <div className="flex items-center gap-4 border-0 border-b border-solid border-border-soft px-6 max-md:px-3">
-        <div role="tablist" aria-label="Formats" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+      <div className="flex items-center gap-4 border-0 border-b border-solid border-border-soft px-6 max-md:px-3 lg:border-b-0 lg:px-7 lg:pt-4">
+        <div role="tablist" aria-label="Formats" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] lg:mb-0 lg:flex-none lg:gap-0.5 lg:rounded-md lg:bg-subtle lg:p-1">
           {tabs.map(([key, label]) => (
             <FormatSwitcherTab key={key} label={label} count={outputs.filter(item => item.feature === key).length} active={key === activeFormat}
               onClick={() => {
@@ -135,15 +146,15 @@ export function OutputReader({
               }} />
           ))}
         </div>
-        <span className="shrink-0 text-label text-text-subtle max-md:hidden">
+        <span className="hidden shrink-0 text-label text-text-subtle md:max-lg:inline">
           {output.retentionMode === "while_paid" ? "Saved while paid" : `Saved until ${formatDate(output.expiresAt)}`}
         </span>
       </div>
-      <div className="flex min-h-0 flex-1 gap-4 p-4 max-md:flex-col max-md:gap-3 lg:gap-5 lg:p-5">
-        <nav aria-label={`${tabLabel(activeFormat)} drafts`} className="flex w-[240px] shrink-0 flex-col gap-1 max-md:hidden lg:w-[272px]">
+      <div className="flex min-h-0 flex-1 gap-4 p-4 max-md:flex-col max-md:gap-3 md:max-lg:gap-0 md:max-lg:p-0 lg:gap-6 lg:px-7 lg:py-5">
+        <nav aria-label={`${tabLabel(activeFormat)} drafts`} className="flex w-[240px] shrink-0 flex-col gap-1 max-md:hidden md:max-lg:border-0 md:max-lg:border-r md:max-lg:border-solid md:max-lg:border-border-soft md:max-lg:bg-rail md:max-lg:p-3.5 lg:w-[272px]">
           <p className="m-0 flex items-baseline justify-between px-1 pb-1.5 text-label text-muted-foreground">
             <span>{tabLabel(activeFormat)} drafts · {drafts.length}</span>
-            <span className="text-text-subtle">Newest</span>
+            <span className="text-text-subtle lg:hidden">Newest</span>
           </p>
           {draftList}
         </nav>
@@ -155,7 +166,7 @@ export function OutputReader({
           {onCreate && <Button variant="outline" size="icon" className="size-11" aria-label={newLabel(activeFormat)} onClick={() => onCreate(activeFormat)}><Icon name="plus" /></Button>}
         </div>
         <article ref={motion} tabIndex={-1} aria-label={shown ? `${outputLabel(shown)} output` : `${tabLabel(activeFormat)} generating`} key={shown?.id ?? activeFormat}
-          className={cn("min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring md:rounded-xl md:border md:border-solid md:border-border-soft md:bg-paper", "md:min-h-[560px]")}>
+          className={cn("min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring md:rounded-xl md:border md:border-solid md:border-border-soft md:bg-paper", "md:min-h-[560px] md:max-lg:rounded-none md:max-lg:border-0 md:max-lg:bg-transparent")}>
           {shown && Viewer ? <Viewer api={api} projectId={projectId} output={shown} /> : (
             <div className="grid min-h-[320px] place-content-center gap-2 text-center text-ui text-muted-foreground" role="status">
               <Icon name="loader" size={20} className="mx-auto animate-spin text-primary motion-reduce:animate-none" />
@@ -174,9 +185,9 @@ export function OutputReader({
       {(status || firstReady) && (
         <div className="pointer-events-none fixed inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
           {status}
-          {firstReady && <FloatingStatusPill status="ready"
-            label={readyBatch?.status === "partial" ? "Some new content is ready" : `New ${outputLabel(firstReady).replace(/^(?!LinkedIn|X)./, letter => letter.toLowerCase())} ready`}
-            action={{ label: "View", onClick: () => { setViewedReadyIds(current => [...current, firstReady.id]); focusOutput(firstReady.id); } }}
+          {firstReady && <FloatingStatusPill status={partial ? "warning" : "ready"}
+            label={partial ? `${partial.ready} of ${partial.total} ready · ${partial.total - partial.ready} couldn't finish` : `New ${outputLabel(firstReady).replace(/^(?!LinkedIn|X)./, letter => letter.toLowerCase())} ready`}
+            actions={[{ label: "View", arrow: true, onClick: () => { setViewedReadyIds(current => [...current, firstReady.id]); focusOutput(firstReady.id); } }]}
             onDismiss={() => setViewedReadyIds(current => [...current, ...readyOutputs.map(item => item.id)])} />}
         </div>
       )}

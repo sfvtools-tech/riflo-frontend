@@ -237,17 +237,18 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
   await showWindow('blogs');await edit('focus-blogs','Original pending focus');await edit('blogs-start',4);await edit('blogs-end',30);
   fixture.replies.push('lost');
   await evaluate(`document.querySelector('${generate}').click()`);
-  await waitFor("We couldn't confirm whether it started");
+  // Saved drafts exist, so the unconfirmed request is a floating pill rather than an inline card.
+  await waitFor("Couldn't confirm request");
   const lost=fixture.generationCalls.at(-1);
   await waitFor('Pending request settings');
   assert.match(await evaluate(`document.querySelector('[aria-label="Pending creation settings"]').textContent`),/Original pending focus/);
   fixture.defaults.blogs={length:'short'};
   await reloadDocument();await waitFor('Pending request settings');
-  await click('Retry request');
+  await click('Check status');
   await waitUntil(`!document.querySelector('[aria-label="Pending creation settings"]')`,'Accepted replay clears pending settings');
   assert.equal(fixture.generationCalls.at(-1).headers['Idempotency-Key'],lost.headers['Idempotency-Key']);
   assert.deepEqual(JSON.parse(fixture.generationCalls.at(-1).postData),JSON.parse(lost.postData),'Lost reply keeps exact controls after reload');
-  await waitUntil(`!Array.from(document.querySelectorAll('button')).some(button=>button.textContent==='Retry request')`,'Pending request cleared after acceptance');
+  await waitUntil(`!Array.from(document.querySelectorAll('button')).some(button=>button.textContent==='Check status')`,'Pending request cleared after acceptance');
   fixture.defaults.blogs={length:'medium'};
   await reloadDocument();await waitUntil(`Boolean(document.querySelector('.create-content-chooser button'))`,'Creation chooser loaded');
   assert.equal(await latestSettingsVisible(),false,'Accepted settings stay hidden after reload and defaults changes');

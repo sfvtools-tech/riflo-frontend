@@ -16,7 +16,7 @@ export async function checkProjectDetail({command,evaluate,navigate,reloadDocume
     }
     await creation.close();
   }
-  async function open(fixture) {setFixture(fixture);await navigate('/projects/detail_fixture');await waitUntil(`Boolean(document.querySelector('.source-activity'))`,'loaded source');if((!fixture.importing && !fixture.importFailed) || !fixture.empty)await waitUntil(`Boolean(document.querySelector('.create-content-chooser') || document.querySelector('.project-first-generation'))`,'loaded content state');await sleep(250);}
+  async function open(fixture) {setFixture(fixture);await navigate('/projects/detail_fixture');await waitUntil(`Boolean(document.querySelector('.source-activity,.output-workspace'))`,'loaded source');if((!fixture.importing && !fixture.importFailed) || !fixture.empty)await waitUntil(`Boolean(document.querySelector('.create-content-chooser') || document.querySelector('.project-first-generation') || (${!!fixture.importing} && document.querySelector('.output-workspace')))`,'loaded content state');await sleep(250);}
   if(process.env.RIFLO_SMOKE_DETAIL_FOCUS_ONLY!=='1') {
   setFixture({mode:'ready',empty:true});holdReads.add('/v1/projects/detail_fixture');await navigate('/projects/detail_fixture');
   await waitUntil(`Boolean(document.querySelector('.project-state-skeleton'))`,'cold project stage');await screenshots('cold');
@@ -38,7 +38,8 @@ export async function checkProjectDetail({command,evaluate,navigate,reloadDocume
   assert.equal(key(transcriptionCalls[0]),key(transcriptionCalls[1]),'reload and lost reply reuse exact key');
   assert.deepEqual(JSON.parse(transcriptionCalls[1].postData),{});
   assert.equal(await evaluate(`document.querySelectorAll('.output-workspace [aria-busy=true]').length`),0,'transcription has no output-format loading claims');
-  await screenshots('transcript-processing');await screenshots('processing-chooser',true);
+  await screenshots('transcript-processing');
+  assert.equal(await evaluate(`document.querySelector('.create-content-chooser button')?.disabled!==false`),true,'Create content is unavailable while a batch runs');
   getFixture().mode='ready';
   const terminal=eventFrame('terminal',{projectId:'detail_fixture',kind:'generation',id:'transcript_retry_1'},{status:'completed',ready:0,failed:0,terminal:true,outcome:'succeeded'});
   try { notifyStream('/v1/projects/detail_fixture/retry-transcription',terminal,true); }
@@ -71,7 +72,9 @@ export async function checkProjectDetail({command,evaluate,navigate,reloadDocume
     await waitFor('Retry import');await waitFor('Reconnect Google Drive');assert.equal(await evaluate(`document.querySelector('.source-activity .source-recovery-link')?.getAttribute('href')`),'https://drive.google.com/file/d/test_video/view','failed import offers original video directly');await screenshots(`import-failed-${theme}`);
     assert.equal(await evaluate(`document.querySelector('.create-content-chooser')===null`),true,'failed empty source keeps attention on recovery');
     await open({mode:'expired',projectState:{importRetry:{available:true,reason:'source_access_required',availableAt:null},sourceRestore:{available:true,reason:'revalidation_required',availableAt:null}}});
-    assert.equal(await evaluate(`document.querySelector('.source-activity .source-recovery-link')?.getAttribute('href')`),'https://drive.google.com/file/d/test_video/view','expired source access failure offers original recovery');
+    await evaluate(`document.querySelector('.project-workspace-page header button[aria-label="Project details"]').click()`);await waitFor('Restore source');
+    assert.equal(await evaluate(`document.querySelector('dialog.sheet-panel[aria-label="Project details"] a[target=_blank]')?.getAttribute('href')`),'https://drive.google.com/file/d/test_video/view','expired source access failure offers original recovery');
+    await evaluate(`document.querySelector('dialog.sheet-panel[aria-label="Project details"] button[aria-label="Close project details"]').click()`);
     assert.equal(await evaluate(`Boolean(document.querySelector('.output-workspace article[tabindex]'))`),true,'expired source recovery retains saved outputs');
     await open({mode:'expired',projectState:{sourceRestore:{available:true,reason:'revalidation_required',availableAt:null}}});
     // Expired sources keep restoration in the Details drawer so saved drafts own the page.

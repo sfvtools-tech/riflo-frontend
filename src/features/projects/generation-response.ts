@@ -72,6 +72,7 @@ export type Output = {
   id: string;
   feature: Format;
   text: string;
+  createdAt?: string;
   expiresAt: string;
   assets?: {
     id: string;
@@ -162,6 +163,7 @@ export function readOutputs(v: unknown, projectId: string): Output[] {
         isFormat(o.feature) &&
         typeof o.text === "string" &&
         isDate(o.expiresAt) &&
+        (o.createdAt === undefined || isDate(o.createdAt)) &&
         retentionMode(o.retentionMode) &&
         (o.assets === undefined ||
           (Array.isArray(o.assets) &&

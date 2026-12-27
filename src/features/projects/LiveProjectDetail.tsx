@@ -6,8 +6,12 @@ import { LoadErrorState, StepTracker, systemActionClass } from "../../shared/ui/
 import { useContentMotion, useHeightMotion, useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { SkeletonBlock } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { navigate } from "../../app/navigation";
+import { useSession } from "../../shared/auth/session";
 import { Icon } from "../../shared/ui/Icon";
-import { importErrorMessage, restorationErrorMessage, errorMessage, type StudioApi } from "../../shared/api/client";
+import { ApiError, importErrorMessage, restorationErrorMessage, errorMessage, type StudioApi } from "../../shared/api/client";
 import { isOneOf } from "../../shared/lib/validate";
 import { ImportRetry } from "./ImportRetry";
 import { driveReconnectCodes } from "./submission-response";
@@ -17,29 +21,37 @@ import {
   importPending,
   importProgressView,
   projectLabels,
+  readImportProgress,
   readProject,
   videoDuration,
+  videoSize,
   type Project,
 } from "./project-response";
 
 export function LiveProjectDetail({
   api,
   projectId: id,
+  initialDetailsOpen = false,
   children,
 }: {
   api: StudioApi;
   projectId: string;
+  /** /projects/:id/settings opens Details; closing returns to /projects/:id. */
+  initialDetailsOpen?: boolean;
   children?: (project: Project, createMount: HTMLElement | null) => ReactNode;
 }) {
+  const { user, logout } = useSession();
   const [project, setProject] = useState<Project | null>(() => api.snapshot(`/v1/projects/${id}`, readProject));
   const [createMount, setCreateMount] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState("");
+  const [missing, setMissing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const initial = api.snapshot(`/v1/projects/${id}`, readProject);
     setProject(current => current?.id === id ? initial ?? current : initial);
     setError("");
     return pollProject(api, id, initial, setProject, (cause, retrying) => {
+      setMissing(cause instanceof ApiError && (cause.status === 403 || cause.status === 404));
       setError(cause === null ? "" : `${errorMessage(cause)}${retrying
         ? " Showing the last update. Checking import progress again automatically."
         : ""}`);
@@ -54,77 +66,117 @@ export function LiveProjectDetail({
   }, [project?.sourceExpiresAt, project?.status, attempt]);
   const refreshProject = useCallback(() => setAttempt(value => value + 1), []);
   const motion = useReadyMotion(project !== null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const desktop = useDesktop();
+  const [detailsOpen, setDetailsOpen] = useState(initialDetailsOpen);
+  useEffect(() => { if (initialDetailsOpen) setDetailsOpen(true); }, [initialDetailsOpen]);
+  const closeDetails = () => {
+    setDetailsOpen(false);
+    if (initialDetailsOpen) navigate(`/projects/${id}`, true);
+  };
+  if (missing || project?.status === "deleted") {
+    // Figma 307:6780: no workspace header for a missing, deleted or other-account project.
+    return <div className="project-workspace-page flex min-h-svh flex-col justify-center px-6 max-md:px-4">
+      <LoadErrorState heading="h1" alert={false} icon="file-question" title="This project isn't available"
+        detail="It may have been deleted, or it's in a different Google account."
+        actions={<><Button asChild className={systemActionClass}><a href="/projects">Back to projects</a></Button>
+          <Button variant="outline" className={systemActionClass} onClick={() => void logout()}>Switch account</Button></>}
+        caption={user?.email && `Signed in as ${user.email}`} />
+    </div>;
+  }
+  if (error && !project) {
+    return <div className="project-workspace-page flex min-h-svh flex-col justify-center px-6 max-md:px-4">
+      <LoadErrorState title="Couldn't load this project" detail="Check your connection and try again. Your saved drafts are safe." onRetry={() => setAttempt(attempt + 1)}
+        actions={<Button asChild variant="outline" className={systemActionClass}><a href="/projects">Back to projects</a></Button>} />
+    </div>;
+  }
   const badge = project && projectBadge(project);
   const duration = project?.source.durationSeconds != null ? videoDuration(project.source.durationSeconds) : null;
   const origin = project?.source.source === "youtube" ? "YouTube" : "Drive";
-  // Expired sources keep restoration in the Details drawer so saved drafts own the page.
-  const source = project && <SourceActivity api={api} project={project} onRetried={next => { setProject(next); refreshProject(); }} onRefresh={refreshProject} />;
+  const restoring = project?.importIntent === "source_restore" && importPending(project);
+  const retried = (next: Project) => { setProject(next); refreshProject(); };
+  // Expired sources keep restoration in the Details Storage section so saved drafts own the page.
+  const source = project && <SourceActivity api={api} project={project} onRetried={retried} onRefresh={refreshProject} />;
+  const details = project && detailsOpen && <>
+    <div className="flex shrink-0 items-center justify-between px-5 pt-4 pb-2 max-md:pt-2 md:h-14 md:py-0">
+      <h2 className="m-0 font-sans text-body font-medium tracking-normal max-md:text-heading-md">Project details</h2>
+      <Button variant="ghost" size="icon-sm" aria-label="Close project details" onClick={closeDetails}><Icon name="close" /></Button>
+    </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-2 pb-5 md:pt-4 lg:gap-0 lg:pt-0">
+      <ProjectDetailsCards api={api} project={project}>
+        {project.status === "source_expired" && <ImportRetry restore api={api} project={project} onRetried={retried} onRefresh={refreshProject} actions={reconnectAction(project, true)} />}
+      </ProjectDetailsCards>
+      <div className="mt-auto pt-3"><DeleteZone api={api} project={project} /></div>
+    </div>
+  </>;
   return (
-    <div ref={motion} className="project-workspace-page flex min-h-svh flex-col">
-      <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-3 border-0 border-b border-solid border-border-soft bg-paper/95 px-6 py-2.5 backdrop-blur max-md:h-[54px] max-md:gap-2 max-md:px-4">
+    // Restoring with saved drafts moves to a floating pill; the band only shows when there is nothing to read.
+    <div ref={motion} className="project-workspace-page flex min-h-svh flex-col [&:has(.output-workspace)_.source-restoring]:hidden">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-0 border-b border-solid border-border-soft bg-paper/95 px-6 backdrop-blur max-md:gap-2 max-md:px-4 lg:px-7">
         <Button asChild variant="ghost" size="icon-sm" className="lg:hidden max-md:size-9 max-md:rounded-md md:w-auto md:gap-1.5 md:bg-subtle md:px-2.5"><a href="/projects" aria-label="Back to projects"><Icon name="arrow-left" /><span aria-hidden="true" className="max-md:hidden">Projects</span></a></Button>
+        <span aria-hidden="true" className="hidden text-text-subtle md:max-lg:inline">/</span>
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-ui text-muted-foreground max-lg:hidden">
           <a href="/projects" className="text-muted-foreground no-underline hover:text-ink">Projects</a><span aria-hidden="true" className="text-text-subtle">/</span>
         </nav>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="flex min-w-0 flex-col">
-            <h1 className="project-title m-0 truncate font-sans text-heading-md font-semibold text-ink max-lg:text-body max-lg:font-medium">{project?.source.name ?? (error ? "Project" : "Loading project…")}</h1>
-            {(project || !error) && <p className="m-0 truncate text-caption text-muted-foreground lg:hidden">{project ? [badge?.label, origin, duration].filter(Boolean).join(" · ") : "Please wait"}</p>}
+            <h1 className="project-title m-0 truncate font-sans text-heading-md font-semibold text-ink max-lg:text-body max-lg:font-medium">{project?.source.name ?? <><span className="lg:sr-only">Loading project…</span><SkeletonBlock className="h-4 w-[276px] rounded-sm max-lg:hidden" /></>}</h1>
+            <p className="m-0 truncate text-caption text-muted-foreground lg:hidden">{project ? [badge?.label, origin, duration].filter(Boolean).join(" · ") : "Please wait"}</p>
           </div>
-          {badge && <StatusBadge tone={badge.tone} className="max-lg:hidden">{badge.label}{badge.tone === "success" && duration ? ` · ${duration}` : ""}</StatusBadge>}
+          {badge && <StatusBadge tone={badge.tone} className="gap-1.5 max-lg:hidden"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{badge.label}</StatusBadge>}
         </div>
         <div ref={setCreateMount} id="project-create-content" className="project-create-content flex items-center" />
-        {project && project.status !== "deleted" && <Button variant="outline" size="compact" className="max-lg:size-8 max-lg:px-0 max-lg:[&_svg]:size-4 max-md:size-9 max-md:rounded-md" aria-label="Project details" aria-haspopup="dialog" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(true)}>
-          <Icon name="sliders" /><span className="max-lg:hidden">Details</span>
+        {!project && <><SkeletonBlock className="h-8 w-[136px] rounded-sm max-lg:hidden" /><SkeletonBlock className="size-8 rounded-sm max-lg:hidden" /></>}
+        {project && <Button variant="outline" size="compact" className="size-8 px-0 [&_svg]:size-4 md:max-lg:size-9 max-md:size-[34px] max-md:rounded-md" aria-label="Project details" aria-haspopup={desktop ? undefined : "dialog"} aria-expanded={detailsOpen} onClick={() => detailsOpen ? closeDetails() : setDetailsOpen(true)}>
+          <Icon name="sliders" className="lg:hidden" /><Icon name="panel-right" className="max-lg:hidden" />
         </Button>}
       </header>
-      {error && !project && <div className="flex flex-1 flex-col justify-center px-6 max-md:px-4"><LoadErrorState title="Couldn't load this project" detail="Check your connection and try again. Your saved drafts are safe." onRetry={() => setAttempt(attempt + 1)}
-        actions={<Button asChild variant="outline" className={systemActionClass}><a href="/projects">Back to projects</a></Button>} /></div>}
-      {error && project && (
-        <div className="inline-notice mx-6 mt-4 max-md:mx-4" role="alert">
-          <p>{error}</p>
-          <Button variant="outline" size="sm" onClick={() => setAttempt(attempt + 1)}>
-            Refresh project
-          </Button>
-        </div>
-      )}
-      {!project && !error && <PageSkeleton kind="project" />}
-      {project && (project.status === "deleted" ? (
-        <section role="status" className="px-6 py-10 max-md:px-3">
-          <h2 className="m-0 font-sans text-heading-lg font-semibold tracking-normal">This project is no longer available</h2>
-          <p className="mt-3 text-sm text-muted-foreground">It may have been deleted, or you may not have access to it.</p>
-        </section>
-      ) : (
-        <>
-          {project.status !== "source_expired" && <div className="project-source-summary project-source-footer mb-0 block px-6 max-md:px-3 [&:has(.source-activity-ready_.source-activity-copy:empty)]:hidden">
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          {error && project && (
+            <div className="inline-notice mx-6 mt-4 max-md:mx-4" role="alert">
+              <p>{error}</p>
+              <Button variant="outline" size="sm" onClick={() => setAttempt(attempt + 1)}>
+                Refresh project
+              </Button>
+            </div>
+          )}
+          {!project && <PageSkeleton kind="project" />}
+          {project && project.status !== "source_expired" && <div className={cn("project-source-summary project-source-footer mb-0 block px-6 max-md:px-3 [&:has(.source-activity-ready_.source-activity-copy:empty)]:hidden", restoring && "source-restoring")}>
             {source}
           </div>}
-          {children?.(project, createMount)}
-          <Sheet open={detailsOpen} onClose={() => setDetailsOpen(false)} label="Project details">
-            <div className="flex shrink-0 items-center justify-between px-5 pt-4 pb-2 max-md:pt-2 md:h-14 md:border-0 md:border-b md:border-solid md:border-border-soft md:py-0">
-              <h2 className="m-0 font-sans text-body font-medium tracking-normal max-md:text-heading-md">Project details</h2>
-              <Button variant="ghost" size="icon-sm" aria-label="Close project details" onClick={() => setDetailsOpen(false)}><Icon name="close" /></Button>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-2 pb-5 md:pt-4">
-              {detailsOpen && <ProjectDetailsCards api={api} project={project} />}
-              {project.status === "source_expired" && <div className="project-source-summary mb-0 block rounded-lg bg-subtle p-4 [&_.source-activity_p]:text-label">{source}</div>}
-              <div className="mt-auto pt-3"><DeleteZone api={api} project={project} /></div>
-            </div>
-          </Sheet>
-        </>
-      ))}
+          {project && children?.(project, createMount)}
+        </div>
+        {/* Desktop: 304px push inspector beside the canvas, no scrim or modal. */}
+        {desktop && detailsOpen && details && <aside aria-label="Project details" className="sticky top-14 flex h-[calc(100svh-56px)] w-[304px] shrink-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-border-soft bg-surface">{details}</aside>}
+      </div>
+      {project && <Sheet open={detailsOpen && !desktop} onClose={closeDetails} label="Project details">{!desktop && details}</Sheet>}
     </div>
   );
 }
 
-function projectBadge(project: Project): { label: string; tone: StatusTone } {
-  if (project.importIntent === "source_restore" && importPending(project)) return { label: "Restoring", tone: "primary" };
-  if (importPending(project)) return { label: "Importing", tone: "primary" };
+function useDesktop() {
+  const query = "(min-width: 1024px)";
+  const [desktop, setDesktop] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const media = matchMedia(query);
+    const change = () => setDesktop(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  return desktop;
+}
+
+/** Header badge only for states that need attention; progress lives in the canvas. */
+function projectBadge(project: Project): { label: string; tone: StatusTone } | null {
+  if (importPending(project)) return null;
   if (project.status === "source_ready" && project.preparation === "failed") return { label: "Transcription failed", tone: "danger" };
-  if (project.status === "source_ready" && project.transcriptionStage) return { label: "Transcribing", tone: "primary" };
-  const tones: Record<Project["status"], StatusTone> = { queued: "primary", importing: "primary", source_ready: "success", source_expired: "warning", failed: "danger", deleted: "neutral" };
-  return { label: projectLabels[project.status], tone: tones[project.status] };
+  if (project.status === "failed") return { label: projectLabels.failed, tone: "danger" };
+  if (project.status === "source_expired") return { label: projectLabels.source_expired, tone: "warning" };
+  return null;
+}
+
+function reconnectAction(project: Project, restoreFirst: boolean) {
+  return (project.status === "failed" || project.status === "source_expired") && project.source.source !== "youtube" && (isOneOf(project.errorCode, driveReconnectCodes) || (restoreFirst ? project.sourceRestore : project.importRetry)?.reason === "source_access_required") && <Button asChild variant="outline" className={systemActionClass}><a href="/connections">Reconnect Google Drive</a></Button>;
 }
 
 function SourceActivity({ api, project, onRetried, onRefresh }: {
@@ -139,31 +191,37 @@ function SourceActivity({ api, project, onRetried, onRefresh }: {
   const heightMotion = useHeightMotion();
   const restoreFirst = restoring || project.status === "source_expired";
   const original = (failed || restoring && project.errorCode || (project.sourceRestore?.reason === "source_access_required" || project.importRetry?.reason === "source_access_required")) && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={12} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>);
-  const reconnect = (failed || project.status === "source_expired") && project.source.source !== "youtube" && (isOneOf(project.errorCode, driveReconnectCodes) || (restoreFirst ? project.sourceRestore : project.importRetry)?.reason === "source_access_required") && <Button asChild variant="outline" className={systemActionClass}><a href="/connections">Reconnect Google Drive</a></Button>;
+  const reconnect = reconnectAction(project, restoreFirst);
+  const progress = project.status === "importing" ? readImportProgress(project.importProgress) : null;
+  const transcribing = progress?.stage === "transcribe";
+  const importDetail = project.status === "queued" ? "Your video is in the queue"
+    : progress?.stage === "upload" && progress.totalBytes ? `${videoSize(progress.transferredBytes)} of ${videoSize(progress.totalBytes)} uploaded`
+    : transfer.detail.replace(/\.$/, "");
+  const heading = restoring ? failed ? "Restoration failed" : transfer.label
+    : failed ? "Video import couldn't finish"
+    : importPending(project) ? transcribing ? "Transcribing your video" : "Importing your video"
+    : transfer.label;
   return (
     <div ref={heightMotion} className="source-stage-motion"><section className={`source-band source-activity${ready ? " source-activity-ready" : primary ? " source-activity-main" : ""}`} aria-labelledby={ready ? undefined : "source-activity-heading"}>
       {!ready && <span className={`source-band-icon${failed ? " source-activity-error" : ""}`}>
         <Icon name={failed ? "close" : "video"} size={24} />
       </span>}
       <div className="source-activity-copy">
-        {primary && <p className="source-activity-eyebrow">{restoring ? "Restoring your source" : "Video import"}</p>}
-        {!ready && <h2 ref={node => { motion.current = node; }} id="source-activity-heading" aria-live="polite">{restoring && failed ? "Restoration failed" : transfer.label}</h2>}
+        {primary && restoring && <p className="source-activity-eyebrow">Restoring your source</p>}
+        {!ready && <h2 ref={node => { motion.current = node; }} id="source-activity-heading" aria-live="polite">{heading}{importPending(project) && transfer.percent !== null && <span className="ml-2 inline-block rounded-xs bg-primary-tint px-1.5 align-middle font-mono text-mono font-medium text-primary">{transfer.percent}%</span>}</h2>}
 
-        {importPending(project) && <StepTracker current={0} />}
-        {project.status === "importing" && <div className="import-transfer" data-meter={transfer.percent !== null}>
+        {importPending(project) && <StepTracker current={transcribing ? 1 : 0} />}
+        {importPending(project) && <div className="import-transfer" data-meter="true">
           <div className="import-transfer-meter">
-            {transfer.percent !== null && <div className="import-transfer-track" role="progressbar" aria-label="Video upload"
-              aria-valuemin={0} aria-valuemax={100} aria-valuenow={transfer.percent ?? undefined}
+            {transfer.percent !== null ? <div className="import-transfer-track" role="progressbar" aria-label="Video upload"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={transfer.percent}
               aria-valuetext={`${transfer.percent}%. ${transfer.detail}`}>
               <span style={{ transform: `scaleX(${transfer.percent / 100})` }} />
-            </div>}
+            </div> : <div className="import-transfer-track progress-indeterminate" aria-hidden="true"><span /></div>}
           </div>
-          <p className="import-transfer-detail"><span className="generation-spinner" aria-hidden="true" />{transfer.detail}{transfer.percent !== null && ` · ${transfer.percent}%`}</p>
+          <p className="import-transfer-detail">{restoring ? transfer.detail : `${importDetail} · ${transcribing ? "Safe to leave, updates live" : "Safe to leave, runs in background"}`}</p>
         </div>}
-        {importPending(project) && <p>
-          {project.status === "queued" && <span className="import-queue-status"><span className="generation-spinner" aria-hidden="true" />Your video is in the queue.</span>}
-          {restoring ? "You can leave this page; restoration continues in the background." : "You can leave this page; the import continues in the background."} This page updates automatically.
-        </p>}
+        {restoring && importPending(project) && <p>You can leave this page; restoration continues in the background. This page updates automatically.</p>}
         {failed && <p>{restoring ? (project.errorCode ? "Restoration could not finish. Check the original video and the reason below before trying again." : "Restoration could not finish. Check the original video before trying again.") : importErrorMessage(project.errorCode)}</p>}
         {project.status === "source_expired" && <p>Your stored video copy has expired. Saved transcripts and outputs follow their own expiry dates.</p>}
         {restoring && project.errorCode && <p className="state-error" role="alert">{restorationErrorMessage(project.errorCode)}</p>}
@@ -171,6 +229,7 @@ function SourceActivity({ api, project, onRetried, onRefresh }: {
         <ImportRetry api={api} project={project} onRetried={onRetried} onRefresh={onRefresh} actions={!restoreFirst && reconnect} />
         {(original || failed) && <div className="source-recovery-links">
           {original}
+          {original && failed && <span aria-hidden="true" className="text-text-subtle">·</span>}
           {failed && <details className="source-error-details"><summary>Error details</summary><p>Error reference: {project.errorCode ?? "unknown"}</p></details>}
         </div>}
       </div>

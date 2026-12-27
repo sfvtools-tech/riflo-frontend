@@ -23,7 +23,8 @@ export function Sheet({ open, onClose, label, variant = "drawer", className, chi
       aria-label={label}
       data-variant={variant}
       onCancel={event => { event.preventDefault(); onClose() }}
-      onClose={onClose}
+      // Programmatic close (open turned false, e.g. Details moving inline at 1024px) is not a user dismissal.
+      onClose={() => { if (open) onClose() }}
       onClick={event => { if (event.target === event.currentTarget) onClose() }}
       className={cn(
         "sheet-panel box-border flex-col overflow-hidden border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow)] backdrop:bg-[var(--scrim)] open:flex",

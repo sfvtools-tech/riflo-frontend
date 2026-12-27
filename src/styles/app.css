@@ -529,8 +529,13 @@ svg.generation-feedback-symbol { border: 0; }
 .import-transfer[data-meter="false"] .import-transfer-meter { display: none; }
 .import-transfer[data-meter="false"] .import-transfer-detail { grid-row: 1 / -1; }
 .import-transfer-meter { display: flex; align-items: center; gap: 12px; min-height: 20px; }
-.import-transfer-track { flex: 1; height: 4px; overflow: hidden; border-radius: 999px; background: var(--border); }
+.import-transfer-track { flex: 1; height: 3.5px; overflow: hidden; border-radius: 999px; background: var(--border); }
 .import-transfer-track > span { display: block; height: 100%; background: var(--primary); transform-origin: left; transition: transform var(--motion-content) var(--ease); }
+/* Continuous bar for stages without a byte count. */
+.progress-indeterminate { display: block; width: min(100%, 360px); height: 3.5px; overflow: hidden; border-radius: 999px; background: var(--border); }
+.progress-indeterminate > span { display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--primary); animation: progress-slide 1.4s var(--ease) infinite; }
+@keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .progress-indeterminate > span { width: 100%; animation: none; opacity: .5; } }
 .project-source-summary .source-activity .import-transfer-detail { min-height: 20px; margin-top: 8px; font: 400 var(--type-mono-size)/var(--type-mono-line) var(--mono); font-variant-numeric: slashed-zero tabular-nums; }
 @media (forced-colors: active) { .import-transfer-track { border: 1px solid CanvasText; } .import-transfer-track > span { background: Highlight; } }
 

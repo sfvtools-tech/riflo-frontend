@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, projectFilter, sourceLabel, projectCardMeta, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
 import { readPickerSession } from '../src/features/projects/picker.ts';
-import { formatDate, formatDuration } from '../src/shared/lib/format.ts';
+import { formatDate, formatDuration, relativeAge } from '../src/shared/lib/format.ts';
 import { NetworkError, createApi } from '../src/shared/api/client.ts';
 import { pendingImport } from '../src/features/projects/pending-import.ts';
 
@@ -363,4 +363,13 @@ test('library card meta shows drafts, restore hints and concise failure reasons 
   assert.equal(projectCardMeta(readProject({...failed, errorCode: 'source_too_large'})), 'File too large · Open to try again');
   for (const errorCode of [null, 'unknown_code', 'toString']) assert.equal(projectCardMeta(readProject({...failed, errorCode})), 'Open to try again');
   assert.doesNotMatch(projectCardMeta(readProject({...ready, draftCount: 2})), /Google Drive|YouTube/);
+});
+
+test('draft ages are relative for two days, then dated', () => {
+  const now = Date.parse('2026-10-18T12:00:00Z');
+  assert.equal(relativeAge('2026-10-18T11:59:50Z', now), '1m ago');
+  assert.equal(relativeAge('2026-10-18T11:58:00Z', now), '2m ago');
+  assert.equal(relativeAge('2026-10-18T11:00:00Z', now), '1h ago');
+  assert.equal(relativeAge('2026-10-17T10:00:00Z', now), 'Yesterday');
+  assert.equal(relativeAge('2026-10-10T12:00:00Z', now), formatDate('2026-10-10T12:00:00Z'));
 });

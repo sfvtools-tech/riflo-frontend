@@ -99,9 +99,10 @@ export function FormatChoiceCard({ format, title, description, cost, reason, onC
   );
 }
 
-export function CreateContentChooser({ children, footer, title, subtitle, badge, credits, open, onOpenChange, onBack, onOpen, onCloseAutoFocus, triggerMount }: {
+export function CreateContentChooser({ children, footer, title, subtitle, badge, credits, open, onOpenChange, onBack, onOpen, onCloseAutoFocus, triggerMount, triggerDisabled = false }: {
   children: ReactNode;
   triggerMount?: HTMLElement | null;
+  triggerDisabled?: boolean;
   footer?: ReactNode;
   title: string;
   subtitle?: string;
@@ -145,7 +146,7 @@ export function CreateContentChooser({ children, footer, title, subtitle, badge,
     (tile ?? heading.current)?.focus({ preventScroll: true });
     wasOptions.current = !!onBack;
   }, [open, title, !!onBack]);
-  const launcher = <div className="create-content-chooser"><Button ref={trigger} size="compact" className="gap-1.5 max-md:size-9 max-md:rounded-md max-md:px-0" aria-haspopup="dialog" aria-label="Create content" onClick={() => { onOpen?.(); onOpenChange(true); }}>
+  const launcher = <div className="create-content-chooser"><Button ref={trigger} size="compact" className="gap-1.5 max-md:size-9 max-md:rounded-md max-md:px-0" aria-haspopup="dialog" aria-label="Create content" disabled={triggerDisabled} onClick={() => { onOpen?.(); onOpenChange(true); }}>
       <Icon name="plus" size={14} /><span className="max-md:sr-only">Create content</span>
     </Button></div>;
   return <>

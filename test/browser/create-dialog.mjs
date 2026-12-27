@@ -4,7 +4,8 @@ export function createDialog({evaluate,waitUntil}) {
   const submit=`document.querySelector('.create-content-dialog[open] footer button[type=submit]')`;
   const back=`document.querySelector('.create-content-dialog[open] button[aria-label="Change format"]')`;
   async function openChooser() {
-    await waitUntil(`!!document.querySelector('.create-content-chooser button')`,'create content launcher');
+    // The launcher is disabled while a batch runs; wait for it unless the dialog is already open.
+    await waitUntil(`${dialog}?.open===true||document.querySelector('.create-content-chooser button')?.disabled===false`,'create content launcher');
     if(!await evaluate(`${dialog}?.open===true`)) await evaluate(`document.querySelector('.create-content-chooser button').click()`);
     await waitUntil(`${dialog}?.open===true`,'create content dialog');
     if(await evaluate(`!!${back}`)) await evaluate(`${back}.click()`);

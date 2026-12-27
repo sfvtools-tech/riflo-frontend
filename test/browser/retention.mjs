@@ -9,10 +9,10 @@ export async function checkRetention({evaluate,waitFor,waitUntil,sleep,commands,
   const deadline=()=>new Date(Date.now()+60_000).toISOString();
   const saved={id:'paid_text',feature:'x_posts',text:'Surviving paid output.',expiresAt:deadline(),retentionMode:'while_paid'};
   const focus=()=>evaluate(`window.dispatchEvent(new Event('focus'))`);
-  // Project settings live in the Details drawer; assert on the drawer's own text.
-  const drawer=`document.querySelector('dialog.sheet-panel[aria-label="Project details"]')`;
-  const openDetails=async text=>{await evaluate(`document.querySelector('.project-workspace-page header button[aria-label="Project details"]').click()`);await waitUntil(`${drawer}?.open&&${drawer}.innerText.includes(${JSON.stringify(text)})`,`details drawer: ${text}`);};
-  const closeDetails=async()=>{await evaluate(`${drawer}.querySelector('button[aria-label="Close project details"]').click()`);await waitUntil(`!${drawer}?.open`,'details drawer closed');};
+  // Project settings live in Details (inline inspector from 1024px, drawer below); assert on its own text.
+  const drawer=`(document.querySelector('aside[aria-label="Project details"]')??document.querySelector('dialog.sheet-panel[aria-label="Project details"][open]'))`;
+  const openDetails=async text=>{await evaluate(`document.querySelector('.project-workspace-page header button[aria-label="Project details"]').click()`);await waitUntil(`${drawer}?.innerText.includes(${JSON.stringify(text)})`,`details drawer: ${text}`);};
+  const closeDetails=async()=>{await evaluate(`${drawer}.querySelector('button[aria-label="Close project details"]').click()`);await waitUntil(`!${drawer}`,'details drawer closed');};
   const viewer=`document.querySelector('.output-workspace article[tabindex]')`;
   const reads=()=>commands.filter(call=>call==='GET /v1/projects/detail_fixture/outputs').length;
   setFixture({mode:'ready',savedOutputs:[saved],retentionAvailability:{transcriptRetentionMode:'while_paid',transcriptExpiresAt:deadline()}});
@@ -55,7 +55,7 @@ export async function checkRetention({evaluate,waitFor,waitUntil,sleep,commands,
   await creation.choose('x_posts');
   await waitUntil(`${creation.submit}.disabled===false`,'server permits transcript-based creation after source expiry');
   await creation.close();
-  await openDetails('eligible formats from your transcript');
+  await openDetails('Expired');
   assert.equal(await evaluate(`${drawer}.innerText.includes('Expired')&&${drawer}.innerText.includes('Until ')`),true,'drawer shows expired source and transcript deadline');
   assert.equal(await evaluate(`${drawer}.querySelector('a[target="_blank"]').href`),'https://drive.google.com/file/d/test_video/view','original source link remains usable');
   await closeDetails();await waitFor('Surviving paid output.');
