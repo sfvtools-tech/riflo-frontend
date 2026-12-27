@@ -4,7 +4,7 @@ import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
 import { Icon, type IconName } from "../../shared/ui/Icon";
-import { PageHeader, panelClass } from "../../shared/ui/Patterns";
+import { PageHeader } from "../../shared/ui/Patterns";
 import { errorMessage, isAbortError, type StudioApi } from "../../shared/api/client";
 import { isRecord } from "../../shared/lib/validate";
 import { readConnection, type Connection } from "../account/account-response";
@@ -222,13 +222,17 @@ export function DriveConnection({
         id="drive-title"
         icon="hard-drive"
         danger={failed}
+        waiting={authorizing}
         title="Google Drive"
-        status={<ConnectionStatus tone={statusTone} busy={busy || checking}>{statusLabel}</ConnectionStatus>}
+        // The authorizing action already reads "Waiting for Google...", so the status steps aside.
+        status={!authorizing && <ConnectionStatus tone={statusTone} busy={busy || checking}>{statusLabel}</ConnectionStatus>}
         description={authorizing ? "Complete Google's permission screen in the popup, then return here." : "Import private videos you pick. Riflo only sees files you choose."}
         actions={<>
           {connected
-            ? <Button variant="outline" size="compact" disabled={busy || checking || unverified} onClick={disconnect}>{busy ? "Disconnecting..." : "Disconnect"}</Button>
-            : <Button size="compact" aria-label={busy ? undefined : "Connect Google Drive"} disabled={busy || checking || unverified || !active || !configured} onClick={connect}>{busy ? "Waiting for Google..." : "Connect"}</Button>}
+            ? <Button variant="outline" size="compact" className="h-9 px-[15px] text-ui" disabled={busy || checking || unverified} onClick={disconnect}>{busy ? "Disconnecting..." : "Disconnect"}</Button>
+            : busy
+              ? <Button variant="ghost" size="compact" className="px-1 text-ui disabled:text-primary" disabled><Icon name="loader" className="animate-spin motion-reduce:animate-none" />Waiting for Google...</Button>
+              : <Button size="compact" className="h-[34px] px-[15px] text-ui" aria-label="Connect Google Drive" disabled={checking || unverified || !active || !configured} onClick={connect}>Connect</Button>}
           {!statusFailed && <Button variant="ghost" size="compact" disabled={busy || checking} onClick={onChange} aria-label={checking ? undefined : "Refresh connection"}><Icon name="rotate-cw" className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />{checking ? "Checking connection..." : "Refresh"}</Button>}
         </>}
       >
@@ -238,9 +242,10 @@ export function DriveConnection({
       <div role="alert" className="empty:hidden">{failed && <InlineNoticeBanner role="none" tone="danger">{visibleMessage}</InlineNoticeBanner>}</div>
       <div role="status" className="empty:hidden">{feedback && messageTone !== "error" && <InlineNoticeBanner
         role="none"
+        className="md:items-center md:px-[18px] md:py-[13px]"
         tone={messageTone === "warning" ? "warning" : "info"}
-        action={showRevocationLink && <a className="inline-flex min-h-11 items-center gap-1.5 text-primary underline-offset-4 hover:underline md:min-h-0" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={14} /></a>}
-      >{showRevocationLink ? "Disconnected in Riflo, but Google couldn't confirm revocation. Remove Riflo from your Google account's third-party access too." : feedback}</InlineNoticeBanner>}</div>
+        action={showRevocationLink && <a className="inline-flex min-h-11 items-center gap-1.5 text-primary underline-offset-4 hover:underline md:min-h-0 md:text-ui" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={14} /></a>}
+      >{showRevocationLink ? <span className="md:font-medium md:text-warning">Disconnected in Riflo, but Google couldn't confirm revocation. Remove Riflo from your Google account's third-party access too.</span> : feedback}</InlineNoticeBanner>}</div>
     </ConnectionsLayout>
   );
 }
@@ -248,27 +253,31 @@ export function DriveConnection({
 const statusColours: Record<StatusTone, string> = { neutral: "text-muted-foreground", primary: "text-primary", success: "text-success", warning: "text-warning", danger: "text-destructive" };
 
 function ConnectionStatus({ tone, busy, children }: { tone: StatusTone; busy?: boolean; children: ReactNode }) {
-  return <span role="status" className={cn("inline-flex shrink-0 items-center gap-1.5 text-caption font-medium", statusColours[tone])}>
-    {busy ? <Icon name="loader" size={12} className="animate-spin motion-reduce:animate-none" /> : <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />}
+  return <span role="status" className={cn("inline-flex shrink-0 items-center gap-1.5 text-label font-medium", statusColours[tone])}>
+    {busy ? <Icon name="loader" size={12} className="animate-spin motion-reduce:animate-none" /> : <span aria-hidden="true" className="size-[7px] rounded-full bg-current" />}
     {children}
   </span>;
 }
 
-/** Figma ConnectionRow: 44px icon tile, title with status, explanation, trailing actions. */
-export function ConnectionRow({ id, icon, title, status, description, actions, danger = false, muted = false, children }: {
-  id: string; icon: IconName; title: string; status?: ReactNode; description: ReactNode; actions?: ReactNode; danger?: boolean; muted?: boolean; children?: ReactNode;
+/** Figma ConnectionRow (275:6439, 505:1831): 40px tile (36 mobile), title with status, explanation, trailing actions.
+ *  From md the status sits in the trailing cluster; below it stays beside the title. */
+export function ConnectionRow({ id, icon, title, status, description, actions, danger = false, waiting = false, muted = false, children }: {
+  id: string; icon: IconName; title: string; status?: ReactNode; description: ReactNode; actions?: ReactNode; danger?: boolean; waiting?: boolean; muted?: boolean; children?: ReactNode;
 }) {
-  return <article aria-labelledby={id} className={cn(panelClass, "flex flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3.5 sm:px-5", danger && "border-destructive-border")}>
-    <span aria-hidden="true" className={cn("grid size-11 shrink-0 place-items-center rounded-md border border-solid", danger ? "border-destructive-border bg-destructive-bg text-destructive" : "border-border-soft bg-subtle text-muted-foreground")}><Icon name={icon} size={18} /></span>
-    <div className="flex min-w-0 flex-1 basis-32 flex-col gap-1">
+  return <article aria-labelledby={id} className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-3 rounded-md border border-solid border-border-soft bg-surface p-3.5 md:gap-x-3.5 md:px-5 md:py-4", danger && "border-destructive-border")}>
+    <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-md md:size-10", danger ? "bg-destructive-bg text-destructive" : waiting ? "bg-primary-tint text-muted-foreground" : "bg-subtle text-muted-foreground")}><Icon name={icon} size={18} /></span>
+    <div className="flex min-w-0 flex-1 basis-32 flex-col gap-0.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <h3 id={id} className={cn("m-0 font-sans text-ui font-medium tracking-normal", muted ? "text-muted-foreground" : "text-ink")}>{title}</h3>
-        {status}
+        <h3 id={id} className={cn("m-0 font-sans text-body font-medium tracking-normal", muted ? "text-muted-foreground" : "text-ink")}>{title}</h3>
+        {status && <span className="contents md:hidden">{status}</span>}
       </div>
-      <p className="m-0 text-label text-muted-foreground">{description}</p>
+      <p className="m-0 text-label text-muted-foreground md:text-ui">{description}</p>
       {children}
     </div>
-    {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5 ml-auto">{actions}</div>}
+    {(status || actions) && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5 md:gap-3.5">
+      {status && <span className="contents max-md:hidden">{status}</span>}
+      {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+    </div>}
   </article>;
 }
 
@@ -279,16 +288,18 @@ const publishing = [
   { id: "substack", icon: "external", title: "Substack", description: "Send newsletter drafts to your publication." },
 ] as const;
 
+const groupHeading = "m-0 font-sans text-label font-medium tracking-normal text-text-subtle md:text-ui md:text-muted-foreground";
+
 export function ConnectionsLayout({ busy = false, children }: { busy?: boolean; children: ReactNode }) {
   return <div className="w-full max-w-[760px]">
     <PageHeader title="Connections" subtitle="Import sources and publishing accounts." />
-    <section aria-labelledby="video-sources-heading" aria-busy={busy} className="flex flex-col gap-2">
-      <h2 id="video-sources-heading" className="m-0 font-sans text-label font-medium tracking-normal text-muted-foreground">Video sources</h2>
+    <section aria-labelledby="video-sources-heading" aria-busy={busy} className="flex flex-col gap-2.5">
+      <h2 id="video-sources-heading" className={groupHeading}>Video sources</h2>
       {children}
     </section>
-    <section aria-labelledby="publishing-heading" className="mt-6 flex flex-col gap-2">
-      <h2 id="publishing-heading" className="m-0 font-sans text-label font-medium tracking-normal text-muted-foreground">Publishing</h2>
-      {publishing.map(row => <ConnectionRow key={row.id} id={`publishing-${row.id}`} icon={row.icon} title={row.title} description={row.description} muted actions={<StatusBadge className="rounded-full">Coming soon</StatusBadge>} />)}
+    <section aria-labelledby="publishing-heading" className="mt-7 flex flex-col gap-2.5">
+      <h2 id="publishing-heading" className={groupHeading}>Publishing</h2>
+      {publishing.map(row => <ConnectionRow key={row.id} id={`publishing-${row.id}`} icon={row.icon} title={row.title} description={row.description} muted actions={<StatusBadge className="h-6 rounded-full border-0 px-2.5 text-label">Coming soon</StatusBadge>} />)}
     </section>
   </div>;
 }

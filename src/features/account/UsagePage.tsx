@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { Icon, type IconName } from "../../shared/ui/Icon";
+import { cn } from "@/lib/utils";
 import { LoadErrorState, PageHeader, panelClass } from "../../shared/ui/Patterns";
 import { errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../../shared/api/client";
 import { formatDateTime } from "../../shared/lib/format";
@@ -24,40 +25,42 @@ const date = (value: string | null) => value === null ? "Not started" : formatDa
 const statusTones = { Active: "success", Scheduled: "primary", Withdrawn: "warning", Unavailable: "warning", Expired: "neutral" } as const satisfies Record<string, StatusTone>;
 const unit = (key: string) => key === "sourceSeconds" ? "" : key === "creationCredits" ? " credits" : " outputs";
 const metricIcon = (key: string): IconName => key === "sourceSeconds" ? "clock" : isFormat(key) ? formatMeta[key].icon : "sparkles";
+// Figma 273:6841 / 505:1308: period and access cards are radius-md on the soft border.
+const cardClass = "rounded-md border border-solid border-border-soft bg-surface p-4 md:px-6 md:py-5";
 
 function AccessCard({ access, children }: { access: { title: string; detail: string; label: string }; children?: ReactNode }) {
-  return <section aria-labelledby="access-heading" className="flex flex-wrap items-center gap-4 rounded-lg border border-solid border-warning-border bg-warning-bg p-5">
+  return <section aria-labelledby="access-heading" className="flex flex-wrap items-center gap-4 rounded-md border border-solid border-warning-border bg-warning-bg p-4 md:px-6 md:py-5">
     <div className="min-w-0 flex-1 basis-64">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 id="access-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">{access.title}</h2>
-        <StatusBadge tone="warning">{access.label}</StatusBadge>
+        <h2 id="access-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">{access.title}</h2>
+        <StatusBadge tone="warning" className="rounded-full bg-surface">{access.label}</StatusBadge>
       </div>
-      <p className="mt-1 mb-0 text-label text-muted-foreground">{access.detail}</p>
+      <p className="mt-1 mb-0 text-body-sm font-medium text-muted-foreground">{access.detail}</p>
       {children}
     </div>
-    <Button asChild variant="outline" size="compact" className="max-sm:w-full"><a href="/projects">View projects</a></Button>
+    <Button asChild variant="outline" className="text-body-sm max-sm:w-full"><a href="/projects">View projects</a></Button>
   </section>;
 }
 
 function UsageMetricCard({ id, label, metric, period, active }: { id: string; label: string; metric: string; period: Usage; active: boolean }) {
   const limit = period.limits[metric];
   const reserved = period.reserved[metric];
-  return <article className={panelClass} aria-labelledby={id}>
+  return <article className="flex flex-col gap-3 rounded-lg border border-solid border-border-soft bg-surface p-4 md:gap-[18px] md:px-6 md:py-[22px]" aria-labelledby={id}>
     <div className="flex items-center justify-between gap-3">
-      <h3 id={id} className="m-0 flex items-center gap-1.5 font-sans text-ui font-medium tracking-normal text-ink"><Icon name={metricIcon(metric)} className="text-muted-foreground" />{label}</h3>
+      <h3 id={id} className="m-0 flex items-center gap-2 font-sans text-body-sm font-medium tracking-normal text-ink md:text-body"><Icon name={metricIcon(metric)} className="text-muted-foreground" />{label}</h3>
       <span className="font-mono text-mono slashed-zero text-text-subtle">{allowanceAmount(metric, limit)}{unit(metric)}</span>
     </div>
-    <p className="mt-3 mb-0 flex items-baseline gap-1.5">
-      <strong className="font-sans text-[26px] leading-8 font-semibold tabular-nums text-ink md:font-display md:text-[34px] md:leading-10 md:font-normal">{allowanceAmount(metric, period.remaining[metric])}</strong>
-      <span className="text-label text-muted-foreground">left</span>
+    <p className="m-0 flex items-baseline gap-1.5">
+      <strong className={cn("font-sans text-[22px] leading-7 font-semibold tabular-nums md:font-display md:text-hero md:font-normal md:tracking-[-0.015em]", active ? "text-ink" : "text-muted-foreground")}>{allowanceAmount(metric, period.remaining[metric])}</strong>
+      <span className="text-body-sm font-medium text-muted-foreground md:text-body md:font-normal">left</span>
     </p>
-    <div className="mt-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-subtle" aria-hidden="true">
-      <span className={active ? "bg-primary" : "bg-text-subtle"} style={{ width: share(period.consumed[metric], limit) }} />
-      <span className="bg-editorial" style={{ width: share(reserved, limit) }} />
+    <div className="flex h-[7px] gap-0.5 overflow-hidden rounded-full bg-subtle md:h-[9px]" aria-hidden="true">
+      <span className={active ? "bg-primary" : "bg-text-subtle/55"} style={{ width: share(period.consumed[metric], limit) }} />
+      {reserved > 0 && <span className="bg-editorial" style={{ width: share(reserved, limit) }} />}
     </div>
-    <p className="mt-3 mb-0 flex flex-wrap gap-x-4 gap-y-1 text-label text-muted-foreground tabular-nums">
-      <span className="inline-flex items-center gap-1.5">{active && <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />}{allowanceAmount(metric, period.consumed[metric])}{unit(metric)} used</span>
-      {reserved > 0 && <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-editorial" />{allowanceAmount(metric, reserved)} in progress</span>}
+    <p className="m-0 flex flex-wrap gap-x-3.5 gap-y-1 text-label text-muted-foreground tabular-nums md:gap-x-[18px]">
+      <span className="inline-flex items-center gap-1.5">{active && <span aria-hidden="true" className="size-1.5 rounded-full bg-primary md:size-[7px]" />}{allowanceAmount(metric, period.consumed[metric])} used</span>
+      {reserved > 0 && <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-editorial md:size-[7px]" />{allowanceAmount(metric, reserved)} in progress</span>}
     </p>
   </article>;
 }
@@ -126,7 +129,7 @@ export function UsagePage({
       ) : !usage ? (
         <PageSkeleton kind="usage" contentOnly />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3.5 md:gap-5">
           {!active && <AccessCard access={access!} />}
           {usage.lifecycle && trialActive && <InlineNoticeBanner>Your trial allowance is used before your paid one, until the trial ends.</InlineNoticeBanner>}
           {usage.lifecycle?.paid.cancelAtPeriodEnd && <InlineNoticeBanner tone="warning">Cancellation is scheduled. Paid access continues until {date(usage.lifecycle.paid.expiresAt)}.</InlineNoticeBanner>}
@@ -146,21 +149,21 @@ export function UsagePage({
                     : "Expired";
             const daysLeft = periodActive && period.expiresAt ? Math.ceil((Date.parse(period.expiresAt) - Date.now()) / 86_400_000) : 0;
             const headingId = `period-${periodIndex}`;
-            return <div key={period.accounting?.periodId ?? periodIndex} className="flex flex-col gap-4">
-              <section className={panelClass} aria-labelledby={headingId}>
+            return <div key={period.accounting?.periodId ?? periodIndex} className="flex flex-col gap-3.5 md:gap-5">
+              <section className={cardClass} aria-labelledby={headingId}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 id={headingId} className="m-0 font-sans text-ui font-medium tracking-normal text-ink">
+                  <h2 id={headingId} className="m-0 font-sans text-body font-medium tracking-normal text-ink">
                     {periodKind ? `${periodKind[0].toUpperCase()}${periodKind.slice(1)} period` : "Current period"}
                   </h2>
                   <StatusBadge tone={statusTones[periodStatus]}>{periodStatus}</StatusBadge>
-                  {daysLeft > 0 && <span className="text-label text-primary">{daysLeft} {daysLeft === 1 ? "day" : "days"} left</span>}
+                  {daysLeft > 0 && <span className="text-body-sm font-medium text-primary">{daysLeft} {daysLeft === 1 ? "day" : "days"} left</span>}
                 </div>
-                <p className="mt-1 mb-0 text-label text-muted-foreground tabular-nums">{date(period.startsAt)} - {date(period.expiresAt)}</p>
+                <p className="mt-1 mb-0 text-ui text-muted-foreground tabular-nums">{date(period.startsAt)} - {date(period.expiresAt)}</p>
                 <p className="mt-0.5 mb-0 text-caption text-text-subtle">
                   Dates and times shown in your local timezone{"active" in period && !period.active && ". This allowance can't be used for new work."}
                 </p>
               </section>
-              <div className="grid gap-4 sm:grid-cols-2" aria-label="Allowance breakdown" role="group">
+              <div className="grid gap-3.5 sm:grid-cols-2 md:gap-6" aria-label="Allowance breakdown" role="group">
                 {usageLabels(period).map(([key, label]) => <UsageMetricCard key={key} id={`allowance-${periodIndex ? `${periodIndex}-` : ""}${key}`} label={label} metric={key} period={period} active={periodActive} />)}
               </div>
             </div>;

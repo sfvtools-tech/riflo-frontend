@@ -1,6 +1,5 @@
 import { SkeletonBlock } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { panelClass } from "./Patterns";
 
 type Kind = "projects" | "usage" | "connections" | "project";
 
@@ -65,24 +64,25 @@ export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; conten
       </div>
     </div>;
   }
-  const row = (key: number) => <div key={key} className={cn(panelClass, "flex items-center gap-3 px-4 py-3.5 sm:px-5")}>
-    <SkeletonBlock className="size-11 shrink-0 rounded-md" />
+  // Mirrors ConnectionRow (Figma 275:6739): 40px tile, radius-md row, 86x34 action.
+  const row = (key: number) => <div key={key} className="flex items-center gap-2.5 rounded-md border border-solid border-border-soft bg-surface p-3.5 md:gap-3.5 md:px-5 md:py-4">
+    <SkeletonBlock className="size-9 shrink-0 rounded-md md:size-10" />
     <div className="flex min-w-0 flex-1 flex-col gap-2"><SkeletonBlock className="w-24" /><SkeletonBlock className="w-3/5" /></div>
-    <SkeletonBlock className="h-8 w-20 shrink-0 rounded-sm" />
+    <SkeletonBlock className="h-[34px] w-[86px] shrink-0 rounded-sm" />
   </div>;
   return (
     <div role="status" aria-label={`Loading ${kind}`} className={cn("w-full", kind === "usage" ? "max-w-[860px]" : "max-w-[760px]")}>
-      <div aria-hidden="true" className="flex flex-col gap-4">
+      <div aria-hidden="true" className={cn("flex flex-col", kind === "usage" ? "gap-3.5 md:gap-5" : "gap-2.5")}>
         {!contentOnly && <div className="mb-2 flex flex-col gap-2.5"><SkeletonBlock kind="heading" className="h-7 w-32" /><SkeletonBlock className="w-60" /></div>}
         {kind === "usage" ? <>
-          <div className={cn(panelClass, "flex flex-col gap-2.5")}><SkeletonBlock className="w-36" /><SkeletonBlock className="w-52" /></div>
-          <div className="grid gap-4 sm:grid-cols-2">{[0, 1].map(i => <div key={i} className={cn(panelClass, "flex flex-col gap-3")}>
+          <div className="flex flex-col gap-2.5 rounded-md border border-solid border-border-soft bg-surface p-4 md:px-6 md:py-5"><SkeletonBlock className="w-36" /><SkeletonBlock className="w-52" /></div>
+          <div className="grid gap-3.5 sm:grid-cols-2 md:gap-6">{[0, 1].map(i => <div key={i} className="flex flex-col gap-3 rounded-lg border border-solid border-border-soft bg-surface p-4 md:gap-[18px] md:px-6 md:py-[22px]">
             <div className="flex justify-between"><SkeletonBlock className="w-28" /><SkeletonBlock className="w-14" /></div>
-            <SkeletonBlock className="h-9 w-28 rounded-sm" /><SkeletonBlock className="h-1.5 rounded-full" /><SkeletonBlock className="w-40" />
+            <SkeletonBlock className="h-[30px] w-[156px] rounded-sm" /><SkeletonBlock className="h-[7px] rounded-full md:h-[9px]" /><SkeletonBlock className="w-40" />
           </div>)}</div>
         </> : <>
           <SkeletonBlock className="w-24" />{row(0)}
-          <SkeletonBlock className="mt-2 w-20" />{[1, 2, 3, 4].map(row)}
+          <SkeletonBlock className="mt-[18px] w-20" />{[1, 2, 3, 4].map(row)}
         </>}
       </div>
     </div>

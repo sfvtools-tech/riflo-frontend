@@ -23,8 +23,11 @@ export function InlineNoticeBanner({ tone = "info", action, children, className,
       {...props}
     >
       <span className="flex h-[18px] items-center"><Icon name={icon} size={15} /></span>
-      <div className="min-w-0 flex-1 text-ui text-ink">{children}</div>
-      {action && <div className="shrink-0 text-ui font-medium">{action}</div>}
+      {/* The action wraps under the copy once the copy would drop below 12rem, instead of squeezing it into a column. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5">
+        <div className="min-w-0 flex-1 basis-48 text-ui text-ink">{children}</div>
+        {action && <div className="shrink-0 text-ui font-medium">{action}</div>}
+      </div>
     </div>
   )
 }
