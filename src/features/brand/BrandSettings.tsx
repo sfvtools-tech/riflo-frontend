@@ -32,15 +32,17 @@ const paletteSlots = [
   { index: 2, id: "accent", label: "Accent · 10%", hint: "Highlights & captions", fallback: paletteFallbacks[2] },
 ] as const;
 
-export function LanguageFields({ language, spelling, options, onChange, prefix, disabled = false, compact = false, inheritValue }: {
+export function LanguageFields({ language, spelling, options, onChange, prefix, disabled = false, compact = false, inheritValue, saved }: {
   language: string; spelling: string; options: Pick<BrandOptions, "languages"> | null;
+  /** Cached saved profile, so the inherit option can name the saved value. */
+  saved?: Pick<BrandProfile, "language" | "spelling"> | null;
   onChange: (field: "language" | "spelling", value: string) => void; prefix: string; disabled?: boolean; compact?: boolean; inheritValue?: string;
 }) {
   const languages = options?.languages ?? [];
   return <div className="grid items-start gap-4 sm:grid-cols-2 sm:gap-5">
     <Field><FieldLabel htmlFor={`${prefix}-language`}>Content language</FieldLabel>
       <NativeSelect id={`${prefix}-language`} value={language} disabled={disabled || !options} onChange={event => onChange("language", event.target.value)}>
-        {inheritValue && <NativeSelectOption value={inheritValue}>Use saved preference</NativeSelectOption>}
+        {inheritValue && <NativeSelectOption value={inheritValue}>{saved?.language ? `${saved.language} (saved)` : "Use saved preference"}</NativeSelectOption>}
         <NativeSelectOption value="">Same as source</NativeSelectOption>
         {language && language !== inheritValue && !languages.includes(language) && <NativeSelectOption value={language}>{language} (saved preference)</NativeSelectOption>}
         {languages.map(value => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}
@@ -48,7 +50,7 @@ export function LanguageFields({ language, spelling, options, onChange, prefix, 
     </Field>
     {(!language || language === inheritValue || language === "English") && <Field><FieldLabel htmlFor={`${prefix}-spelling`}>English spelling</FieldLabel>
       <NativeSelect id={`${prefix}-spelling`} aria-describedby={!compact ? `${prefix}-spelling-hint` : undefined} value={spelling} disabled={disabled} onChange={event => onChange("spelling", event.target.value)}>
-        {inheritValue && <NativeSelectOption value={inheritValue}>Use saved preference</NativeSelectOption>}
+        {inheritValue && <NativeSelectOption value={inheritValue}>{saved?.spelling ? `${saved.spelling} (saved)` : "Use saved preference"}</NativeSelectOption>}
         <NativeSelectOption value="">No preference</NativeSelectOption>
         {spellingOptions.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
         {spelling && spelling !== inheritValue && !spellingOptions.some(([option]) => option === spelling) && <NativeSelectOption value={spelling}>{spelling} (saved preference)</NativeSelectOption>}

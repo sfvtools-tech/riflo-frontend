@@ -38,7 +38,7 @@ export function LiveProjectDetail({
   projectId: string;
   /** /projects/:id/settings opens Details; closing returns to /projects/:id. */
   initialDetailsOpen?: boolean;
-  children?: (project: Project, createMount: HTMLElement | null) => ReactNode;
+  children?: (project: Project, createMount: HTMLElement | null, openDetails: () => void) => ReactNode;
 }) {
   const { user, logout } = useSession();
   const [project, setProject] = useState<Project | null>(() => api.snapshot(`/v1/projects/${id}`, readProject));
@@ -69,6 +69,7 @@ export function LiveProjectDetail({
   const desktop = useDesktop();
   const [detailsOpen, setDetailsOpen] = useState(initialDetailsOpen);
   useEffect(() => { if (initialDetailsOpen) setDetailsOpen(true); }, [initialDetailsOpen]);
+  const openDetails = useCallback(() => setDetailsOpen(true), []);
   const closeDetails = () => {
     setDetailsOpen(false);
     if (initialDetailsOpen) navigate(`/projects/${id}`, true);
@@ -126,7 +127,7 @@ export function LiveProjectDetail({
         </div>
         <div ref={setCreateMount} id="project-create-content" className="project-create-content flex items-center" />
         {!project && <><SkeletonBlock className="h-8 w-[136px] rounded-sm max-lg:hidden" /><SkeletonBlock className="size-8 rounded-sm max-lg:hidden" /></>}
-        {project && <Button variant="outline" size="compact" className="size-8 px-0 [&_svg]:size-4 md:max-lg:size-9 max-md:size-[34px] max-md:rounded-md" aria-label="Project details" aria-haspopup={desktop ? undefined : "dialog"} aria-expanded={detailsOpen} onClick={() => detailsOpen ? closeDetails() : setDetailsOpen(true)}>
+        {project && <Button variant="outline" size="compact" className="size-8 px-0 [&_svg]:size-4 md:max-lg:size-9 max-md:size-[34px] max-md:rounded-md" aria-label="Project details" aria-haspopup={desktop ? undefined : "dialog"} aria-expanded={detailsOpen} onClick={() => detailsOpen ? closeDetails() : openDetails()}>
           <Icon name="sliders" className="lg:hidden" /><Icon name="panel-right" className="max-lg:hidden" />
         </Button>}
       </header>
@@ -144,7 +145,7 @@ export function LiveProjectDetail({
           {project && project.status !== "source_expired" && <div className={cn("project-source-summary project-source-footer mb-0 block px-6 max-md:px-3 [&:has(.source-activity-ready_.source-activity-copy:empty)]:hidden", restoring && "source-restoring")}>
             {source}
           </div>}
-          {project && children?.(project, createMount)}
+          {project && children?.(project, createMount, openDetails)}
         </div>
         {/* Desktop: 304px push inspector beside the canvas, no scrim or modal. */}
         {desktop && detailsOpen && details && <aside aria-label="Project details" className="sticky top-14 flex h-[calc(100svh-56px)] w-[304px] shrink-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-border-soft bg-surface">{details}</aside>}

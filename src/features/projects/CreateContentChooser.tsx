@@ -88,7 +88,7 @@ export function FormatChoiceCard({ format, title, description, cost, reason, onC
         <span className="absolute top-1/2 left-1/2 h-[100px] w-[200px] -translate-1/2 max-sm:scale-[.72]"><FormatPreview format={format} /></span>
       </span>
       <span className="flex flex-col gap-1 px-1.5 max-sm:gap-0.5 max-sm:px-0">
-        <span className="flex items-baseline justify-between gap-1.5">
+        <span className="flex items-center justify-between gap-1.5">
           <strong className="text-body font-medium text-ink">{title}</strong>
           <span className={cn(costClass, "max-sm:hidden")}>{restricted ? reason : cost}</span>
         </span>
@@ -99,14 +99,13 @@ export function FormatChoiceCard({ format, title, description, cost, reason, onC
   );
 }
 
-export function CreateContentChooser({ children, footer, title, subtitle, badge, credits, open, onOpenChange, onBack, onOpen, onCloseAutoFocus, triggerMount, triggerDisabled = false }: {
+export function CreateContentChooser({ children, footer, title, subtitle, credits, open, onOpenChange, onBack, onOpen, onCloseAutoFocus, triggerMount, triggerDisabled = false }: {
   children: ReactNode;
   triggerMount?: HTMLElement | null;
   triggerDisabled?: boolean;
   footer?: ReactNode;
   title: string;
   subtitle?: string;
-  badge?: ReactNode;
   /** Mono "N credits left" in the header. */
   credits?: ReactNode;
   open: boolean;
@@ -172,16 +171,14 @@ export function CreateContentChooser({ children, footer, title, subtitle, badge,
       <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border sm:hidden" />
       <header className="flex shrink-0 items-start gap-2 px-6 pt-6 pb-5 max-sm:px-[18px] max-sm:pt-4 max-sm:pb-4">
         {onBack && <Button variant="ghost" size="icon-sm" className="-ml-1.5 shrink-0" aria-label="Change format" onClick={onBack}><Icon name="arrow-left" /></Button>}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="m-0 truncate font-sans text-heading-md font-semibold outline-none">{title}</h2>
-            {badge}
-          </div>
-          {subtitle && <p className="m-0 text-ui text-muted-foreground">{subtitle}</p>}
-          {credits && <p className="m-0 font-mono text-mono font-medium text-text-subtle sm:hidden">{credits}</p>}
+        <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
+          <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="m-0 truncate font-sans text-heading-md font-semibold outline-none">{title}</h2>
+          {subtitle && <p className="m-0 text-ui text-muted-foreground max-md:hidden">{subtitle}</p>}
+          {/* Mobile Step 1 stacks credits under the title; Step 2 keeps Back · Title · credits on one row. */}
+          {credits && !onBack && <p className="m-0 font-mono text-mono font-medium text-text-subtle sm:hidden">{credits}</p>}
         </div>
-        {credits && <p className="m-0 shrink-0 pt-1.5 font-mono text-mono font-medium text-text-subtle max-sm:hidden">{credits}</p>}
-        <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close creation" onClick={() => onOpenChange(false)}><Icon name="close" className="max-sm:size-[18px]" /></Button>
+        {credits && <p className={cn("m-0 shrink-0 pt-1.5 font-mono text-mono font-medium text-text-subtle", !onBack && "max-sm:hidden")}>{credits}</p>}
+        <Button variant="ghost" size="icon-sm" className={cn("shrink-0", onBack && "max-sm:hidden")} aria-label="Close creation" onClick={() => onOpenChange(false)}><Icon name="close" className="max-sm:size-[18px]" /></Button>
       </header>
       {onBack && <hr aria-hidden="true" className="mx-6 mt-0 mb-5 h-0 shrink-0 border-0 border-t border-solid border-border-soft max-sm:hidden" />}
       <div ref={body} className={cn("create-content-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 max-sm:px-[18px] max-sm:pb-5", footer && "pb-5")} onClickCapture={event => {

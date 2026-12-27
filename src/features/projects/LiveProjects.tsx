@@ -14,8 +14,8 @@ export function LiveProjects({
   // /projects/:id/settings is the workspace with Details open.
   return (
     <LiveProjectDetail key={projectId} api={api} projectId={projectId} initialDetailsOpen={route === "project-settings"}>
-      {(project, createMount) => (
-        <GenerationPanel api={api} project={project} createMount={createMount} />
+      {(project, createMount, openDetails) => (
+        <GenerationPanel api={api} project={project} createMount={createMount} onOpenDetails={openDetails} />
       )}
     </LiveProjectDetail>
   );

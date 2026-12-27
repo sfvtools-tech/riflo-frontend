@@ -9,7 +9,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
     if(input?.getAttribute('role')==='switch'){const tick=()=>new Promise(resolve=>setTimeout(resolve,0));if(input.getAttribute('aria-checked')===value){input.click();await tick();}document.getElementById(id).click();await tick();if(document.getElementById(id).getAttribute('aria-checked')!==value)throw Error('Switch '+id+' did not reach '+value);return;}
     if(input){const prototype=input.tagName==='SELECT'?HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(prototype,'value').set.call(input,value);input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));return;}
     const row=document.getElementById(id+'-label')?.parentElement?.parentElement;if(!row)throw Error('Missing '+id);
-    const names={auto:'Auto',single:'Single post',thread:'Thread',continuous:'One continuous clip',include:'Include',exclude:'Exclude'};
+    const names={auto:'Auto',single:'Single post',thread:'Thread',continuous:'One continuous clip',include:'Include (1/5)',exclude:'Exclude'};
     const radio=[...row.querySelectorAll('[role=radio]')].find(r=>r.textContent===(names[value]??value.charAt(0).toUpperCase()+value.slice(1)));if(!radio)throw Error('Missing option '+value+' for '+id);radio.click();})()`);
   const segment = id => evaluate(`[...(document.getElementById(${JSON.stringify(id+'-label')})?.parentElement?.parentElement?.querySelectorAll('[role=radio][aria-checked=true]')??[])].map(r=>r.textContent).join('')`);
   const click = async text => evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.trim()===${JSON.stringify(text)}).click()`);
@@ -203,6 +203,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
     ['x_posts','X post',{mode:'single',length:'standard'}],
   ]) {
     await open(format);
+    if(format==='short_videos'){const names=await evaluate(`[...document.getElementById('creation-short_videos-duration').options].map(o=>o.textContent)`);assert.equal(new Set(names).size,names.length,'Target duration lists the inherited choice once');assert.ok(names.includes('45s'),'Durations use short labels');}
     for(const [field,value] of Object.entries(fields))await edit(`creation-${format}-${field}`,value);
     await edit(`focus-${format}`,`Case ${format}`);
     if(format==='x_posts')await edit('creation-x_posts-audience','Audience for X request');

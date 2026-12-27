@@ -18,7 +18,7 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
   const openChoices=()=>creation.openChooser();
   const dialogText=`document.querySelector('.create-content-dialog[open]').textContent`;
   // Step 2 writing preferences are per format: ids carry the format prefix.
-  const openPreferences=async(format='x_posts')=>{await creation.choose(format);await evaluate(`(()=>{const b=document.querySelector('.create-content-dialog[open] button[aria-label="Expand writing preferences"]');if(b)b.click()})()`);await waitUntil(`!document.getElementById('creation-${format}-audience')?.disabled`,'local writing fields');};
+  const openPreferences=async(format='x_posts')=>{await creation.choose(format);await evaluate(`(()=>{const b=document.querySelector('.create-content-dialog[open] section.writing-preferences button[aria-expanded=false]');if(b)b.click()})()`);await waitUntil(`!document.getElementById('creation-${format}-audience')?.disabled`,'local writing fields');};
   const createReady=async(format,label)=>{await creation.choose(format);await waitUntil(`${creation.submit}.disabled===false`,label);};
   const createBlocked=async format=>{await creation.choose(format);await sleep(50);return evaluate(`${creation.submit}.disabled`);};
   const viewSavedEnabled=async()=>{await creation.choose('x_posts');return evaluate(`[...document.querySelectorAll('.create-content-dialog[open] button')].some(b=>b.textContent==='View saved X post'&&!b.disabled)`);};
@@ -122,13 +122,21 @@ export async function checkProjectReads({command,evaluate,navigate,reloadDocumen
   await open({mode:'ready',availabilityBroken:true});await waitFor('Retry availability check');
   assert.equal(await evaluate(`${viewer}.textContent.includes('Saved detail content stays readable.')`),true);await shots('availability-error',true);
   getFixture().availabilityBroken=false;await click('Retry availability check');await createReady('x_posts','availability recovers');
-  await open({mode:'expired'});await waitFor('The stored video copy has expired');await shots('source-expired',true);
+  await open({mode:'expired'});await waitFor('Stored video expired. Written formats still work');await shots('source-expired',true);
+  // Restore video closes Create content and opens Project details, where the Restore callout lives.
+  await evaluate(`[...document.querySelectorAll('.create-content-dialog[open] button')].find(b=>b.textContent.trim()==='Restore video').click()`);
+  await waitUntil(`!document.querySelector('.create-content-dialog[open]')&&!!document.querySelector('button[aria-label="Close project details"]')`,'Restore video opens Project details');
+  await evaluate(`document.querySelector('button[aria-label="Close project details"]').click()`);checks.push('Restore video closes Create content and opens Project details');
   const costs=Object.fromEntries(['x_posts','linkedin_posts','blogs','newsletters','carousels','short_videos'].map(key=>[key,key==='short_videos'?4:key==='carousels'?2:1]));
   await open({mode:'ready',credits:{remaining:3,costs}});await waitFor('3 credits left');
   assert.equal(await evaluate(`document.querySelector('.create-content-dialog[open] [data-format=short_videos]').textContent.includes('Low credits')`),true,'unaffordable card is marked');
   assert.equal(await createBlocked('carousels'),false,'affordable carousel can be created');
   assert.equal(await createBlocked('short_videos'),true,'unaffordable clip cannot be created');
   await waitFor('Not enough credits (3 left, needs 4)');await shots('shared-credits',true);
+  await creation.choose('short_videos');const lowNotice=`[...document.querySelectorAll('.create-content-dialog[open] [data-slot=inline-notice]')].find(n=>n.textContent.includes('Not enough credits'))`;
+  assert.equal(await evaluate(`${lowNotice}.getAttribute('role')==='status'&&${lowNotice}.classList.contains('text-warning')`),true,'low-credits notice uses the amber warning tone');
+  await evaluate(`${lowNotice}.querySelector('button[aria-label="Dismiss credits notice"]').click()`);
+  await waitUntil(`!${lowNotice}`,'low-credits notice dismisses');checks.push('low-credits notice is amber and dismissible');
   const formatKeys=Object.keys(costs);
   const allBlocked=async()=>{for(const format of formatKeys)if(!await createBlocked(format))return false;return true;};
   await open({mode:'ready',limit:true,credits:{remaining:120,costs}});await waitFor('120 credits left');

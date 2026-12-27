@@ -10,15 +10,15 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { cn } from '@/lib/utils';
 import { Icon } from '../../shared/ui/Icon';
-import { defaultMinVideoWindowSeconds, formatExactTimestamp, formatTimestamp, resolvedFields, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
+import { formatExactTimestamp, formatTimestamp, resolvedFields, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
 const labels: Record<string, string> = { length: 'Length', mode: 'X format', maxPosts: 'Maximum posts', numbering: 'Numbering', density: 'Slide density', theme: 'Slide theme', duration: 'Target duration', editing: 'Editing', captions: 'Speech captions' };
 const isThreadField = (key: string) => key === 'maxPosts' || key === 'numbering';
 export function controlLabel(value: string | number | boolean, key?: string): string {
-  if (key === 'duration' && typeof value === 'number') return `About ${value} seconds`;
+  if (key === 'duration' && typeof value === 'number') return `${value}s`;
   if (key === 'maxPosts' && typeof value === 'number') return `Up to ${value} posts`;
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
   if (typeof value === 'number') return String(value);
-  return ({ auto: 'Auto', single: 'Single post', thread: 'Thread', continuous: 'One continuous clip', include: 'Include', exclude: 'Exclude' } as Record<string, string>)[value] ?? value.charAt(0).toUpperCase() + value.slice(1);
+  return ({ auto: 'Auto', single: 'Single post', thread: 'Thread', continuous: 'One continuous clip', include: 'Include (1/5)', exclude: 'Exclude' } as Record<string, string>)[value] ?? value.charAt(0).toUpperCase() + value.slice(1);
 }
 export function FormatFields({
   format, options, value, onChange, prefix, disabled, saved = false,
@@ -115,11 +115,22 @@ const descriptions: Record<string, string> = {
   theme: 'Auto follows your saved brand appearance',
   captions: 'Burned-in captions synced to spoken audio',
   length: 'Approximate target, results can be shorter',
+  maxPosts: 'Reserved up to this count. Billed only for delivered posts',
+};
+const focusPlaceholders: Record<Format, string> = {
+  x_posts: 'e.g. The pricing tier change that lifted Q4 retention',
+  linkedin_posts: 'e.g. Why we simplified our pricing tiers in Q4',
+  blogs: 'e.g. Turning one founder walkthrough into a weekly editorial essay',
+  newsletters: 'e.g. Key retention takeaways from Q4 for weekly subscribers',
+  carousels: 'e.g. Turn our 3 pricing tier shifts into a step-by-step deck',
+  short_videos: 'e.g. The moment we explain the pricing change',
 };
 const creationLabels: Record<string, string> = { ...labels, mode: 'Style' };
 // Figma 30px --paper field on desktop; touch widths keep 44px and 16px mobile text.
 const compactField = 'h-11 bg-paper dark:bg-paper min-[835px]:h-[30px] min-[835px]:rounded-sm min-[835px]:py-0 min-[835px]:text-label';
-const rangeLabel = (start: number, end: number) => `${formatTimestamp(start)}-${formatTimestamp(end)}`;
+// Figma ranges read 01:30-06:45: pad a single-digit leading segment.
+const clock = (seconds: number) => formatTimestamp(seconds).replace(/^\d:/, '0$&');
+const rangeLabel = (start: number, end: number) => `${clock(start)}-${clock(end)}`;
 
 /** One row of Step 2: label (and hint) on the left, the control on the right. */
 /** Wide controls stack under a 12px label at <=420px; switches always stay on the right. */
@@ -138,7 +149,7 @@ function DisclosureRow({ label, value, open, onToggle, children }: { label: stri
   return <details className="group border-0 border-b border-solid border-border-soft" open={open} onToggle={event => onToggle(event.currentTarget.open)}>
     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-2 text-ui font-medium text-ink [&::-webkit-details-marker]:hidden">
       <span className="shrink-0">{label}</span>
-      <span className="flex min-w-0 items-center gap-2 text-label font-normal text-muted-foreground group-open:text-primary"><span className="truncate">{value}</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 transition-transform duration-[var(--motion-control)] group-open:rotate-180" /></span>
+      <span className="flex min-w-0 items-center gap-2 text-label font-normal text-muted-foreground group-open:font-mono group-open:text-primary"><span className="truncate">{value}</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 transition-transform duration-[var(--motion-control)] group-open:rotate-180" /></span>
     </summary>
     <div className="pb-4">{children}</div>
   </details>;
@@ -159,7 +170,6 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     if (seen.format !== format || prefill) setWindowOpen(prefilled && format !== 'short_videos');
   }
   const resolved = resolvedFields(format, options, value);
-  const minVideoWindowSeconds = options.minVideoWindowSeconds ?? defaultMinVideoWindowSeconds;
   const clip = format === 'short_videos';
   const activeMoment = clip && moments?.length
     ? moments.find(moment => source.start === formatExactTimestamp(moment.startSeconds) && source.end === formatExactTimestamp(moment.endSeconds)) ?? null
@@ -185,6 +195,7 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     const id = `creation-${format}-${key}`;
     const label = creationLabels[key] ?? key;
     const current = resolved[key];
+    const inherited = options.defaults?.[format]?.[key] ?? options.builtins[format]?.[key];
     const threadUnavailable = key === 'mode' && options.threadAvailable === false;
     const missing = format === 'x_posts' && isThreadField(key) && current === undefined;
     const hint = threadUnavailable ? 'Threads are unavailable for this account. Choose Single post.' : missing ? 'Choose before creating a thread' : descriptions[key];
@@ -203,18 +214,19 @@ export function CreationOptions({format, options, value, onChange, source, onSou
         : <div className="w-auto min-w-36 shrink-0"><NativeSelect id={id} className={cn(compactField, 'font-medium')} aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} disabled={disabled}
           value={value[format]?.[key] === undefined ? '' : String(value[format]![key])}
           onChange={event => setField(key, event.target.value ? choices.find(choice => String(choice) === event.target.value) : undefined)}>
-          <NativeSelectOption value="">{current === undefined ? 'Choose' : controlLabel(current, key)}</NativeSelectOption>
-          {choices.map(choice => <NativeSelectOption key={String(choice)} value={String(choice)} disabled={key === 'mode' && choice === 'thread' && options.threadAvailable === false}>{controlLabel(choice, key)}</NativeSelectOption>)}
+          {/* The empty option names the inherited default, so that choice is not listed twice. */}
+          <NativeSelectOption value="">{inherited === undefined ? 'Choose' : controlLabel(inherited, key)}</NativeSelectOption>
+          {choices.filter(choice => choice !== inherited).map(choice => <NativeSelectOption key={String(choice)} value={String(choice)} disabled={key === 'mode' && choice === 'thread' && options.threadAvailable === false}>{controlLabel(choice, key)}</NativeSelectOption>)}
         </NativeSelect></div>}
     </ControlRow>;
   });
   const windowValue = activeMoment ? `Using selected moment (${rangeLabel(activeMoment.startSeconds, activeMoment.endSeconds)})`
     : source.start || source.end ? `${source.start || '?'}-${source.end || '?'}`
-    : `Full video${duration ? ` (${formatTimestamp(duration)})` : ''}`;
+    : `Full video${duration ? ` (${clock(duration)})` : ''}`;
   const focusField = <Field>
     <FieldLabel htmlFor={`focus-${format}`} className="text-ui">Focus <span className="font-normal text-muted-foreground">Optional</span></FieldLabel>
     <Textarea id={`focus-${format}`} value={source.focus} maxLength={options.focusMaxCharacters} disabled={disabled} rows={2} className="min-h-[68px] rounded-sm bg-paper dark:bg-paper min-[601px]:text-ui"
-      placeholder={clip ? 'e.g. The moment we explain the pricing change' : 'e.g. Turn the three pricing changes into a step-by-step piece'}
+      placeholder={focusPlaceholders[format]}
       onChange={e => onSourceChange({ ...source, focus: e.target.value })} />
   </Field>;
   const windowFields = <fieldset disabled={disabled} className="grid min-w-0 gap-3 border-0 p-0">
@@ -222,15 +234,10 @@ export function CreationOptions({format, options, value, onChange, source, onSou
     <div className="grid grid-cols-2 gap-3">
       {(['start', 'end'] as const).map(key => <Field key={key}>
         <FieldLabel htmlFor={`${format}-${key}`} className="text-label font-normal text-muted-foreground">{key === 'start' ? 'Start' : 'End'} time</FieldLabel>
-        <Input id={`${format}-${key}`} type="text" placeholder={key === 'start' ? '0:00' : '1:30'} value={source[key]} className={compactField}
-          onChange={e => onSourceChange({ ...source, [key]: e.target.value, [key === 'start' ? 'exactStart' : 'exactEnd']: undefined })}
-          aria-describedby={`${format}-window-hint`} />
+        <Input id={`${format}-${key}`} type="text" placeholder={key === 'start' ? '0:00' : '1:30'} value={source[key]} className={cn(compactField, 'min-[835px]:h-8')}
+          onChange={e => onSourceChange({ ...source, [key]: e.target.value, [key === 'start' ? 'exactStart' : 'exactEnd']: undefined })} />
       </Field>)}
     </div>
-    <FieldDescription id={`${format}-window-hint`}>
-      Enter both times as mm:ss (e.g. 1:30) or seconds, or leave both empty to use the full source.
-      {clip ? ` Video windows must span at least ${minVideoWindowSeconds} seconds.` : ' Only material inside this interval will be used.'}
-    </FieldDescription>
   </fieldset>;
   return <div className="generation-options flex min-w-0 flex-col">
     {clip && moments && moments.length > 0 && <section className="grid gap-2 pb-4" aria-labelledby="suggested-moments-heading">
@@ -238,7 +245,7 @@ export function CreationOptions({format, options, value, onChange, source, onSou
         <h3 id="suggested-moments-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">
           Suggested moments <span className="font-normal text-text-subtle">Optional</span>
         </h3>
-        <Button className={cn('h-auto px-0 text-label font-medium text-primary hover:bg-transparent hover:underline', tapArea)} type="button" variant="ghost" size="sm" disabled={disabled}
+        <Button className={cn('h-auto px-0 text-label font-medium text-primary md:text-ink hover:bg-transparent hover:underline', tapArea)} type="button" variant="ghost" size="sm" disabled={disabled}
           onClick={() => onSourceChange({ focus: activeMoment && source.focus === activeMoment.title ? '' : source.focus, start: '', end: '' })}>Use full video</Button>
       </div>
       <div className="grid gap-2">

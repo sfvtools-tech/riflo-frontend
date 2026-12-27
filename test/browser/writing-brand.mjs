@@ -175,11 +175,11 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
     await evaluate(`${card}.click()`);await waitFor('Writing preferences');
   };
   const expandWriting = async () => {
-    await evaluate(`${creationDialog}.querySelector('button[aria-label="Expand writing preferences"]')?.click()`);
+    await evaluate(`${creationDialog}.querySelector('.writing-preferences button[aria-expanded=false]')?.click()`);
     await waitFor('Brand settings');
   };
   const closeCreation = () => evaluate(`${creationDialog}.querySelector('button[aria-label="Close creation"]').click()`);
-  const createAction = label => `Array.from(${creationDialog}?.querySelectorAll('footer button')??[]).find(button=>button.textContent.trim()==='Create ${label}')`;
+  const createAction = label => `Array.from(${creationDialog}?.querySelectorAll('footer button')??[]).find(button=>button.textContent.split('·')[0].trim()==='Create ${label}')`;
   const discardDialog = `document.querySelector('dialog.confirm-dialog[open]')`;
   await navigate('/settings'); await waitFor('Appearance');
   await sleep(260);
@@ -389,7 +389,8 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
     assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);
   }
   setProfile(null);await navigate('/projects/regression_no_brand');await waitUntil(`Boolean(document.querySelector('.source-activity-ready'))`,'source ready');await openCreation('X post');
-  assert.equal(await evaluate(`${creationDialog}.querySelector('section[aria-label="Writing preferences"] [data-slot=status-badge]').textContent`),'Saved','Without a profile, creation uses saved (empty) preferences');
+  assert.equal(await evaluate(`${creationDialog}.querySelector('section[aria-label="Writing preferences"] button[aria-expanded] .truncate').textContent`),'Saved brand voice','Without a profile, creation uses saved (empty) preferences');
+  assert.equal(await evaluate(`!!${creationDialog}.querySelector('section[aria-label="Writing preferences"] [data-slot=status-badge]')`),false,'Collapsed row is a plain disclosure without a pill');
   assert.equal(await evaluate(`${createAction('X post')}.disabled`),false,'No setup gate');
   setReadFailure(true);await navigate('/projects/regression_brand_error');await waitUntil(`Boolean(document.querySelector('.source-activity-ready'))`,'source ready');await openCreation('X post');await expandWriting();
   assert.equal(await evaluate(`${createAction('X post')}.disabled`),false,'Brand endpoint failure is irrelevant to project generation');

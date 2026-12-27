@@ -15,7 +15,7 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   setRegression({id,replies:['held'],saved:true});
   await navigate(`/projects/${id}`);await waitFor('Saved regression output remains available.');
   // Figma H1-C2: Create content opens a format chooser; the X post card leads to its Create action.
-  const createAction=`[...document.querySelectorAll('.create-content-dialog button[type=submit]')].find(b=>/^Create (X post|thread)$/.test(b.textContent.trim()))`;
+  const createAction=`[...document.querySelectorAll('.create-content-dialog button[type=submit]')].find(b=>/^Create (X post|thread)$/.test(b.textContent.split('·')[0].trim()))`;
   await waitUntil(`Boolean(document.querySelector('button[aria-label="Create content"]:not(:disabled)'))`,'create content launcher');
   await evaluate(`document.querySelector('button[aria-label="Create content"]').click()`);
   await waitUntil(`Boolean(document.querySelector('.create-content-dialog[open] [data-format=x_posts]'))`,'format chooser');

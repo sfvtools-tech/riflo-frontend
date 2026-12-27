@@ -48,7 +48,7 @@ export async function checkThreads({command,evaluate,navigate,waitFor,waitUntil,
   assert.equal(await evaluate(`document.getElementById('creation-x_posts-maxPosts').selectedOptions[0].textContent`),'Up to 10 posts','Inherited maximum is shown');
   const radio=(group,label)=>`[...document.querySelector('.create-content-dialog[open] [role=radiogroup][aria-label="${group}"]').querySelectorAll('[role=radio]')].find(r=>r.textContent===${JSON.stringify(label)})`;
   assert.equal(await evaluate(`${radio('Style','Thread')}.getAttribute('aria-checked')`),'true','Style inherits saved Thread');
-  assert.equal(await evaluate(`${radio('Numbering','Include')}.getAttribute('aria-checked')`),'true','Numbering inherits saved preference');
+  assert.equal(await evaluate(`${radio('Numbering','Include (1/5)')}.getAttribute('aria-checked')`),'true','Numbering inherits saved preference');
   assert.equal(await evaluate(`${creation.submit}.disabled`),true,'Unaffordable maximum blocks creation');
   const change=async(id,value)=>evaluate(`(()=>{const input=document.getElementById(${JSON.stringify(id)});Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await change('creation-x_posts-maxPosts','6');
