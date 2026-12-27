@@ -56,7 +56,7 @@ function PostHeader({ suffix, extra }: { suffix: string; extra?: ReactNode }) {
 
 function Reactions() {
   return (
-    <div aria-hidden="true" className="mt-3 flex justify-between pr-6 text-text-subtle">
+    <div aria-hidden="true" className="mt-3 flex justify-between pr-6 text-text-subtle max-md:hidden">
       {reactions.map(icon => <Icon key={icon} name={icon} size={14} />)}
     </div>
   );
@@ -76,7 +76,7 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
   </>;
   if (!thread) {
     return (
-      <ViewerFrame label="X post" notice={notice} output={output} actions={actions}>
+      <ViewerFrame label="X post" notice={notice} actions={actions}>
         <article className={`${card} flex gap-3 p-4`} aria-label="X post preview">
           <Avatar size="sm" />
           <div className="min-w-0 flex-1">
@@ -90,8 +90,8 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
   }
   const total = thread.posts.length;
   return (
-    <ViewerFrame label="X thread" meta={pluralize(total, "post")} notice={notice} output={output} actions={actions}>
-      <div className="relative @lg:pr-[76px]">
+    <ViewerFrame label="X thread" meta={pluralize(total, "post")} notice={notice} actions={actions}>
+      <div className="relative @lg:pr-[90px]">
         <ol className={`${card} m-0 list-none p-4`} aria-label="Thread posts">
           {thread.posts.map((_, index) => {
             const text = threadPostText(thread, index);
@@ -111,7 +111,7 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
                   <p className="mt-1 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{text}</p>
                   <Reactions />
                 </div>
-                <Button variant="outline" size="compact" className="absolute top-0 -right-[92px] @max-lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}>
+                <Button variant="outline" size="compact" className="absolute top-0 left-[calc(100%+30px)] @max-lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}>
                   <Icon name="copy" />Copy
                 </Button>
               </li>

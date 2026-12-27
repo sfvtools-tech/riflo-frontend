@@ -74,9 +74,11 @@ export function CarouselFormatPicker({ value, onChange }: { value: CarouselForma
   );
 }
 
-function Slide({ api, asset, index, total, expiresAt, format, setNotice, className }: {
+type Size = { width: number; height: number };
+
+function Slide({ api, asset, index, total, expiresAt, format, setNotice, size, onSize, className }: {
   api: StudioApi; asset: Asset; index: number; total: number; expiresAt: string;
-  format: CarouselFormat; setNotice: (notice: Notice) => void; className?: string;
+  format: CarouselFormat; setNotice: (notice: Notice) => void; size?: Size; onSize: (size: Size) => void; className?: string;
 }) {
   const { url, blob, error, retry } = usePrivateAsset(api, asset.downloadPath, asset.contentType, expiresAt);
   const [busy, setBusy] = useState(false);
@@ -89,7 +91,9 @@ function Slide({ api, asset, index, total, expiresAt, format, setNotice, classNa
   }
   return (
     <figure className={cn("m-0 flex min-w-0 flex-col gap-2", className)}>
-      <div className="relative aspect-[4/5] overflow-hidden rounded-lg border border-solid border-border-soft bg-subtle">
+      {/* Real slide aspect once decoded; 4:5 placeholder while loading. */}
+      <div className={cn("relative overflow-hidden rounded-lg border border-solid border-border-soft bg-subtle", !(url && size) && "aspect-[4/5]")}
+        style={url && size ? { aspectRatio: `${size.width} / ${size.height}` } : undefined}>
         {error ? (
           <div role="alert" className="grid h-full place-content-center gap-2 p-4 text-center text-label text-muted-foreground">
             <p className="m-0">{error}</p>
@@ -98,7 +102,8 @@ function Slide({ api, asset, index, total, expiresAt, format, setNotice, classNa
         ) : !url ? (
           <><SkeletonBlock kind="card" className="h-full rounded-none" /><span className="sr-only" role="status">Opening private file</span></>
         ) : (
-          <img src={url} alt={`Slide ${index + 1} of ${total}`} className="block size-full object-cover" />
+          <img src={url} alt={`Slide ${index + 1} of ${total}`} className="block size-full object-cover"
+            onLoad={event => onSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
         )}
       </div>
       <figcaption className="flex items-center justify-between gap-2 text-label text-muted-foreground max-md:hidden">
@@ -119,6 +124,7 @@ export function CarouselViewer({ api, output }: ViewerProps) {
   const [busy, setBusy] = useState(false);
   const [current, setCurrent] = useState(0);
   const [visible, setVisible] = useState(1);
+  const [sizes, setSizes] = useState<Record<string, Size>>({});
   const operation = useRef<AbortController | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => () => operation.current?.abort(), [output.id]);
@@ -178,25 +184,27 @@ export function CarouselViewer({ api, output }: ViewerProps) {
   </>;
   const stripLayout = layout === "strip";
   const last = Math.min(assets.length, current + visible);
+  const currentSize = assets[current] && sizes[assets[current].id];
   return (
-    <ViewerFrame label="Carousel" meta={`${assets.length} slides`} notice={notice} output={output} wide actions={toolbar}>
+    <ViewerFrame label="Carousel" meta={`${assets.length} slides`} notice={notice} wide center={stripLayout} actions={toolbar}>
       <div ref={strip} onScroll={onScroll} className={cn(
         "gap-4",
         stripLayout ? "flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] max-md:-mr-3 max-md:pr-3 md:pb-2" : "grid grid-cols-2 @2xl:grid-cols-3",
       )}>
         {assets.map((asset, index) => (
           <Slide key={asset.id} api={api} asset={asset} index={index} total={assets.length} expiresAt={output.expiresAt} format={format} setNotice={setNotice}
-            className={stripLayout ? "w-[82%] shrink-0 snap-start md:w-[300px]" : undefined} />
+            size={sizes[asset.id]} onSize={size => setSizes(current => ({ ...current, [asset.id]: size }))}
+            className={stripLayout ? "w-[82%] shrink-0 snap-start md:w-[320px]" : undefined} />
         ))}
       </div>
       {stripLayout && <div className="flex items-center gap-3 max-md:hidden">
-        <div className="h-1 w-28 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full bg-primary transition-[width] duration-[var(--motion-content)]" style={{ width: `${(last / Math.max(1, assets.length)) * 100}%` }} /></div>
+        <div className="h-1 w-40 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full bg-primary transition-[width] duration-[var(--motion-content)]" style={{ width: `${(last / Math.max(1, assets.length)) * 100}%` }} /></div>
         <span className="flex-1 font-mono text-mono text-muted-foreground">Showing {current + 1}{last > current + 1 && `-${last}`} of {assets.length}</span>
         <Button variant="outline" size="icon-sm" className="rounded-full touch:size-11" aria-label="Previous slide" disabled={current === 0} onClick={() => step(-1)}><Icon name="chevron-left" /></Button>
         <Button variant="outline" size="icon-sm" className="rounded-full touch:size-11" aria-label="Next slide" disabled={current >= assets.length - 1} onClick={() => step(1)}><Icon name="chevron-right" /></Button>
       </div>}
       <div className="flex items-center justify-between md:hidden">
-        <span className="font-mono text-mono text-muted-foreground" aria-live="polite">{stripLayout ? `Slide ${current + 1} of ${assets.length}` : `${assets.length} slides`}</span>
+        <span className="font-mono text-mono text-muted-foreground" aria-live="polite">{stripLayout ? `Slide ${current + 1} of ${assets.length}${currentSize ? ` · ${currentSize.width} × ${currentSize.height}` : ""}` : `${assets.length} slides`}</span>
         {layoutToggle("")}
       </div>
     </ViewerFrame>

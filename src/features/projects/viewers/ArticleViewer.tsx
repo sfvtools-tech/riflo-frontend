@@ -23,7 +23,7 @@ export function Blocks({ blocks, className }: { blocks: Block[]; className?: str
               {block.items.map((item, itemIndex) => <li key={itemIndex} className="pl-1 marker:text-text-subtle"><Inline text={item} /></li>)}
             </List>;
           }
-          default: return <p key={index} className="m-0 text-muted-foreground [hanging-punctuation:first]"><Inline text={block.text} /></p>;
+          default: return <p key={index} className="m-0 [hanging-punctuation:first]"><Inline text={block.text} /></p>;
         }
       })}
     </div>
@@ -38,19 +38,19 @@ export function ArticleViewer({ api, projectId, output }: ViewerProps) {
   const [title, rest] = blocks[0]?.kind === "h1" ? [blocks[0].text, blocks.slice(1)] : [null, blocks];
   const meta = `${wordCount(output.text)} words · ~${readMinutes(output.text)} min read`;
   return (
-    <ViewerFrame label="Article" meta={meta} notice={notice} output={output} wide
+    <ViewerFrame label="Article" meta={meta} notice={notice} wide center={false}
       actions={<>
         <ActionButton primary icon="copy" label="Copy article" onClick={() => void copy(output.text)} />
         <ActionButton icon="download" label={busy ? "Downloading" : "Download TXT"} disabled={busy} onClick={() => void download()} />
       </>}>
       <article className={`${card} mx-auto w-full max-w-[680px] p-7 max-md:px-4 max-md:py-5`} aria-label="Article preview">
         <p className="mt-0 mb-2 font-mono text-mono text-text-subtle md:hidden">{meta}</p>
-        {title && <h2 className="m-0 font-display text-display font-normal text-ink max-md:text-heading-lg">{title}</h2>}
-        {title && <p className="mt-4 mb-0 flex items-center gap-2 border-0 border-b border-solid border-border-soft pb-5 text-label text-muted-foreground max-md:hidden">
+        {title && <h2 className="m-0 font-display text-display font-normal text-ink max-md:border-0 max-md:border-b max-md:border-solid max-md:border-border-soft max-md:pb-4 max-md:text-heading-lg">{title}</h2>}
+        {title && <p className="mt-4 mb-0 flex items-center gap-2 text-label text-muted-foreground max-md:hidden">
           <Avatar size="sm" className="size-6 text-[9px]" />
           <span className="font-medium text-ink">{name}</span><span aria-hidden="true">·</span>Riflo
         </p>}
-        <Blocks blocks={rest} className={cn("[&>p:first-child]:text-ink", title && "mt-5")} />
+        <Blocks blocks={rest} className={cn("text-[16px] leading-[26px] [&>p:first-child]:text-muted-foreground md:[&>p:first-child]:border-0 md:[&>p:first-child]:border-b md:[&>p:first-child]:border-solid md:[&>p:first-child]:border-border-soft md:[&>p:first-child]:pb-5", title && "mt-5")} />
       </article>
     </ViewerFrame>
   );

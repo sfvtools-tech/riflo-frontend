@@ -10,17 +10,17 @@ export function LinkedInViewer({ api, projectId, output }: ViewerProps) {
   const { notice, busy, copy, download } = useTextActions(api, projectId, output);
   const words = wordCount(output.text);
   return (
-    <ViewerFrame label="LinkedIn post" meta={`${words} words · ~${readMinutes(output.text)} min read`} notice={notice} output={output}
+    <ViewerFrame label="LinkedIn post" meta={`${words} words · ~${readMinutes(output.text)} min read`} notice={notice}
       actions={<>
         <ActionButton primary icon="copy" label="Copy text" onClick={() => void copy(output.text)} />
         <ActionButton icon="download" label={busy ? "Downloading" : "Download TXT"} disabled={busy} onClick={() => void download()} />
       </>}>
       <article className={`${card} px-5 pt-5 pb-2 max-md:px-4 max-md:pt-4`} aria-label="LinkedIn post preview">
         <header className="flex items-center gap-3">
-          <Avatar />
+          <Avatar className="md:size-11" />
           <div className="min-w-0 flex-1">
             <p className="m-0 truncate text-body font-medium text-ink">{name}</p>
-            <p className="m-0 text-label text-muted-foreground">Riflo · Now</p>
+            <p className="m-0 flex items-center gap-1 text-label text-muted-foreground">Riflo · Now<span className="contents max-md:hidden"> ·<Icon name="globe" size={12} /></span></p>
           </div>
           <span aria-hidden="true" className="grid size-6 place-items-center rounded-xs bg-primary-tint text-caption font-semibold text-primary max-md:hidden">in</span>
           <span aria-hidden="true" className="text-muted-foreground md:hidden"><Icon name="ellipsis" /></span>

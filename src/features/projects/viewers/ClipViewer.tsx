@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { formatTimestamp } from "../../../shared/lib/format";
 import { Icon } from "../../../shared/ui/Icon";
 import { VideoSafeZones } from "../VideoSafeZones";
+import { firstLine } from "./export";
 import { ViewerFrame, usePrivateAsset, type ViewerProps } from "./shared";
 
 const speeds = [1, 1.5, 2] as const;
@@ -24,7 +25,8 @@ export function ClipViewer({ api, output }: ViewerProps) {
   const [safeZones, setSafeZones] = useState(false);
   const [theater, setTheater] = useState(false);
   const [muted, setMuted] = useState(false);
-  useEffect(() => { setPlaying(false); setTime(0); setDuration(0); }, [url]);
+  const [size, setSize] = useState<[number, number] | null>(null);
+  useEffect(() => { setPlaying(false); setTime(0); setDuration(0); setSize(null); }, [url]);
   useEffect(() => { if (video.current) video.current.playbackRate = speed; }, [speed, url]);
   useEffect(() => { if (video.current) video.current.muted = muted; }, [muted, url]);
   useEffect(() => {
@@ -57,30 +59,41 @@ export function ClipViewer({ api, output }: ViewerProps) {
     if (node.paused) void node.play().catch(() => setPlaying(false));
     else node.pause();
   }
-  const download = url && asset ? <Button asChild size="compact" className="touch:h-11 max-md:flex-1"><a href={url} download={`${asset.id}.mp4`}><Icon name="download" />Download</a></Button> : null;
+  const downloadLink = (variant: "default" | "outline", className?: string) => url && asset
+    ? <Button asChild size="compact" variant={variant} className={cn("touch:h-11", className)}><a href={url} download={`${asset.id}.mp4`}><Icon name="download" />Download</a></Button>
+    : null;
   const safeToggle = (
-    <Button size="compact" variant="outline" aria-pressed={safeZones} onClick={() => setSafeZones(value => !value)}
-      className={cn("touch:h-11 max-md:flex-1", safeZones && "border-primary/40 bg-primary-tint text-primary")}>
-      <Icon name="scan" />{safeZones ? "Hide safe zones" : "Show safe zones"}
+    <Button size="compact" variant="outline" aria-pressed={safeZones} onClick={() => setSafeZones(value => !value)} className="touch:h-11 max-md:flex-1">
+      <Icon name="scan" className="max-md:hidden" /><Icon name="eye" className="md:hidden" />
+      <span className="max-md:hidden">{safeZones ? "Hide safe zones" : "Show safe zones"}</span>
+      <span className="md:hidden">{safeZones ? "Safe zones: On" : "Safe zones"}</span>
     </Button>
   );
+  const seek = (className: string) => (
+    <input type="range" min={0} max={duration || 0} step={0.1} value={time} disabled={!duration} aria-label="Seek"
+      aria-valuetext={`${clock(time)} of ${clock(duration)}`}
+      onChange={event => { const next = Number(event.target.value); if (video.current) video.current.currentTime = next; setTime(next); }}
+      className={cn("h-1 min-w-0 cursor-pointer accent-[var(--primary)]", className)} />
+  );
+  const title = firstLine(output.text) || "Short clip";
   const meta = duration ? clock(duration) : undefined;
   // Theater is always a dark media room, whatever the app theme.
   const dockButton = cn("touch:size-11", theater && "text-on-story/70 hover:bg-on-story/10 hover:text-on-story");
   const dockText = cn("font-mono text-mono tabular-nums", theater ? "text-on-story/70" : "text-muted-foreground");
   return (
-    <ViewerFrame label="Short clip" meta={meta} notice={null} output={output} actions={<>{safeToggle}{download}</>}>
+    <ViewerFrame label="Short clip" meta={meta} notice={null} actions={<>{safeToggle}{downloadLink("outline", "border-primary/40 bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint max-md:order-first max-md:flex-1 max-md:border-transparent max-md:bg-primary max-md:text-primary-foreground max-md:hover:bg-primary-hover")}</>}>
       <div ref={stage} className={cn("flex flex-col items-center gap-3", theater && "fixed inset-0 z-50 justify-center gap-4 bg-media p-6 text-on-story max-md:gap-0 max-md:p-0")}
         role={theater ? "dialog" : undefined} aria-modal={theater || undefined} aria-label={theater ? "Short clip theater" : undefined}>
         {theater && (
-          <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-5 py-4 [&_[data-variant=outline]]:border-on-story/15 [&_[data-variant=outline]]:bg-on-story/5 [&_[data-variant=outline]]:text-on-story">
-            <p className="m-0 flex-1 truncate text-ui font-medium">Short clip{meta && <span className="ml-2 font-mono text-mono opacity-70">{meta}</span>}</p>
-            {safeToggle}
-            {download}
-            <Button ref={closeButton} variant="outline" size="icon-sm" className="touch:size-11" aria-label="Exit theater mode" onClick={() => enterTheater(false)}><Icon name="close" /></Button>
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-5 py-4 max-md:items-start max-md:px-4 [&_[data-variant=outline]]:border-on-story/15 [&_[data-variant=outline]]:bg-on-story/5 [&_[data-variant=outline]]:text-on-story">
+            <p className="m-0 min-w-0 flex-1 truncate text-ui font-medium">{title}{meta && <span className="ml-2 font-mono text-mono opacity-70 max-md:ml-0 max-md:block">{meta}{size && ` · ${size[0]} × ${size[1]}`}</span>}</p>
+            <span className="contents max-md:hidden">{safeToggle}{downloadLink("outline")}</span>
+            <Button ref={closeButton} variant="outline" size="icon-sm" className="touch:size-11 max-md:rounded-full" aria-label="Exit theater mode" onClick={() => enterTheater(false)}>
+              <Icon name="close" className="max-md:hidden" /><Icon name="minimize" className="md:hidden" />
+            </Button>
           </div>
         )}
-        <div className={cn("relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-media", theater ? "h-[calc(100svh-180px)] w-auto max-w-full max-md:h-auto max-md:w-full max-md:rounded-none" : "max-w-[300px] max-md:max-w-[260px]")}>
+        <div className={cn("relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-media", theater ? "h-[calc(100svh-180px)] w-auto max-w-full max-md:h-auto max-md:w-full max-md:rounded-none" : "max-w-[288px] max-md:max-w-[260px]")}>
           {error ? (
             <div role="alert" className="grid h-full place-content-center gap-3 p-6 text-center text-ui text-on-story">
               <p className="m-0">{error}</p>
@@ -93,24 +106,39 @@ export function ClipViewer({ api, output }: ViewerProps) {
               onClick={toggle}
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
               onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
-              onLoadedMetadata={event => setDuration(event.currentTarget.duration)} />
+              onLoadedMetadata={event => { setDuration(event.currentTarget.duration); setSize([event.currentTarget.videoWidth, event.currentTarget.videoHeight]); }} />
           )}
           {safeZones && <VideoSafeZones />}
+          {/* Phones: controls overlay the frame; the detached dock is tablet/desktop (and the phone theater bar). */}
+          {url && <>
+            <Button size="icon" aria-label={playing ? "Pause" : "Play"} onClick={toggle}
+              className="absolute top-1/2 left-1/2 z-10 size-12 -translate-1/2 rounded-full border border-solid border-on-story/20 bg-media/70 text-on-story hover:bg-media/80 md:hidden">
+              <Icon name={playing ? "pause" : "play"} />
+            </Button>
+            {!theater && <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 bg-linear-to-t from-media/70 px-3 pt-6 pb-1.5 text-on-story md:hidden">
+              {seek("w-full touch:h-6")}
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-mono tabular-nums">{clock(time)} / {clock(duration)}</span>
+                <Button variant="ghost" size="icon-sm" className="touch:size-11 text-on-story hover:bg-on-story/10 hover:text-on-story" aria-label="Fullscreen" onClick={() => enterTheater(true)}><Icon name="maximize" size={14} /></Button>
+              </div>
+            </div>}
+          </>}
         </div>
-        <div className={cn("flex min-h-12 w-full max-w-[460px] flex-wrap items-center gap-x-3 gap-y-1 rounded-md max-md:gap-x-2 border border-solid border-border-soft bg-surface px-2.5 py-1 text-ink shadow-[var(--elev-1)] md:flex-nowrap", theater && "max-w-[560px] border-on-story/15 bg-on-story/5 text-on-story shadow-none max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pb-4")}>
-          <Button size="icon-sm" className={cn("rounded-full touch:size-11", theater && "bg-on-story text-media hover:bg-on-story/90")} disabled={!url} aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
+        <div className={cn("flex min-h-12 w-full max-w-[460px] flex-wrap items-center gap-x-3 gap-y-1 rounded-md max-md:gap-x-2 border border-solid border-border-soft bg-surface px-2.5 py-1 text-ink shadow-[var(--elev-1)] md:flex-nowrap",
+          theater ? "max-w-[560px] border-on-story/15 bg-on-story/5 text-on-story shadow-none max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pb-4" : "max-md:hidden")}>
+          <Button size="icon-sm" className={cn("rounded-full touch:size-11 max-md:hidden", theater && "bg-on-story text-media hover:bg-on-story/90")} disabled={!url} aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
             <Icon name={playing ? "pause" : "play"} size={14} />
           </Button>
           <span className={dockText}>{clock(time)}</span>
-          <input type="range" min={0} max={duration || 0} step={0.1} value={time} disabled={!duration} aria-label="Seek"
-            aria-valuetext={`${clock(time)} of ${clock(duration)}`}
-            onChange={event => { const next = Number(event.target.value); if (video.current) video.current.currentTime = next; setTime(next); }}
-            className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--primary)] max-md:order-first max-md:basis-full touch:h-11" />
+          {seek("flex-1 max-md:order-first max-md:basis-full touch:h-11")}
+          <span aria-hidden="true" className={cn(dockText, "md:hidden")}>/</span>
           <span className={cn(dockText, "max-md:mr-auto")}>{clock(duration)}</span>
-          <span aria-hidden="true" className={cn("h-4 w-px", theater ? "bg-on-story/15" : "bg-border")} />
-          <Button variant="subtle" size="xs" className={cn("font-mono text-mono touch:size-11", theater && "bg-on-story/10 text-on-story hover:bg-on-story/15")} aria-label={`Playback speed ${speed}x`} onClick={() => setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]!)}>{speed}x</Button>
+          <span aria-hidden="true" className={cn("h-4 w-px max-md:hidden", theater ? "bg-on-story/15" : "bg-border")} />
+          <Button variant="subtle" size="xs" className={cn("font-mono text-mono touch:size-11 max-md:hidden", theater && "bg-on-story/10 text-on-story hover:bg-on-story/15")} aria-label={`Playback speed ${speed}×`} onClick={() => setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]!)}>{speed}×</Button>
           <Button variant="ghost" size="icon-sm" aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} className={cn(dockButton, muted && "opacity-50")} onClick={() => setMuted(value => !value)}><Icon name="volume" size={14} /></Button>
-          <Button variant="ghost" size="icon-sm" className={dockButton} aria-label={theater ? "Exit theater mode" : "Fullscreen"} onClick={() => enterTheater(!theater)}><Icon name={theater ? "minimize" : "maximize"} size={14} /></Button>
+          <Button variant="ghost" size="icon-sm" aria-pressed={safeZones} aria-label={safeZones ? "Hide safe zones" : "Show safe zones"} className={cn(dockButton, "md:hidden", safeZones && "text-on-story")} onClick={() => setSafeZones(value => !value)}><Icon name="eye" size={14} /></Button>
+          {downloadLink("default", "md:hidden")}
+          <Button variant="ghost" size="icon-sm" className={cn(dockButton, "max-md:hidden")} aria-label={theater ? "Exit theater mode" : "Fullscreen"} onClick={() => enterTheater(!theater)}><Icon name={theater ? "minimize" : "maximize"} size={14} /></Button>
         </div>
       </div>
     </ViewerFrame>

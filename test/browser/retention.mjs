@@ -16,7 +16,9 @@ export async function checkRetention({evaluate,waitFor,waitUntil,sleep,commands,
   const viewer=`document.querySelector('.output-workspace article[tabindex]')`;
   const reads=()=>commands.filter(call=>call==='GET /v1/projects/detail_fixture/outputs').length;
   setFixture({mode:'ready',savedOutputs:[saved],retentionAvailability:{transcriptRetentionMode:'while_paid',transcriptExpiresAt:deadline()}});
-  await focus();await waitFor('Surviving paid output.');await waitFor('Available while your paid access continues.');
+  await focus();await waitFor('Surviving paid output.');
+  // Retention lives in Project Details → Storage, never under the viewer.
+  assert.equal(await evaluate(`${viewer}?.innerText.includes('Available')`),false,'viewer carries no retention footer');
   await openDetails('While paid');
   await closeDetails();await waitFor('Surviving paid output.');
   const before=reads();
@@ -24,7 +26,7 @@ export async function checkRetention({evaluate,waitFor,waitUntil,sleep,commands,
   getFixture().accessExpired=true;
   getFixture().retentionAvailability.transcriptRetentionMode='fixed';
   await evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
-  await waitFor('Available until');
+  await openDetails('Until ');await closeDetails();await waitFor('Surviving paid output.');
   assert.ok(reads()>before,'visible page rereads outputs');
   assert.equal(await evaluate(`${viewer}?.innerText.includes('Surviving paid output.')`),true,'inactive access preserves retained reads');
   getFixture().accessExpired=false;

@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage, isAbortError, type StudioApi } from "../../../shared/api/client";
 import { useSession } from "../../../shared/auth/session";
-import { formatDateTime } from "../../../shared/lib/format";
 import { Icon } from "../../../shared/ui/Icon";
 import type { Output } from "../generation-response";
 
@@ -120,7 +119,7 @@ export function ActionButton({ icon, label, onClick, primary = false, disabled, 
 }) {
   return (
     <Button size="compact" variant="outline" disabled={disabled} onClick={onClick}
-      className={cn(primary && "border-primary/40 bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint max-md:border-transparent max-md:bg-primary max-md:text-primary-foreground max-md:hover:bg-primary-hover", "touch:h-11 max-md:flex-1 max-md:text-ui", className)}>
+      className={cn(primary && "border-primary/40 bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint max-md:border-transparent max-md:bg-primary max-md:text-primary-foreground max-md:hover:bg-primary-hover", "touch:h-11 max-md:text-ui", primary ? "max-md:flex-1" : "max-md:flex-none", className)}>
       <Icon name={icon} />{label}
     </Button>
   );
@@ -130,18 +129,19 @@ export function ActionButton({ icon, label, onClick, primary = false, disabled, 
  * Viewer chrome: label + meta + actions in a top bar (tablet and desktop),
  * actions stacked under the card on mobile.
  */
-export function ViewerFrame({ label, meta, actions, notice, output, children, wide = false }: {
+export function ViewerFrame({ label, meta, actions, notice, children, wide = false, center = true }: {
   label: string;
   meta?: ReactNode;
   actions?: ReactNode;
   notice: Notice;
-  output: Output;
   children: ReactNode;
   wide?: boolean;
+  /** Vertically centres short cards in the desktop stage; tall content still starts at the top. */
+  center?: boolean;
 }) {
   return (
     <div className="flex min-h-full min-w-0 flex-col">
-      <header className="flex min-h-[52px] flex-wrap items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-lg:gap-2 max-lg:px-4 max-md:hidden">
+      <header className="flex min-h-[60px] flex-wrap items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-lg:gap-2 max-lg:px-4 max-md:hidden">
         <p className="m-0 flex min-w-0 grow items-baseline gap-2 truncate text-ui">
           <span className="font-medium text-editorial">{label}</span>
           {meta && <><span aria-hidden="true" className="text-text-subtle">·</span><span className="truncate font-mono text-mono text-muted-foreground max-lg:font-sans max-lg:text-label">{meta}</span></>}
@@ -149,14 +149,11 @@ export function ViewerFrame({ label, meta, actions, notice, output, children, wi
         <p className={notice?.tone === "success" ? "m-0 shrink-0 text-label text-success" : "sr-only"} role="status">{notice?.tone === "success" ? notice.message : ""}</p>
         {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
       </header>
-      <div className={cn("@container mx-auto flex w-full flex-1 flex-col gap-4 px-6 py-10 max-md:px-0 max-md:py-0", wide ? "max-w-[920px]" : "max-w-[620px]")}>
+      <div className={cn("@container mx-auto flex w-full flex-1 flex-col gap-4 px-6 py-10 max-md:px-0 max-md:py-0", wide ? "max-w-[920px]" : "max-w-[620px]", center && "md:justify-center")}>
         {children}
         {notice?.tone === "error" && <p className="m-0 text-ui text-destructive" role="alert">{notice.message}</p>}
         {actions && <div className="flex gap-2 md:hidden">{actions}</div>}
         {notice?.tone === "success" && <p className="m-0 text-center text-label text-success md:hidden" role="status">{notice.message}</p>}
-        <p className="m-0 text-center text-label text-text-subtle">
-          {output.retentionMode === "while_paid" ? "Available while your paid access continues." : `Available until ${formatDateTime(output.expiresAt)}.`} Review the content before sharing it.
-        </p>
       </div>
     </div>
   );
