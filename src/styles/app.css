@@ -599,7 +599,7 @@ svg.generation-feedback-symbol { border: 0; }
 /* Sign-in (Figma 01 Sign-in): token atmosphere, verbatim silk SVG, legibility aura between silk and column. */
 .signin { background: var(--signin-bg-mobile); }
 .signin-aura { display: none; }
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
   .signin { background: var(--signin-bg-desktop); }
   .signin-aura { display: block; position: absolute; left: -8%; top: 8%; width: 57%; height: 84%; background: var(--signin-aura); pointer-events: none; }
   [data-theme="dark"] .signin-aura { left: -10%; top: 7%; width: 58%; height: 86%; }

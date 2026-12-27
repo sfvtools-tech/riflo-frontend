@@ -19,10 +19,10 @@ export function InlineNoticeBanner({ tone = "info", action, children, className,
     <div
       role={tone === "danger" ? "alert" : "status"}
       data-slot="inline-notice"
-      className={cn("flex items-start gap-2.5 rounded-md border border-solid px-3.5 py-[11px]", box, className)}
+      className={cn("flex items-start gap-2.5 rounded-md border border-solid px-3.5 py-3", box, className)}
       {...props}
     >
-      <span className="flex h-[18px] items-center"><Icon name={icon} size={15} /></span>
+      <span className="flex h-[18px] items-center"><Icon name={icon} size={16} /></span>
       {/* The action wraps under the copy once the copy would drop below 12rem, instead of squeezing it into a column. */}
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5">
         <div className="min-w-0 flex-1 basis-48 text-ui text-ink">{children}</div>

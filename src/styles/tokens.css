@@ -154,7 +154,7 @@
   --kingfisher-blue: #78bccf;
   --kingfisher-blue-hover: #95ccd9;
   --kingfisher-blue-pressed: #64a9bc;
-  --kingfisher-copper: #d98a54;
+  --kingfisher-copper: #e8995f;
   /* Figma's #e05a52 reads 4.40:1 on the dark surface; this nudge clears 4.5:1. */
   --status-red: #e8665e;
   --status-green: #93d8ae;
@@ -196,10 +196,10 @@
   --orbit-soft: #00000040;
   --shadow-dialog: 0 18px 44px -8px var(--shadow-color);
   /* Sign-in kingfisher night (Figma 5:57 desktop, 243:7734 mobile). Mobile glow centres are Figma's flipped transform read top-down. */
-  --signin-bg-desktop: radial-gradient(52% 48% at 68% 48%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.09) 50%, rgba(163,72,23,0) 100%), radial-gradient(95% 90% at 81% 57%, rgba(19,69,85,0.78) 0%, rgba(11,42,52,0.45) 50%, rgba(6,17,22,0) 100%), #071419;
-  --signin-bg-mobile: radial-gradient(75% 45% at 50% 32%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.09) 50%, rgba(163,72,23,0) 100%), radial-gradient(110% 70% at 50% 37%, rgba(19,69,85,0.78) 0%, rgba(11,42,52,0.45) 50%, rgba(6,17,22,0) 100%), #071419;
+  --signin-bg-desktop: radial-gradient(96% 104% at 15% 54%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.09) 50%, rgba(163,72,23,0) 100%), radial-gradient(53% 56% at 17% 42%, rgba(19,69,85,0.78) 0%, rgba(11,42,52,0.45) 50%, rgba(6,17,22,0) 100%), #071419;
+  --signin-bg-mobile: radial-gradient(67% 111% at 50% 9%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.08) 55%, rgba(163,72,23,0) 100%), radial-gradient(45% 71% at 50% 31%, rgba(19,69,85,0.76) 0%, rgba(11,42,52,0.44) 55%, rgba(6,17,22,0) 100%), #071419;
   --signin-error-text: #fca59b;
-  --signin-button-shadow: 0 1px 2px #00000014, 0 8px 20px -4px #7dd4ed33;
+  --signin-button-shadow: 0 1px 2px #00000040, 0 8px 20px -4px #7dd4ed33;
   --signin-button-shadow-mobile: var(--signin-button-shadow);
   --signin-aura: radial-gradient(closest-side, rgba(11,22,27,0.90) 0%, rgba(11,22,27,0.64) 62%, rgba(11,22,27,0) 100%);
   color-scheme: dark;
