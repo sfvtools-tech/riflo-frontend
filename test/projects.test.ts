@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, projectFilter, sourceLabel, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
+import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, projectFilter, sourceLabel, projectCardMeta, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
 import { readPickerSession } from '../src/features/projects/picker.ts';
-import { formatDuration } from '../src/shared/lib/format.ts';
+import { formatDate, formatDuration } from '../src/shared/lib/format.ts';
 import { NetworkError, createApi } from '../src/shared/api/client.ts';
 import { pendingImport } from '../src/features/projects/pending-import.ts';
 
@@ -343,4 +343,24 @@ test('library filters bucket every project status', () => {
   assert.equal(at({status:'failed'}), 'attention');
   assert.equal(at({status:'source_expired'}), 'attention');
   assert.equal(at({status:'deleted'}), null);
+});
+
+test('library card meta shows drafts, restore hints and concise failure reasons without a source prefix', () => {
+  const date = formatDate(project.createdAt);
+  const ready = {...project, status: 'source_ready'};
+  assert.equal(projectCardMeta(readProject(ready)), date);
+  assert.equal(projectCardMeta(readProject({...ready, draftCount: 0})), `0 drafts · ${date}`);
+  assert.equal(projectCardMeta(readProject({...ready, draftCount: 1})), `1 draft · ${date}`);
+  assert.equal(projectCardMeta(readProject({...ready, draftCount: 12})), `12 drafts · ${date}`);
+  for (const draftCount of [-1, 1.5, '3', null, Infinity]) assert.equal(readProject({...ready, draftCount}).draftCount, undefined);
+  const expired = {...project, status: 'source_expired'};
+  assert.equal(projectCardMeta(readProject(expired)), 'Restore video for clips');
+  assert.equal(projectCardMeta(readProject({...expired, draftCount: 3})), '3 drafts saved · Restore video for clips');
+  const failed = {...project, status: 'failed'};
+  assert.equal(projectCardMeta(readProject({...failed, errorCode: 'no_audio'})), 'No speech found · Open to try again');
+  assert.equal(projectCardMeta(readProject({...failed, errorCode: 'drive_reconnect_required'})), 'Drive access denied · Open to try again');
+  assert.equal(projectCardMeta(readProject({...failed, errorCode: 'source_too_long'})), 'Exceeds video limit · Open to try again');
+  assert.equal(projectCardMeta(readProject({...failed, errorCode: 'source_too_large'})), 'File too large · Open to try again');
+  for (const errorCode of [null, 'unknown_code', 'toString']) assert.equal(projectCardMeta(readProject({...failed, errorCode})), 'Open to try again');
+  assert.doesNotMatch(projectCardMeta(readProject({...ready, draftCount: 2})), /Google Drive|YouTube/);
 });

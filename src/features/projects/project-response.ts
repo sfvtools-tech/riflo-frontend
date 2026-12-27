@@ -1,4 +1,4 @@
-import { formatTimestamp } from "../../shared/lib/format.ts";
+import { formatDate, formatTimestamp } from "../../shared/lib/format.ts";
 import { isDate, isDriveId, isId, isNonNegativeNumber, isNullableDate, isOneOf, isPositiveInt, isRecord, isYouTubeId } from "../../shared/lib/validate.ts";
 import { importStages, readImportProgress, type ImportProgress } from "../../shared/api/import-progress.ts";
 export { readImportProgress, type ImportProgress } from "../../shared/api/import-progress.ts";
@@ -44,6 +44,8 @@ export type Project = {
   createdAt: string;
   sourceExpiresAt: string | null;
   errorCode: string | null;
+  /** Saved drafts; optional until the backend reports it. */
+  draftCount?: number;
   importRetry?: RetryAvailability & { allowance?: RetryAllowance };
 };
 export function parseDriveLink(value: string): DriveFile {
@@ -152,6 +154,11 @@ export function readProject(value: unknown): Project {
       throw new Error("The server returned an unexpected original video link.");
     }
   }
+  // Draft count is optional display data: drop anything that is not a count.
+  if (p.draftCount !== undefined && !(Number.isSafeInteger(p.draftCount) && p.draftCount >= 0)) {
+    const { draftCount: _count, ...rest } = p;
+    return readProject(rest);
+  }
   const progress = readImportProgress(p.importProgress);
   // Progress is optional telemetry: older or malformed records keep a safe status-only view.
   if (p.importProgress !== undefined && (p.status !== "importing" || !progress)) {
@@ -178,6 +185,37 @@ export function videoDuration(seconds: number | null) {
   return seconds === null ? "-" : formatTimestamp(Math.floor(seconds));
 }
 
+/** Short card/row reasons for failed imports; codes match sourceMessages in shared/api/client. */
+const failureReasons: Record<string, string> = {
+  no_audio: "No speech found",
+  drive_reconnect_required: "Drive access denied",
+  stale_connection: "Drive access denied",
+  drive_file_unavailable: "Drive video unavailable",
+  source_too_long: "Exceeds video limit",
+  source_decode_limits_exceeded: "Exceeds video limit",
+  source_too_large: "File too large",
+  allowance_exceeded: "Exceeds your allowance",
+  invalid_video: "Unsupported video",
+  unsupported_video: "Unsupported video",
+  source_processing_timeout: "Processing timed out",
+  import_expired: "Import timed out",
+  import_interrupted: "Import interrupted",
+  worker_interrupted: "Import interrupted",
+  youtube_video_restricted: "Video is restricted",
+  youtube_video_unavailable: "Video unavailable",
+  youtube_download_failed: "YouTube download failed",
+};
+const drafts = (n: number) => `${n} ${n === 1 ? "draft" : "drafts"}`;
+/** Library card/row meta for settled projects (ready, expired, failed). */
+export function projectCardMeta(project: Project) {
+  const n = project.draftCount;
+  if (project.status === "source_expired") return n !== undefined ? `${drafts(n)} saved · Restore video for clips` : "Restore video for clips";
+  if (projectFilter(project) === "attention") {
+    const reason = project.errorCode && Object.hasOwn(failureReasons, project.errorCode) ? failureReasons[project.errorCode] : "";
+    return reason ? `${reason} · Open to try again` : "Open to try again";
+  }
+  return n !== undefined ? `${drafts(n)} · ${formatDate(project.createdAt)}` : formatDate(project.createdAt);
+}
 export const sourceLabel = (video: ProjectSource) => video.source === "youtube" ? "YouTube" : "Google Drive";
 export function videoSize(bytes: number | null) {
   if (bytes === null) { return "Size checked during import"; }

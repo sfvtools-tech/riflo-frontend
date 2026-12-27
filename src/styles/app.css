@@ -609,8 +609,18 @@ svg.generation-feedback-symbol { border: 0; }
 /* Project posters until real thumbnails ship: a fixed tint over the media ground plus a warm studio glow (Figma ProjectGridCard). */
 .poster { --tone: var(--poster-blue); background: radial-gradient(45% 75% at 82% 30%, color-mix(in srgb, var(--story-accent) 18%, transparent), transparent), linear-gradient(137.5deg, color-mix(in srgb, var(--tone) 20%, var(--media)) -4%, color-mix(in srgb, var(--tone) 8%, var(--media)) 70%); color: color-mix(in srgb, color-mix(in srgb, var(--tone) 18%, var(--on-story)) 55%, transparent); }
 .poster[data-tone="copper"] { --tone: var(--poster-copper); }
+.poster[data-tone="navy"] { --tone: var(--poster-navy); }
 .poster[data-tone="green"] { --tone: var(--poster-green); }
 .poster[data-tone="muted"] { background: var(--subtle); color: color-mix(in srgb, var(--text-subtle) 60%, transparent); }
 .poster[data-tone="danger"] { background: var(--error-bg); color: var(--error); }
 .poster-chip { background: color-mix(in srgb, var(--media) 82%, transparent); color: var(--on-story); }
 .poster-progress { background: color-mix(in srgb, var(--on-story) 22%, transparent); }
+
+/* Projects library chrome (Figma 109:608, 495:1405): 4 columns once the desktop rail collapses. */
+@media (max-width: 767px) { .page:has(.project-library) { padding: 18px 16px 32px; } }
+@media (min-width: 768px) and (max-width: 1279px) { .page:has(.project-library) { padding-inline: 32px; } }
+@media (min-width: 1280px) {
+  .page:has(.project-library) { padding: 44px 56px 48px; }
+  .workspace:has(> .sidebar[data-collapsed]) .page:has(.project-library) { max-width: 1376px; }
+  .workspace:has(> .sidebar[data-collapsed]) .project-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

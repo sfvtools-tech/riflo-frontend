@@ -141,7 +141,7 @@ export function PageHeader({ title, subtitle, action }: { title: ReactNode; subt
 export const systemActionClass = `h-[46px] w-full rounded-md text-body md:h-[38px] md:w-auto md:rounded-sm md:px-[18px] md:text-body-sm ${tapArea}`;
 
 /** Figma system state (404, account/load errors, ErrorBoundary): icon tile, title, copy, primary + optional outline. */
-export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "cloud-alert", tone = "neutral", actions, heading: Heading = "h2", alert = true, className }: {
+export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "cloud-alert", tone = "neutral", actions, heading: Heading = "h2", alert = true, inline = false, className }: {
   title: string;
   detail: ReactNode;
   onRetry?: () => void;
@@ -152,16 +152,18 @@ export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "c
   actions?: ReactNode;
   heading?: "h1" | "h2";
   alert?: boolean;
+  /** In-page stage (Figma 251:7104, 495:1824): centred in the remaining height, display title, 14px rhythm. */
+  inline?: boolean;
   className?: string;
 }) {
   return (
-    <section role={alert ? "alert" : undefined} className={cn("mx-auto flex w-full flex-col items-center py-20 text-center", className)}>
-      <span className={cn("grid size-[52px] place-items-center rounded-md border border-solid md:size-16", tone === "error" ? "border-destructive-border bg-destructive-bg text-destructive" : "border-border-soft bg-subtle text-muted-foreground")}>
+    <section role={alert ? "alert" : undefined} className={cn("mx-auto flex w-full flex-col items-center py-20 text-center", inline && "min-h-[60vh] flex-1 justify-center", className)}>
+      <span className={cn("grid size-[52px] place-items-center rounded-md border border-solid", inline ? "md:size-[72px]" : "md:size-16", tone === "error" ? "border-destructive-border bg-destructive-bg text-destructive" : "border-border-soft bg-subtle text-muted-foreground")}>
         <Icon name={icon} size={24} className="md:size-7" />
       </span>
-      <Heading className="mt-5 mb-0 font-sans text-heading-lg font-semibold text-ink md:text-page">{title}</Heading>
-      <div className="mt-2 max-w-[380px] text-body text-muted-foreground">{detail}</div>
-      <div className="mt-5 flex w-full flex-col gap-2.5 md:mt-6 md:w-auto md:flex-row md:justify-center">
+      <Heading className={cn("mt-5 mb-0 font-sans text-heading-lg font-semibold text-ink", inline ? "md:mt-3.5 md:font-display md:text-[22px] md:leading-7 md:font-normal" : "md:text-page")}>{title}</Heading>
+      <div className={cn("mt-2 max-w-[380px] text-body text-muted-foreground", inline && "md:mt-3.5")}>{detail}</div>
+      <div className={cn("mt-5 flex flex-col gap-2.5 md:flex-row md:justify-center", inline ? "w-auto md:mt-[22px]" : "w-full md:mt-6 md:w-auto")}>
         {onRetry && <Button className={systemActionClass} onClick={onRetry} disabled={busy}><Icon name="rotate-cw" className="size-3.5" />Try again</Button>}
         {actions}
       </div>
