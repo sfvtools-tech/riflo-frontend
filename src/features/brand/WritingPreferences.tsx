@@ -61,7 +61,7 @@ export function WritingPreferences({ options, disabled, value, onChange, prefix 
             <LanguageFields prefix={prefix} saved={saved} compact language={edits.language ?? inherit} spelling={edits.spelling ?? inherit} inheritValue={inherit} options={options} onChange={set} />
             <p className="m-0 flex flex-wrap items-center justify-between gap-2 text-caption font-medium text-text-subtle">
               <span>Applies to this draft only. Switch to Off to write purely from the video (carousel visuals stay on)</span>
-              <a className={cn("inline-flex items-center gap-1 font-medium whitespace-nowrap text-primary", tapArea)} href="/settings/brand">Brand settings<Icon name="external" size={12} /></a>
+              <a className={cn("inline-flex items-center gap-1 font-medium whitespace-nowrap text-primary", tapArea)} href="/settings/brand">Brand</a>
             </p>
           </fieldset>
         ) : (

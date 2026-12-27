@@ -128,11 +128,11 @@ export function StepTracker({ current }: { current: number }) {
 }
 
 /** Page title row shared by Settings, Brand, Usage and Connections. */
-export function PageHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
+export function PageHeader({ title, subtitle, action, titleClassName }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; titleClassName?: string }) {
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="m-0 font-sans text-page font-semibold text-ink">{title}</h1>
+        <h1 className={cn("m-0 font-sans text-page font-semibold text-ink", titleClassName)}>{title}</h1>
         {subtitle && <p className="mt-1 mb-0 text-ui text-muted-foreground">{subtitle}</p>}
       </div>
       {action}
@@ -205,4 +205,4 @@ export function StandalonePage({ children }: { children: ReactNode }) {
 /** Figma settings card surface. */
 export const panelClass = "rounded-lg border border-solid border-border bg-surface p-5";
 /** Settings/Appearance/Generation defaults cards (Figma 485:6182). */
-export const settingsPanelClass = cn(panelClass, "border-border-soft sm:px-6");
+export const settingsPanelClass = cn(panelClass, "border-border-soft max-md:p-3.5 md:px-6");

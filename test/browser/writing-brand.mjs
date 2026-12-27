@@ -176,7 +176,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   };
   const expandWriting = async () => {
     await evaluate(`${creationDialog}.querySelector('.writing-preferences button[aria-expanded=false]')?.click()`);
-    await waitFor('Brand settings');
+    await waitUntil(`${creationDialog}.querySelector('.writing-preferences a[href="/settings/brand"]')?.textContent==='Brand'`,'Internal Brand link, no external arrow');
   };
   const closeCreation = () => evaluate(`${creationDialog}.querySelector('button[aria-label="Close creation"]').click()`);
   const createAction = label => `Array.from(${creationDialog}?.querySelectorAll('footer button')??[]).find(button=>button.textContent.split('·')[0].trim()==='Create ${label}')`;

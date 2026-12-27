@@ -13,6 +13,10 @@ import { Icon } from '../../shared/ui/Icon';
 import { formatExactTimestamp, formatTimestamp, resolvedFields, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
 const labels: Record<string, string> = { length: 'Length', mode: 'X format', maxPosts: 'Maximum posts', numbering: 'Numbering', density: 'Slide density', theme: 'Slide theme', duration: 'Target duration', editing: 'Editing', captions: 'Speech captions' };
 const isThreadField = (key: string) => key === 'maxPosts' || key === 'numbering';
+const savedLabels: Record<string, string> = { ...labels, mode: 'Format', maxPosts: 'Max posts' };
+/** Generation defaults keep option values short: "Up to 5" rather than "Up to 5 posts". */
+export const savedLabel = (value: string | number | boolean, key?: string) =>
+  key === 'maxPosts' && typeof value === 'number' ? `Up to ${value}` : controlLabel(value, key);
 export function controlLabel(value: string | number | boolean, key?: string): string {
   if (key === 'duration' && typeof value === 'number') return `${value}s`;
   if (key === 'maxPosts' && typeof value === 'number') return `Up to ${value} posts`;
@@ -36,7 +40,8 @@ export function FormatFields({
     builtins: options.builtins,
     defaults: options.defaults ?? {},
   }, value);
-  return <div className="grid items-start gap-4 sm:grid-cols-2">
+  const label = saved ? savedLabel : controlLabel;
+  return <div className={saved ? 'grid grid-cols-3 items-start gap-2 md:gap-3' : 'grid items-start gap-4 sm:grid-cols-2'}>
     {Object.entries(options.choices[format]).map(([key, choices]) => {
       if (
         !choices.length ||
@@ -46,16 +51,18 @@ export function FormatFields({
       }
       const inherited = options.defaults?.[format]?.[key] ?? options.builtins[format]?.[key];
       const id = `${prefix}-${format}-${key}`;
-      const missingThreadPreference = format === 'x_posts'
+      const missingThreadPreference = !saved && format === 'x_posts'
         && isThreadField(key)
         && resolved[key] === undefined;
       const threadUnavailable = key === 'mode' && options.threadAvailable === false;
-      return <Field key={key}>
-        <FieldLabel htmlFor={id}>{labels[key] ?? key}</FieldLabel>
+      const lengthHint = !saved && key === 'length';
+      return <Field key={key} className={cn(saved && 'min-w-0 gap-1.5')}>
+        <FieldLabel htmlFor={id} className={cn(saved && 'text-label font-normal text-muted-foreground max-md:text-caption max-md:text-text-subtle')}>{(saved ? savedLabels : labels)[key] ?? key}</FieldLabel>
         <NativeSelect
           id={id}
           disabled={disabled}
-          aria-describedby={missingThreadPreference || threadUnavailable || key === 'length' ? `${id}-hint` : undefined}
+          className={cn(saved && 'h-9 border-border bg-surface text-ui shadow-none min-[601px]:text-ui dark:bg-surface max-md:h-[34px] max-md:pr-7 max-md:pl-2.5 md:rounded-sm')}
+          aria-describedby={missingThreadPreference || threadUnavailable || lengthHint ? `${id}-hint` : undefined}
           value={fields?.[key] === undefined ? '' : String(fields[key])}
           onChange={event => {
             const next = { ...fields };
@@ -87,14 +94,14 @@ export function FormatFields({
                 : 'Use built-in default')
               : inherited === undefined
                 ? 'Choose...'
-                : controlLabel(inherited, key)}
+                : label(inherited, key)}
           </NativeSelectOption>
           {choices.map(choice => <NativeSelectOption
             key={String(choice)}
             value={String(choice)}
             disabled={key === 'mode' && choice === 'thread' && options.threadAvailable === false}
           >
-            {controlLabel(choice, key)}
+            {label(choice, key)}
           </NativeSelectOption>)}
         </NativeSelect>
         {threadUnavailable && <FieldDescription id={`${id}-hint`}>
@@ -103,7 +110,7 @@ export function FormatFields({
         {missingThreadPreference && <FieldDescription id={`${id}-hint`}>
           Choose before creating a thread
         </FieldDescription>}
-        {key === 'length' && <FieldDescription id={`${id}-hint`}>
+        {lengthHint && <FieldDescription id={`${id}-hint`}>
           Approximate target, results can be shorter
         </FieldDescription>}
       </Field>;

@@ -9,8 +9,16 @@ import { useUnsavedGuard } from '../../app/navigation';
 import { ApiError, errorMessage, isAbortError, isAccessDenied, isUnauthorized, type StudioApi } from '../../shared/api/client';
 import { readGenerationSettings, type GenerationSettings } from './account-response';
 import { formatMeta, formats, type Format } from '../projects/generation-response';
-import { controlLabel, FormatFields } from '../projects/GenerationControls';
+import { FormatFields, savedLabel } from '../projects/GenerationControls';
 import { rebaseDefaults, resolvedFields, type GenerationDefaults } from '../projects/generation-controls';
+
+// Row summaries name booleans and units: "45s target · Captions on", "Thread · Up to 5 · 1/5".
+function summaryLabel(value: string | number | boolean, key: string) {
+  if (key === 'numbering') return value === 'include' ? '1/5' : 'No numbering';
+  if (key === 'duration' && typeof value === 'number') return `${value}s target`;
+  if (typeof value === 'boolean') return `${key === 'captions' ? 'Captions' : key.charAt(0).toUpperCase() + key.slice(1)} ${value ? 'on' : 'off'}`;
+  return savedLabel(value, key);
+}
 
 function sameDefaults(a: GenerationDefaults, b: GenerationDefaults) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof GenerationDefaults>;
@@ -113,7 +121,7 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
         setError(
           cause instanceof ApiError && cause.code === 'invalid_generation_controls'
             ? 'Check your default choices before saving.'
-            : errorMessage(cause),
+            : isUnauthorized(cause) ? errorMessage(cause) : "Couldn't save your generation defaults. Your edits are still here.",
         );
       }
     } finally {
@@ -126,18 +134,23 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
   const summary = (format: Format) => options
     ? Object.entries(resolvedFields(format, { builtins: options.builtins, defaults: {} }, draft))
       .filter(([key]) => options.choices[format]?.[key]?.length)
-      .map(([key, value]) => controlLabel(value, key)).join(' · ')
+      .map(([key, value]) => summaryLabel(value, key)).join(' · ')
     : '';
-  const row = (format: Format, name: string, body?: ReactNode) => <details key={format} className="group border-0 border-t border-solid border-border-soft first:border-t-0" inert={!body || undefined} aria-hidden={!body || undefined}>
-    <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-4 text-body-sm font-medium text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
-      <Icon name={formatMeta[format].icon} className="text-muted-foreground" />
-      <span className="shrink-0">{name}</span>
-      {body && !sameDefaults({ [format]: draft[format] }, { [format]: saved[format] }) && <StatusBadge tone="warning">Edited</StatusBadge>}
-      <span className="ml-auto truncate pl-2 text-label font-normal text-muted-foreground">{body ? summary(format) : ''}</span>
-      <Icon name="chevron-right" className="shrink-0 text-muted-foreground transition-transform duration-[var(--motion-control)] group-open:rotate-90 motion-reduce:transition-none" />
-    </summary>
-    {body && <div className="px-4 pt-1 pb-4">{body}</div>}
-  </details>;
+  // Desktop: two-tone accordion (paper box, surface open row). Mobile: flat rows, the open one in its own paper inset.
+  const row = (format: Format, name: string, body?: ReactNode) => {
+    const edited = !!body && !sameDefaults({ [format]: draft[format] }, { [format]: saved[format] });
+    return <details key={format} open={!!body && format === 'x_posts'} className="group border-0 border-t border-solid border-border-soft md:first:border-t-0 md:open:bg-surface max-md:open:rounded-md max-md:open:border max-md:open:bg-paper max-md:open:px-3 max-md:open:py-2.5 max-md:[[open]+&]:border-t-0" inert={!body || undefined} aria-hidden={!body || undefined}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-4 text-body-sm font-medium text-ink hover:bg-subtle max-md:min-h-[34px] max-md:px-0 max-md:py-[7px] max-md:hover:bg-transparent [&::-webkit-details-marker]:hidden">
+        <Icon name={formatMeta[format].icon} className="text-muted-foreground max-md:hidden" />
+        <span className="shrink-0">{name}</span>
+        {edited && <StatusBadge tone="warning" className="h-auto rounded-full border-0 px-[7px] py-0.5">Edited</StatusBadge>}
+        <span className={cn('ml-auto truncate pl-2 text-label', edited ? 'font-medium text-ink' : 'font-normal text-muted-foreground')}>{body ? summary(format) : ''}</span>
+        <Icon name="chevron-right" className="shrink-0 text-muted-foreground transition-transform duration-[var(--motion-control)] group-open:rotate-90 motion-reduce:transition-none" />
+      </summary>
+      {body && <div className="px-4 pt-1 pb-4 max-md:px-0 max-md:pt-2 max-md:pb-0.5">{body}</div>}
+    </details>;
+  };
+  const accordion = 'md:overflow-hidden md:rounded-md md:border md:border-solid md:border-border-soft md:bg-paper';
   const status = refreshState === 'checking' ? 'Checking saved defaults...' : notice;
   return <form
     className={cn(settingsPanelClass, 'flex flex-col gap-4')}
@@ -150,25 +163,25 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1 basis-60">
         <h2 id="generation-defaults-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">Generation defaults</h2>
-        <p className="mt-0.5 mb-0 text-ui text-muted-foreground">Starting options for new drafts. You can change them per draft.</p>
+        <p className="mt-0.5 mb-0 text-ui text-muted-foreground"><span className="max-md:hidden">Starting options for new drafts. You can change them per draft.</span><span className="md:hidden">Starting options for new drafts. Changeable per draft.</span></p>
       </div>
       {!loading && options && <div className="flex flex-wrap items-center gap-2">
-        <span role="status" className="text-label text-muted-foreground">{status}</span>
-        {dirty && <Button type="button" variant="ghost" size="compact" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>Discard</Button>}
-        {(dirty || busy) && <Button type="submit" size="compact" disabled={!dirty || busy || !options.available || refreshState !== 'ready'} aria-busy={busy}>
+        <span role="status" className="sr-only">{status}</span>
+        {dirty && <Button type="button" variant="ghost" size="compact" className="h-[38px] rounded-sm px-4 text-body-sm text-muted-foreground" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>Discard</Button>}
+        {(dirty || busy) && <Button type="submit" size="compact" className="h-[38px] rounded-sm px-4 text-body-sm" disabled={!dirty || busy || !options.available || refreshState !== 'ready'} aria-busy={busy}>
           {busy ? 'Saving...' : 'Save defaults'}
         </Button>}
       </div>}
     </div>
     {loading ? (
-      <div role="status" aria-label="Loading generation defaults" className="overflow-hidden rounded-md border border-solid border-border-soft">
-        {formats.map(([format, name]) => row(format, name))}
+      <div role="status" aria-label="Loading generation defaults" className={accordion}>
+        {formats.map(([format]) => row(format, formatMeta[format].singularLabel))}
       </div>
     ) : options && <>
       {!options.available && <InlineNoticeBanner>
         Customization is not available yet. Saved defaults will apply when it becomes available.
       </InlineNoticeBanner>}
-      <div className="overflow-hidden rounded-md border border-solid border-border-soft">
+      <div className={accordion}>
         {formats.map(([format]) => row(format, formatMeta[format].singularLabel, <FormatFields
           format={format}
           options={options}
@@ -182,9 +195,9 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     </>}
     {error && <InlineNoticeBanner
       tone="danger"
-      action={(!options || refreshState === 'failed') && !loading && <Button type="button" variant="outline" size="compact" onClick={() => { if (!options) setLoading(true); setRetry(v => v + 1); }}>
-        Try again
-      </Button>}
+      action={!loading && ((!options || refreshState === 'failed')
+        ? <Button type="button" variant="outline" size="compact" onClick={() => { if (!options) setLoading(true); setRetry(v => v + 1); }}>Try again</Button>
+        : dirty && <Button type="submit" variant="outline" size="compact" disabled={busy}>Try again</Button>)}
     >{error}</InlineNoticeBanner>}
   </form>;
 }

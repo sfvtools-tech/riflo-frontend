@@ -11,6 +11,8 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
     const loadingSectionHeight=await evaluate(`document.querySelector('[aria-labelledby="generation-defaults-heading"]').getBoundingClientRect().height`);
     const loading=await evaluate(`Array.from(document.querySelector('[aria-label="Loading generation defaults"]').children).slice(0,6).map(e=>{const label=e.querySelector('summary'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
     await releaseReads();await waitUntil(`!!document.querySelector('#defaults-blogs-length')`,'defaults rows loaded');
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll('[aria-labelledby="generation-defaults-heading"] details[open]')).map(e=>e.querySelector('#defaults-x_posts-mode')?'x_posts':'other').join()`),'x_posts','X post starts expanded');
+    await evaluate(`document.querySelectorAll('[aria-labelledby="generation-defaults-heading"] details').forEach(e=>{e.open=false})`);
     const loaded=await evaluate(`Array.from(document.querySelector('[aria-labelledby="generation-defaults-heading"]').querySelectorAll(':scope > div > details')).map(e=>{const label=e.querySelector('summary'),r=document.createRange();r.selectNodeContents(label);return {top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,labelLeft:r.getBoundingClientRect().left}})`);
     const loadedSectionHeight=await evaluate(`document.querySelector('[aria-labelledby="generation-defaults-heading"]').getBoundingClientRect().height`);
     assert.equal(loadedSectionHeight,loadingSectionHeight,'defaults actions keep total section height');
@@ -22,18 +24,15 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
   await waitUntil(`document.getElementById('defaults-blogs-length')?.value === 'short'`,'Enabled defaults fixture loaded');
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
   await evaluate(`document.getElementById('defaults-x_posts-maxPosts').closest('details').open=true;document.querySelector('.firebase-emulator-warning')?.remove()`);
-  const missingFields = await evaluate(`['maxPosts','numbering'].map(field=>{const input=document.getElementById('defaults-x_posts-'+field);const style=getComputedStyle(input);const canvas=document.createElement('canvas');const context=canvas.getContext('2d');context.font=style.font;return {field,text:input.selectedOptions[0].text,textWidth:context.measureText(input.selectedOptions[0].text).width,available:input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),hint:document.getElementById(input.getAttribute('aria-describedby'))?.textContent}})`);
+  const missingFields = await evaluate(`['maxPosts','numbering'].map(field=>{const input=document.getElementById('defaults-x_posts-'+field);const style=getComputedStyle(input);const canvas=document.createElement('canvas');const context=canvas.getContext('2d');context.font=style.font;return {field,text:input.selectedOptions[0].text,textWidth:context.measureText(input.selectedOptions[0].text).width,available:input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),hint:input.getAttribute('aria-describedby')}})`);
   for(const field of missingFields) {
     assert.equal(field.text,'Not set');
     assert.ok(field.textWidth<=field.available,`${field.field} placeholder fits at 375px`);
-    assert.equal(field.hint,'Choose before creating a thread');
+    assert.equal(field.hint,null,'Saved defaults carry no helper hints');
   }
+  assert.deepEqual(await evaluate(`['mode','maxPosts','numbering'].map(field=>document.querySelector('label[for=defaults-x_posts-'+field+']').textContent)`),['Format','Max posts','Numbering'],'Saved defaults use short field labels');
+  assert.equal(await evaluate(`document.querySelector('#defaults-x_posts-maxPosts option[value="5"]')?.textContent`),'Up to 5','Saved count options drop the unit');
   await capture('empty-thread-defaults-375');
-  await evaluate(`(()=>{const input=document.getElementById('defaults-x_posts-maxPosts');input.value='4';input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await waitUntil(`!document.getElementById('defaults-x_posts-maxPosts-hint')`,'Chosen count removes its missing-value helper');
-  assert.equal(await evaluate(`document.getElementById('defaults-x_posts-numbering-hint').textContent`),'Choose before creating a thread');
-  await evaluate(`(()=>{const input=document.getElementById('defaults-x_posts-maxPosts');input.value='';input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await waitUntil(`Boolean(document.getElementById('defaults-x_posts-maxPosts-hint'))`,'Clearing count restores helper');
   // Personal and Brand are tabs of the Settings hub, inside the persistent studio shell.
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
   const link=path=>`(()=>{const a=document.querySelector('nav[aria-label="Settings sections"] a[href="${path}"]');if(!a.checkVisibility())throw Error('settings tab hidden');return a})()`;

@@ -35,27 +35,17 @@ export function SettingsFrame({ section, notice, children }: { section: Settings
       >{item.label}</a>)}
     </nav>
     {notice}
-    {section === "general" ? <PageHeader title="Settings" /> : section === "brand" ? <PageHeader title="Brand" subtitle="Voice and visual style applied to your drafts." /> : null}
+    {section === "general" ? <PageHeader title="Settings" titleClassName="max-md:text-heading-lg" /> : section === "brand" ? <PageHeader title="Brand" subtitle="Voice and visual style applied to your drafts." /> : null}
     {children}
   </section>;
 }
 
 export function Avatar({ identity, photoURL }: { identity?: string; photoURL?: string }) {
   const initials = (identity || "R").trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join("");
-  return <span className="relative grid size-[42px] shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-ui font-medium text-primary" aria-hidden="true">
+  return <span className="relative grid size-[42px] shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-ui font-medium text-primary max-md:size-10 max-md:bg-primary max-md:text-primary-foreground md:text-body" aria-hidden="true">
     {initials}
     {photoURL && <img className="absolute inset-0 size-full object-cover" src={photoURL} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = "none"; }} />}
   </span>;
-}
-
-function SettingsRow({ title, detail, id, children }: { title: string; detail: ReactNode; id: string; children: ReactNode }) {
-  return <section className={cn(settingsPanelClass, "flex flex-wrap items-center justify-between gap-4")} aria-labelledby={id}>
-    <div className="min-w-0">
-      <h2 id={id} className="m-0 font-sans text-body font-medium tracking-normal text-ink">{title}</h2>
-      <p className="mt-0.5 mb-0 text-ui text-muted-foreground">{detail}</p>
-    </div>
-    {children}
-  </section>;
 }
 
 export function Settings({ api, identity, email, photoURL, logout, busy, error }: {
@@ -67,20 +57,26 @@ export function Settings({ api, identity, email, photoURL, logout, busy, error }
   busy?: boolean;
   error?: string;
 }) {
-  return <div className="flex flex-col gap-5">
-    <section className={cn(settingsPanelClass, "flex flex-wrap items-center gap-x-3.5 gap-y-4")} aria-labelledby="account-heading">
+  const address = email && email !== identity ? email : "";
+  return <div className="settings-page flex flex-col gap-5 max-md:gap-3.5">
+    <section className={cn(settingsPanelClass, "flex flex-wrap items-center gap-x-3.5 gap-y-4 md:rounded-md")} aria-labelledby="account-heading">
       <Avatar identity={identity} photoURL={photoURL} />
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <h2 id="account-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">{identity || "Your account"}</h2>
-        <p className="mt-0.5 mb-0 text-ui text-muted-foreground">{email && email !== identity ? `${email} · ` : ""}Google</p>
+        <p className="mt-0.5 mb-0 text-ui text-muted-foreground max-md:text-label">{address}<span className="max-md:hidden">{address && " · "}Google</span></p>
       </div>
-      <Button asChild variant="outline" size="compact" className="h-[38px] px-3.5 text-ui max-sm:w-full"><a href="https://myaccount.google.com/" target="_blank" rel="noopener noreferrer">Manage Google Account <Icon name="external" /></a></Button>
+      <Button asChild variant="outline" size="compact" className="h-[38px] px-3.5 text-ui max-md:w-full max-md:rounded-md max-md:bg-paper"><a href="https://myaccount.google.com/" target="_blank" rel="noopener noreferrer">Manage Google account <Icon name="external" /></a></Button>
     </section>
     <Appearance />
     <GenerationDefaultsSection api={api} />
-    <SettingsRow id="session-heading" title="Session" detail="Signed in on this browser">
-      <Button variant="outline" size="compact" className="h-[38px] px-3.5 text-ui" onClick={logout} disabled={busy} aria-busy={busy}><Icon name="log-out" />{busy ? "Signing out..." : "Sign out"}</Button>
+    {/* Desktop Session card; mobile drops the card for a standalone full-width Sign out button. */}
+    <section className={cn(settingsPanelClass, "flex flex-wrap items-center justify-between gap-4 max-md:border-0 max-md:bg-transparent max-md:p-0 md:rounded-md md:py-[18px]")} aria-labelledby="session-heading">
+      <div className="min-w-0 max-md:hidden">
+        <h2 id="session-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">Session</h2>
+        <p className="mt-0.5 mb-0 text-ui text-muted-foreground">Signed in on this browser</p>
+      </div>
+      <Button variant="outline" size="compact" className="h-[38px] px-3.5 text-ui max-md:h-11 max-md:w-full max-md:rounded-md max-md:border-border max-md:bg-surface max-md:text-body-sm max-md:font-medium max-md:text-destructive" onClick={logout} disabled={busy} aria-busy={busy}><Icon name="log-out" size={15} className="size-[15px] md:hidden" />{busy ? "Signing out..." : "Sign out"}</Button>
       {error && <InlineNoticeBanner tone="danger" className="basis-full">{error}</InlineNoticeBanner>}
-    </SettingsRow>
+    </section>
   </div>;
 }
