@@ -172,6 +172,7 @@ svg {
   border-right: 1px solid var(--rail-border);
   border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
   background: var(--rail);
+  box-shadow: var(--elev-2);
   color: var(--ink);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -437,10 +438,6 @@ button:disabled { border: 1px solid var(--control-border); }
 .generation-restriction strong { display: block; font-size: 13px; font-weight: 500; color: var(--warning); }
 .generation-restriction p { margin: 4px 0 8px; color: var(--muted); }
 .generation-restriction .text-link { min-height: 44px; display: inline-flex; align-items: center; }
-.generation-access-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 0 0 24px; padding: 16px 16px; border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border)); border-radius: 12px; background: color-mix(in srgb, var(--warning) 5%, var(--surface)); font-size: 13px; line-height: 1.6; }
-.generation-access-notice > div { flex: 1 1 230px; min-width: 0; }
-.generation-access-notice strong { color: var(--warning); font-weight: 500; }
-.generation-access-notice p { margin: 4px 0 0; color: var(--muted); }
 .generation-spinner { display: inline-block; flex: none; width: 16px; height: 16px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: generation-spin 1s linear infinite; }
 @keyframes generation-spin { to { transform: rotate(360deg); } }
 .generation-status { border: 1px solid var(--border); background: var(--surface); padding: 16px 16px; border-radius: 12px; margin-bottom: 24px; font-size: 14px; line-height: 1.6; }

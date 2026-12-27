@@ -84,7 +84,7 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     };
   }, [api, retry]);
   const dirty = !sameDefaults(draft, saved);
-  useUnsavedGuard(dirty, 'Leave without saving your generation defaults?');
+  useUnsavedGuard(dirty, 'You have unsaved edits in Generation defaults. Leaving this page will discard them.');
   async function save() {
     if (!api || !options?.available || saveOperation.current || loading || refreshState !== 'ready') return;
     refreshOperation.current?.abort();

@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useReadyMotion } from "../shared/ui/motion";
 import { PageSkeleton } from "../shared/ui/PageSkeleton";
-import { LoadErrorState, PageHeader, systemActionClass } from "../shared/ui/Patterns";
+import { AccessBanner, LoadErrorState, PageHeader } from "../shared/ui/Patterns";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { useEffect, useState } from "react";
 import { errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../shared/api/client";
@@ -18,27 +18,10 @@ import { retentionRefreshDelay } from "../features/projects/retention";
 import { UsagePage } from "../features/account/UsagePage";
 import { accessMessage } from "../features/account/access-message";
 
-export type WorkspaceRoute = "projects" | "usage" | "connections" | "missing";
+export type WorkspaceRoute = "projects" | "usage" | "connections";
 
-type AccountProps = { logout?: () => Promise<void>; busy?: boolean };
-
-export function Workspace({ route, ...props }: AccountProps & { route: WorkspaceRoute; api: StudioApi }) {
-  if (route === "missing") {
-    return (
-      <LoadErrorState
-        heading="h1"
-        alert={false}
-        icon="file-question"
-        title="We couldn't find that page"
-        detail="The link may be mistyped or out of date. Everything you saved is safe in Projects."
-        actions={<Button asChild className={systemActionClass}><a href="/projects">Back to projects</a></Button>}
-      />
-    );
-  }
-  return <AccountWorkspace route={route} {...props} />;
-}
-
-function AccountWorkspace({ route, api, logout, busy }: AccountProps & { route: Exclude<WorkspaceRoute, "missing">; api: StudioApi }) {
+/** Account-backed pages. A failed account read hands off to the standalone error page via onAccountError. */
+export function Workspace({ route, api, onAccountError }: { route: WorkspaceRoute; api: StudioApi; onAccountError: () => void }) {
   const usesDrive = route === "projects" || route === "connections";
   const [capabilities, setCapabilities] = useState<Capabilities | null>(() => api.snapshot("/v1/capabilities", readCapabilities));
   const [connection, setConnection] = useState<Connection | null>(() => api.snapshot("/v1/drive/connection", readConnection));
@@ -114,19 +97,8 @@ function AccountWorkspace({ route, api, logout, busy }: AccountProps & { route: 
   const motion = useReadyMotion(route === "projects" || capabilities !== null);
   const connectionMotion = useReadyMotion(connection !== null);
   const access = capabilities && accessMessage(capabilities.subscription, capabilities.lifecycle, capabilities.intake);
-  if (error && !capabilities && route !== "projects") {
-    return (
-      <LoadErrorState
-        heading="h1"
-        icon="user-x"
-        tone="error"
-        title="Couldn't load your account"
-        detail={<>We couldn't reach your account right now. Your projects and drafts are safe.<span className="mt-1 block text-label">{error}</span></>}
-        onRetry={() => setRefresh(value => value + 1)}
-        actions={logout && <Button variant="outline" className={systemActionClass} disabled={busy} onClick={() => void logout()}>Sign out</Button>}
-      />
-    );
-  }
+  const accountFailed = !!error && !capabilities && route !== "projects";
+  useEffect(() => { if (accountFailed) onAccountError(); }, [accountFailed]);
   if (!capabilities && route !== "projects") {
     return <PageSkeleton kind={route} />;
   }
@@ -138,12 +110,7 @@ function AccountWorkspace({ route, api, logout, busy }: AccountProps & { route: 
           We could not check Google Drive. Drive actions are paused; your other work is available.
         </InlineNoticeBanner>
       )}
-      {access && route !== "usage" && (
-        <div className="generation-access-notice" role="status">
-          <div><strong>{access.title}</strong><p>{access.detail}</p></div>
-          <Button variant="outline" asChild><a href="/usage">View access details</a></Button>
-        </div>
-      )}
+      {access && route !== "usage" && <AccessBanner className="mb-6">{access.banner}</AccessBanner>}
       <div ref={route === "connections" ? connectionMotion : undefined}>
       {route === "connections" && capabilities ? (
         connection ? (

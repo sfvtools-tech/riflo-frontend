@@ -7,19 +7,18 @@ import { Icon, type IconName } from "../shared/ui/Icon";
 import type { StudioApi } from "../shared/api/client";
 import { readProjects } from "../features/projects/project-response";
 import { preloadUsage, readUsage } from "../features/account/usage-response";
+import { readCapabilities } from "../features/account/account-response";
 import { requestImport } from "./navigation";
 import type { Route } from "./routes";
 
 const destinations: readonly { path: string; label: string; icon: IconName; routes: readonly Route[] }[] = [
   { path: "/projects", label: "Projects", icon: "projects", routes: ["projects", "project", "project-settings"] },
-  { path: "/settings/brand", label: "Brand Studio", icon: "palette", routes: ["brand"] },
-  { path: "/usage", label: "Usage", icon: "usage", routes: ["usage"] },
   { path: "/connections", label: "Connections", icon: "link", routes: ["connections"] },
-  { path: "/settings", label: "Settings", icon: "settings", routes: ["settings"] },
+  { path: "/settings", label: "Settings", icon: "settings", routes: ["settings", "brand", "usage"] },
 ];
 const COLLAPSED_KEY = "riflo:sidebar-collapsed";
 
-type Account = { identity?: string; email?: string; photoURL?: string; logout?: () => Promise<void>; busy?: boolean };
+type Account = { identity?: string; photoURL?: string };
 type ShellProps = Account & { api: StudioApi; route: Route; projectId?: string; path: string; children: ReactNode };
 
 /** Reads cached display snapshots; only a quiet usage preload on account routes (never project routes). */
@@ -31,19 +30,33 @@ function useShellData(api: StudioApi, route: Route) {
     preloadUsage(api, route, controller.signal);
     return () => controller.abort();
   }, [api, route]);
-  const recents = (api.snapshot("/v1/projects", readProjects) ?? []).slice(0, 4);
+  const recents = (api.snapshot("/v1/projects", readProjects) ?? []).slice(0, 3);
   const usage = api.snapshot("/v1/usage", readUsage);
+  const capabilities = api.snapshot("/v1/capabilities", readCapabilities);
   const credits = usage?.accounting?.mode === "shared_credits"
     ? { remaining: usage.remaining.creationCredits, limit: usage.limits.creationCredits }
     : null;
-  return { recents, credits };
+  const lifecycle = usage?.lifecycle ?? capabilities?.lifecycle;
+  const plan = lifecycle?.paid.state === "active" ? "Paid plan"
+    : lifecycle?.trial.state === "active" ? "Free trial"
+    : lifecycle?.trial.state === "expired" || capabilities?.subscription.active === false ? "Trial ended"
+    : "";
+  return { recents, credits, plan };
 }
 
 export function Shell({ api, route, projectId, path, children, ...account }: ShellProps) {
-  const { recents, credits } = useShellData(api, route);
-  const [collapsed, setCollapsed] = useState(() => {
+  const { recents, credits, plan } = useShellData(api, route);
+  const [hubCollapsed, setHubCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
   });
+  // Project routes start as the icon rail; pinning there lasts until the user leaves project routes.
+  const onProject = route === "project" || route === "project-settings";
+  const [projectPinned, setProjectPinned] = useState(false);
+  useEffect(() => { if (!onProject) setProjectPinned(false); }, [onProject]);
+  const collapsed = onProject ? !projectPinned : hubCollapsed;
+  // Hover/focus on the collapsed rail floats the full panel over the canvas without shifting it.
+  const [peek, setPeek] = useState(false);
+  const expanded = !collapsed || peek;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -61,27 +74,35 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
   }, []);
   function toggleCollapsed() {
     const next = !collapsed;
-    setCollapsed(next);
+    setPeek(false);
+    if (onProject) return setProjectPinned(!next);
+    setHubCollapsed(next);
     try { localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0"); } catch { /* storage blocked: keep in memory */ }
   }
   const low = !!credits && credits.remaining <= Math.max(1, credits.limit * 0.2);
-  const panel = { route, projectId, recents, credits, account };
+  const panel = { route, projectId, recents, credits, plan, account };
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
       <div className="workspace">
         <aside
-          className={cn("sidebar sticky top-0 hidden h-svh shrink-0 flex-col overflow-y-auto overscroll-contain border-0 border-r border-solid border-rail-border bg-rail transition-[width] duration-[var(--motion-content)] ease-[var(--ease)] motion-reduce:transition-none lg:flex", collapsed ? "w-16" : "w-60")}
+          className={cn("sidebar sticky top-0 z-40 hidden h-svh shrink-0 transition-[width] duration-[var(--motion-content)] ease-[var(--ease)] motion-reduce:transition-none lg:block", collapsed ? "w-16" : "w-60")}
           data-collapsed={collapsed || undefined}
+          onMouseEnter={() => setPeek(collapsed)}
+          onMouseLeave={() => setPeek(false)}
+          onFocus={() => setPeek(collapsed)}
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPeek(false); }}
         >
-          <NavPanel {...panel} collapsed={collapsed} control={
-            <Button variant="ghost" size="icon" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} onClick={toggleCollapsed}>
-              <Icon name="panel-left" />
-            </Button>
-          } />
+          <div className={cn("absolute inset-y-0 left-0 overflow-x-hidden overflow-y-auto overscroll-contain border-0 border-r border-solid border-rail-border bg-rail transition-[width,box-shadow] duration-[var(--motion-content)] ease-[var(--ease)] motion-reduce:transition-none", expanded ? "w-60" : "w-16", peek && collapsed && "shadow-[var(--elev-2)]")}>
+            <NavPanel {...panel} collapsed={!expanded} control={
+              <Button variant="ghost" size="icon" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} onClick={toggleCollapsed}>
+                <Icon name="panel-left" />
+              </Button>
+            } />
+          </div>
         </aside>
         <div className="workspace-body">
-          {route !== "project" && <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2.5 border-0 border-b border-solid border-border-soft bg-paper/95 pr-4 pl-3 backdrop-blur md:h-[60px] lg:hidden">
+          {route !== "project" && <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2.5 border-0 border-b border-solid border-border-soft bg-paper pr-4 pl-3 md:h-[60px] lg:hidden">
             <Button variant="ghost" size="icon" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
               <Icon name="menu" />
             </Button>
@@ -111,11 +132,12 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
   );
 }
 
-function NavPanel({ route, projectId, recents, credits, account, collapsed, control }: {
+function NavPanel({ route, projectId, recents, credits, plan, account, collapsed, control }: {
   route: Route;
   projectId?: string;
   recents: ReturnType<typeof useShellData>["recents"];
   credits: ReturnType<typeof useShellData>["credits"];
+  plan: string;
   account: Account;
   collapsed: boolean;
   control: ReactNode;
@@ -139,7 +161,7 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
             href={item.path}
             title={collapsed ? item.label : undefined}
             aria-current={item.routes.includes(route) ? "page" : undefined}
-            className={cn(row, "font-medium lg:text-body-sm", collapsed ? "size-10 justify-center" : "h-9 gap-2.5 px-2.5 max-lg:h-11")}
+            className={cn(row, "font-medium lg:aria-[current=page]:text-body-sm", collapsed ? "size-10 justify-center" : "h-9 gap-2.5 px-2.5 max-lg:h-11")}
           >
             <Icon name={item.icon} />
             <span className={collapsed ? "sr-only" : undefined}>{item.label}</span>
@@ -155,7 +177,7 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
               return (
                 <li key={project.id}>
                   <a href={`/projects/${project.id}`} aria-current={current ? "page" : undefined} title={project.source.name} className={cn(row, "group h-[34px] gap-2 px-2.5 max-lg:h-11")}>
-                    <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", current ? "bg-primary" : "bg-success")} />
+                    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
                     <span className="truncate">{project.source.name}</span>
                   </a>
                 </li>
@@ -165,9 +187,8 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
         </section>
       )}
       <div className={cn("mt-auto flex w-full flex-col gap-2.5 pt-6", collapsed && "items-center")}>
-        {collapsed && control}
         {!collapsed && credits && (
-          <div className="rounded-md border border-solid border-border-soft bg-surface px-3 py-2.5">
+          <a href="/usage" aria-label={`Creation credits: ${credits.remaining} of ${credits.limit} left. View usage`} className="block rounded-md border border-solid border-border-soft bg-surface px-3 py-2.5 no-underline outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] hover:border-border-hover focus-visible:ring-2 focus-visible:ring-ring">
             <div className="flex items-center justify-between text-label text-muted-foreground">
               <span className="font-medium">Creation credits</span>
               <span className="font-mono text-mono font-medium slashed-zero tabular-nums text-ink">{credits.remaining} / {credits.limit}</span>
@@ -175,22 +196,15 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
             <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-subtle" role="presentation">
               <div className="h-full rounded-full bg-primary" style={{ width: `${credits.limit ? Math.min(100, (credits.remaining / credits.limit) * 100) : 0}%` }} />
             </div>
-          </div>
+          </a>
         )}
         <div className={cn("flex items-center gap-2 py-1.5", !collapsed && "px-1")}>
           <Initials identity={account.identity} photoURL={account.photoURL} />
           {!collapsed && (
-            <>
-              <div className="min-w-0 flex-1">
-                <strong className="block truncate text-ui font-medium text-ink" title={account.identity}>{account.identity}</strong>
-                {account.email && account.email !== account.identity && <span className="block truncate text-label text-muted-foreground">{account.email}</span>}
-              </div>
-              {account.logout && (
-                <Button variant="ghost" size="icon" aria-label="Sign out" title="Sign out" disabled={account.busy} onClick={() => void account.logout?.()}>
-                  <Icon name="log-out" />
-                </Button>
-              )}
-            </>
+            <div className="min-w-0 flex-1">
+              <strong className="block truncate text-ui font-medium text-ink" title={account.identity}>{account.identity}</strong>
+              {plan && <span className="block truncate text-caption font-medium text-text-subtle">{plan}</span>}
+            </div>
           )}
         </div>
       </div>
@@ -200,7 +214,7 @@ function NavPanel({ route, projectId, recents, credits, account, collapsed, cont
 
 function Initials({ identity, photoURL }: { identity?: string; photoURL?: string }) {
   const words = (identity || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "JA").slice(0, 2)).toUpperCase();
+  const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "U").slice(0, 2)).toUpperCase();
   return (
     <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-caption font-medium text-primary">
       {initials}

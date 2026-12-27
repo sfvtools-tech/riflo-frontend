@@ -5,8 +5,8 @@ import {join} from 'node:path';
 export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitUntil,capture,sleep,commands,brandCalls,holdReads,releaseReads,getHeldReadCount,setProfile,setSaveFailure,setReadFailure,setRegression,getRegressionCalls}) {
   const edit = async (id, value) => evaluate(`(()=>{const input=document.getElementById(${JSON.stringify(id)});Object.getOwnPropertyDescriptor(input.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:input.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);
   const click = async text => evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes(${JSON.stringify(text)})).click()`);
-  // Settings and Brand Studio are separate destinations in the persistent studio sidebar.
-  const localLink = path => `document.querySelector('.sidebar nav a[href="${path}"]')`;
+  // Personal and Brand are tabs of the Settings hub inside the persistent studio shell.
+  const localLink = path => `document.querySelector('nav[aria-label="Settings sections"] a[href="${path}"]')`;
   const currentSection = async path => assert.equal(await evaluate(`${localLink(path)}?.getAttribute('aria-current')`),'page');
   // The settings frame (#main > section) and its header persist across General and Brand.
   const shellNodes = ['#main','#main > section','#main > section > header','.sidebar nav','.sidebar'];
@@ -22,8 +22,10 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
     throw Error('Settings refresh never reached its held fixture');
   };
   const checkSettingsLayout = async width => {
-    const layout = await evaluate(`(()=>{const frame=document.querySelector('#main > section'),title=frame.querySelector(':scope > header h1'),content=frame.querySelector(':scope > header + *');const rect=element=>{const r=element.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};const style=getComputedStyle(frame);return {title:rect(title),content:rect(content),frame:{...rect(frame),background:style.backgroundColor,border:style.borderTopWidth,shadow:style.boxShadow},sidebar:document.querySelector('.sidebar').checkVisibility(),links:['/settings/brand','/settings'].map(path=>{const link=document.querySelector('.sidebar nav a[href="'+path+'"]');return {visible:link.checkVisibility(),...rect(link)}}),menu:!!document.querySelector('[aria-label="Open navigation"]')?.checkVisibility()}})()`);
+    const layout = await evaluate(`(()=>{const frame=document.querySelector('#main > section'),title=frame.querySelector(':scope > header h1'),content=frame.querySelector(':scope > header + *');const rect=element=>{const r=element.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};const style=getComputedStyle(frame);return {title:rect(title),content:rect(content),frame:{...rect(frame),background:style.backgroundColor,border:style.borderTopWidth,shadow:style.boxShadow},sidebar:document.querySelector('.sidebar').checkVisibility(),links:['/settings','/settings/brand','/usage'].map(path=>{const link=document.querySelector('nav[aria-label="Settings sections"] a[href="'+path+'"]');return {visible:link.checkVisibility(),...rect(link)}}),menu:!!document.querySelector('[aria-label="Open navigation"]')?.checkVisibility()}})()`);
     assert.ok(layout.title.bottom<=layout.content.top,'Settings title sits above its content');
+    for(const link of layout.links)assert.ok(link.visible&&link.left>=layout.frame.left&&link.right<=layout.frame.right&&link.bottom<=layout.title.top,'Settings tabs sit inside the frame above the title');
+    assert.ok(layout.links.every(link=>link.top===layout.links[0].top)&&layout.links[0].right<=layout.links[1].left&&layout.links[1].right<=layout.links[2].left,'Personal, Brand and Usage tabs fit on one row in order');
     assert.ok(layout.title.top<240,`Settings title stays near the top (${width}px: ${layout.title.top})`);
     assert.equal(layout.content.left,layout.title.left,'Content starts at the same left edge as the title');
     assert.ok(layout.content.right<=layout.frame.right+0.5,'Content stays within the settings frame');
@@ -32,8 +34,6 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
     assert.equal(layout.frame.shadow,'none','The settings frame has no enclosing card shadow');
     if(width===1440) {
       assert.equal(layout.sidebar,true,'Desktop shows the persistent sidebar');
-      for(const link of layout.links)assert.ok(link.visible&&link.right<=layout.frame.left,'Settings and Brand Studio links sit in the sidebar beside the content');
-      assert.ok(layout.links[0].bottom<=layout.links[1].top,'Brand Studio precedes Settings in the vertical sidebar list');
     } else {
       assert.equal(layout.sidebar,false,'Mobile hides the sidebar');
       assert.equal(layout.menu,true,'Mobile keeps navigation reachable from the top bar');
@@ -180,11 +180,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   };
   const closeCreation = () => evaluate(`${creationDialog}.querySelector('button[aria-label="Close creation"]').click()`);
   const createAction = label => `Array.from(${creationDialog}?.querySelectorAll('footer button')??[]).find(button=>button.textContent.trim()==='Create ${label}')`;
-  const confirmChoice = async (accept, action) => {
-    await evaluate(`window.__originalConfirm=window.confirm;window.__confirmText='';window.confirm=message=>{window.__confirmText=message;return ${accept}}`);
-    try { await action(); } finally { await evaluate('window.confirm=window.__originalConfirm'); }
-    assert.ok(await evaluate('window.__confirmText.length>0'),'The destructive/leave action requires confirmation');
-  };
+  const discardDialog = `document.querySelector('dialog.confirm-dialog[open]')`;
   await navigate('/settings'); await waitFor('Appearance');
   await sleep(260);
   await evaluate(`(()=>{window.__settingsMotion=[];window.__settingsMotionNodes=[];window.__settingsNodes=${JSON.stringify(shellNodes)}.map(selector=>[selector,document.querySelector(selector)]);const animate=Element.prototype.animate;Element.prototype.animate=function(...args){window.__settingsMotion.push(this.id||this.className||this.tagName);window.__settingsMotionNodes.push(this);return animate.apply(this,args)}})()`);
@@ -194,7 +190,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   assert.equal(commands.length,themeRequests,'Appearance changes do not fetch page data');
   await noPageMotion();
   await currentSection('/settings');
-  assert.equal(await evaluate(`!!${localLink('/settings')}&&!!${localLink('/settings/brand')}`),true,'Sidebar links General settings and Brand Studio');
+  assert.equal(await evaluate(`!!${localLink('/settings')}&&!!${localLink('/settings/brand')}&&!!${localLink('/usage')}`),true,'Settings tabs link Personal, Brand and Usage');
   assert.equal(await evaluate(`document.querySelector('section[aria-labelledby=session-heading] button').textContent`),'Sign out');
   assert.equal(await evaluate(`document.querySelector('section[aria-labelledby=account-heading] a').getAttribute('rel')`),'noopener noreferrer');
   for (const width of [375,1440]) {
@@ -230,7 +226,10 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   assert.equal(commands.length,editRequests,'Typing, suggestions and language choices do not refetch page data');
   await noPageMotion();
   assert.equal(await settingsIdentity(),true,'Editing preserves the Settings shell');
-  await confirmChoice(false,()=>evaluate(`${localLink('/settings')}.click()`));
+  await evaluate(`${localLink('/settings')}.click()`);
+  await waitUntil(`!!${discardDialog}&&${discardDialog}.innerText.includes('You have unsaved edits in Brand. Leaving this page will discard them.')`,'Leaving dirty Brand asks to discard');
+  await evaluate(`[...${discardDialog}.querySelectorAll('button')].find(b=>b.textContent==='Keep editing').click()`);
+  await waitUntil(`!${discardDialog}`,'Keep editing closes the discard dialog');
   assert.equal(await evaluate('location.pathname'),'/settings/brand','Cancelled navigation retains unsaved edits');
 
   await edit('brand-writingExample','A short example in my voice.');await edit('brand-avoid','game-changing\nunlock your potential');

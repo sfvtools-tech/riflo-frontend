@@ -643,7 +643,7 @@ loadingChecks: try {
     break loadingChecks;
   }
   if (process.env.RIFLO_SMOKE_GENERATION_DEFAULTS_ONLY === '1') {
-    await (await import('./generation-defaults.mjs')).checkGenerationDefaults({command,evaluate,navigate,waitFor,waitUntil,capture,commands,holdReads,releaseReads});
+    await (await import('./generation-defaults.mjs')).checkGenerationDefaults({command,evaluate,navigate,waitFor,waitUntil,capture,sleep,commands,holdReads,releaseReads});
     break loadingChecks;
   }
   if (process.env.RIFLO_SMOKE_WRITING_BRAND_ONLY === '1') {
@@ -804,6 +804,8 @@ loadingChecks: try {
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
   await capture('loaded-usage-1440');
   await navClick('/projects');await waitFor('No projects yet');
+  // Usage is reached through the Settings hub tab.
+  await navClick('/settings');await waitFor('Appearance');
   holdReads.add('/v1/usage');
   await navClick('/usage');await sleep(150);
   assert.ok((await evaluate('document.body?.innerText ?? ""')).includes('Current period'));
@@ -1079,16 +1081,21 @@ loadingChecks: try {
     window.__header=document.querySelector('.topbar');
     const{firebaseAuth}=await import('/src/shared/auth/firebase.ts');
     window.__authUser=firebaseAuth().currentUser;
-    document.querySelector('nav[aria-label="Main navigation"] a[href="/usage"]').click();
+    document.querySelector('nav[aria-label="Main navigation"] a[href="/settings"]').click();
   })()`);
+  await waitFor('Appearance');
+  assert.equal(await evaluate(`document.activeElement.id`),'main','Hub navigation focuses content');
+  // Usage is a tab of the Settings hub.
+  await evaluate(`document.querySelector('nav[aria-label="Settings sections"] a[href="/usage"]').click()`);
   await waitFor('Current period');
   assert.equal(await evaluate(`(async()=>{
     const{firebaseAuth}=await import('/src/shared/auth/firebase.ts');
     return window.__rail===document.querySelector('.sidebar')
       &&window.__header===document.querySelector('.topbar')
       &&window.__authUser===firebaseAuth().currentUser
-      &&document.activeElement.id==='main'
-      &&document.querySelector('nav a[aria-current="page"]').getAttribute('href')==='/usage';
+      &&!!document.activeElement.closest('#main')
+      &&document.querySelector('nav[aria-label="Main navigation"] a[aria-current="page"]').getAttribute('href')==='/settings'
+      &&document.querySelector('nav[aria-label="Settings sections"] a[aria-current="page"]').getAttribute('href')==='/usage';
   })()`),true,'Navigation must retain the shell and signed-in user');
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
   await evaluate(`document.querySelector('nav[aria-label="Main navigation"] a[href="/connections"]').click()`);

@@ -1,7 +1,7 @@
 import { CircleAlert, RotateCcw } from "lucide-react";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { FloatingStatusPill, StepTracker, systemActionClass } from "../../shared/ui/Patterns";
+import { AccessBanner, FloatingStatusPill, StepTracker, systemActionClass } from "../../shared/ui/Patterns";
 import { Icon } from "../../shared/ui/Icon";
 import { Sheets } from "../../shared/ui/Sheets";
 import { CreationOptions, CreationControlsSummary } from './GenerationControls';
@@ -552,10 +552,7 @@ export function GenerationPanel({
     <div ref={motion} className={`project-workspace${empty ? " project-generation-empty" : ""}`}>
       {loaded && chooser}
       {createMount && !loaded && createPortal(<span className="skeleton skeleton-button" aria-hidden="true" />, createMount)}
-      {!temporary && checked && access && <div className="generation-access-notice" role="status">
-        <div><strong>{access.title}</strong><p>{access.detail}</p></div>
-        <Button asChild variant="outline" size="sm"><a href="/usage">View access details</a></Button>
-      </div>}
+      {!temporary && checked && access && <AccessBanner className="mb-6">{access.banner}</AccessBanner>}
       {error && (!temporary || !observationRetrying) && (
         <div className="inline-notice" role="alert">
           <p>{error}</p>

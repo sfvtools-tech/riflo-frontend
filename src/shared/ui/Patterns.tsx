@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon, type IconName } from "./Icon";
+import { Brand } from "./Brand";
 import { Button, tapArea } from "@/components/ui/button";
 
 // Figma 03 Riflo Patterns. Phase 4 wires these into the project workspace.
@@ -140,7 +141,7 @@ export function PageHeader({ title, subtitle, action }: { title: ReactNode; subt
 export const systemActionClass = `h-[46px] w-full rounded-md text-body md:h-[38px] md:w-auto md:rounded-sm md:px-[18px] md:text-body-sm ${tapArea}`;
 
 /** Figma system state (404, account/load errors, ErrorBoundary): icon tile, title, copy, primary + optional outline. */
-export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "cloud-alert", tone = "neutral", actions, heading: Heading = "h2", alert = true }: {
+export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "cloud-alert", tone = "neutral", actions, heading: Heading = "h2", alert = true, className }: {
   title: string;
   detail: ReactNode;
   onRetry?: () => void;
@@ -151,9 +152,10 @@ export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "c
   actions?: ReactNode;
   heading?: "h1" | "h2";
   alert?: boolean;
+  className?: string;
 }) {
   return (
-    <section role={alert ? "alert" : undefined} className="mx-auto flex w-full flex-col items-center py-20 text-center">
+    <section role={alert ? "alert" : undefined} className={cn("mx-auto flex w-full flex-col items-center py-20 text-center", className)}>
       <span className={cn("grid size-[52px] place-items-center rounded-md border border-solid md:size-16", tone === "error" ? "border-destructive-border bg-destructive-bg text-destructive" : "border-border-soft bg-subtle text-muted-foreground")}>
         <Icon name={icon} size={24} className="md:size-7" />
       </span>
@@ -164,6 +166,31 @@ export function LoadErrorState({ title, detail, onRetry, busy = false, icon = "c
         {actions}
       </div>
     </section>
+  );
+}
+
+/** Figma 298:6589 (desktop row) / 491:1080 (mobile card): blocked-access notice linking to the plan. */
+export function AccessBanner({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div role="status" className={cn("flex flex-col items-start gap-2 rounded-lg border border-solid border-warning-border bg-warning-bg px-3.5 py-3 md:min-h-[46px] md:flex-row md:items-center md:gap-4 md:rounded-md md:px-[18px]", className)}>
+      <p className="m-0 flex min-w-0 flex-1 items-start gap-2 text-ui text-ink md:items-center md:gap-2.5 md:text-body-sm md:font-medium">
+        <Icon name="circle-alert" size={16} className="mt-0.5 shrink-0 text-warning md:mt-0" />
+        {children}
+      </p>
+      <a href="/usage" className={cn(tapArea, "shrink-0 rounded-sm border border-solid border-warning-border bg-surface px-3 py-1.5 text-label font-medium text-warning no-underline outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-0 md:bg-transparent md:p-0 md:text-body-sm md:hover:underline")}>View plan</a>
+    </div>
+  );
+}
+
+/** Bare system page (404, account load error, ErrorBoundary): wordmark top-left, state centred, no shell. */
+export function StandalonePage({ children }: { children: ReactNode }) {
+  return (
+    <main id="main" className="flex min-h-svh flex-col">
+      <a href="/projects" aria-label="Riflo projects" className="flex h-14 items-center self-start px-5 no-underline md:absolute md:top-5 md:left-10 md:h-11 md:p-0">
+        <Brand className="text-[22px] md:text-[20px]" />
+      </a>
+      <div className="flex flex-1 items-center justify-center px-7 pb-14 md:pb-0">{children}</div>
+    </main>
   );
 }
 

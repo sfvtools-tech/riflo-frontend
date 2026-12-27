@@ -28,7 +28,8 @@ export async function checkMotion({command,evaluate,waitUntil,releaseReads,holdR
   await media('no-preference');
   // Prime this snapshot immediately: the preceding full fixture flow can outlive the cache TTL.
   await navigate('/usage');await waitUntil(`document.querySelector('#main div[aria-busy]:has(> header h1)')?.getAttribute('aria-busy')==='false'&&document.body.innerText.includes('Current period')`,'fresh usage snapshot');await sleep(240);
-  await navigate('/settings');await sleep(240);
+  // Usage is a Settings hub tab; Connections is the neighbouring route for route-level motion.
+  await navigate('/connections');await sleep(240);
   await evaluate(`window.__rail=document.querySelector('.sidebar');window.__railRect=JSON.stringify(window.__rail.getBoundingClientRect());window.__main=document.querySelector('#main');window.__motion=[]`);
   holdReads.add('/v1/usage');
   await navigate('/usage');await sleep(260);
@@ -42,10 +43,11 @@ export async function checkMotion({command,evaluate,waitUntil,releaseReads,holdR
   const routeFrames=evidence.cached[0].frames;
   assert.ok(routeFrames.some(frame=>Number(frame.opacity)>.65&&Number(frame.opacity)<1),'route has actual intermediate frames');
   await evaluate('window.__motion=[]');
-  await navigate('/settings');await sleep(25);await navigate('/usage');await sleep(25);await navigate('/settings');await sleep(260);
+  await navigate('/connections');await sleep(25);await navigate('/usage');await sleep(25);await navigate('/connections');await sleep(260);
   evidence.rapidRoutes=await evaluate('window.__motion');
   assert.ok(evidence.rapidRoutes.some(row=>row.end==='cancelled'),'rapid route cancels old entrance');
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('#main')).opacity==='1'&&getComputedStyle(document.querySelector('#main')).transform==='none'&&location.pathname==='/settings'`),true);
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('#main')).opacity==='1'&&getComputedStyle(document.querySelector('#main')).transform==='none'&&location.pathname==='/connections'`),true);
+  await navigate('/settings');await sleep(260);
   const screenshot=async name=>{const frame=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,name+'.png'),Buffer.from(frame.data,'base64'));};
   const choose=value=>evaluate(`document.querySelector('input[name=appearance][value=${value}]').click()`);
   await choose('light');await sleep(260);

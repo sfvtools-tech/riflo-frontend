@@ -164,7 +164,7 @@ export function BrandSettings({ api }: { api: StudioApi }) {
       saveOperation.current = null;
     };
   }, [api, retry]);
-  useUnsavedGuard(dirty, "Leave without saving your brand changes?");
+  useUnsavedGuard(dirty, "You have unsaved edits in Brand. Leaving this page will discard them.");
   // The save bar is sticky, so a failure banner at the top can be off-screen; bring it into view.
   useEffect(() => { if (saveError) document.getElementById("brand-save-error")?.scrollIntoView({ block: "nearest" }); }, [saveError]);
   const set = (field: keyof BrandProfile, value: string) => { setDraft(current => ({ ...current, [field]: value })); setNotice(""); setSaveError(""); };
@@ -377,6 +377,6 @@ export function BrandSettings({ api }: { api: StudioApi }) {
       </form>
       </div>}
     </>}
-    <ConfirmDialog open={confirmClear} title="Clear brand preferences?" description="This clears your writing and brand details. Existing content won't change." confirmLabel="Clear preferences" destructive onConfirm={clearPreferences} onCancel={() => setConfirmClear(false)} />
+    <ConfirmDialog open={confirmClear} title="Clear brand preferences?" description="This clears your writing and brand details. Existing content won't change." confirmLabel="Clear preferences" cancelLabel="Cancel" destructive onConfirm={clearPreferences} onCancel={() => setConfirmClear(false)} />
   </div>;
 }

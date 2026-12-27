@@ -127,7 +127,7 @@ export async function checkProjects({command,evaluate,navigate,reloadDocument,wa
   const rawYoutube='https://youtu.be/abcdefghijk?si=Exact_CASE&t=17';
   const youtubeRegressionStart=regressionCalls.length;
   setRegression({id:'projects_raw_youtube',import:true,replies:['malformed',[422,'youtube_video_unavailable'],'lost']});
-  await navigate('/projects');await click('New project');await evaluate(`document.querySelector('input[value=youtube]').click()`);await fill(rawYoutube);await click('Create project');await waitFor(uncertainCopy);
+  await navigate('/projects');await click('New project');await waitUntil(`!!document.querySelector('input[value=youtube]')`,'import source choices');await evaluate(`document.querySelector('input[value=youtube]').click()`);await fill(rawYoutube);await click('Create project');await waitFor(uncertainCopy);
   const rawSaved=await evaluate(`JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find(key=>key.startsWith('riflo:import:'))))`);
   assert.equal(rawSaved.submittedURL,rawYoutube);assert.deepEqual(rawSaved.input,{source:'youtube',url:rawYoutube});
   await reloadDocument();await click('Check import status');await waitFor(uncertainCopy);

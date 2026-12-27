@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-export async function checkGenerationDefaults({command,evaluate,navigate,waitFor,waitUntil,capture,commands,holdReads,releaseReads}) {
+export async function checkGenerationDefaults({command,evaluate,navigate,waitFor,waitUntil,capture,sleep,commands,holdReads,releaseReads}) {
   const loadingGeometry=[];
   for(const theme of ['light','dark']) for(const width of [375,600,601,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width<601});
@@ -34,25 +34,33 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
   assert.equal(await evaluate(`document.getElementById('defaults-x_posts-numbering-hint').textContent`),'Choose before creating a thread');
   await evaluate(`(()=>{const input=document.getElementById('defaults-x_posts-maxPosts');input.value='';input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await waitUntil(`Boolean(document.getElementById('defaults-x_posts-maxPosts-hint'))`,'Clearing count restores helper');
-  // Settings and Brand Studio are separate destinations in the persistent sidebar, visible at desktop width.
+  // Personal and Brand are tabs of the Settings hub, inside the persistent studio shell.
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
-  const link=path=>`(()=>{const a=document.querySelector('.sidebar nav a[href="${path}"]');if(!a.checkVisibility())throw Error('sidebar link hidden');return a})()`;
-  await evaluate(`window.__settingsSidebar=document.querySelector('.sidebar');window.__confirmCalls=[];window.confirm=message=>{window.__confirmCalls.push(message);return false};document.getElementById('defaults-blogs-length').closest('details').open=true;(()=>{const input=document.getElementById('defaults-blogs-length');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(input,'long');input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  const link=path=>`(()=>{const a=document.querySelector('nav[aria-label="Settings sections"] a[href="${path}"]');if(!a.checkVisibility())throw Error('settings tab hidden');return a})()`;
+  const discard=`document.querySelector('dialog.confirm-dialog[open]')`;
+  const discardAction=label=>`[...${discard}.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(label)}).click()`;
+  await evaluate(`window.__settingsSidebar=document.querySelector('.sidebar');document.getElementById('defaults-blogs-length').closest('details').open=true;(()=>{const input=document.getElementById('defaults-blogs-length');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(input,'long');input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await waitUntil(`Array.from(document.querySelectorAll('button')).some(button=>button.textContent==='Save defaults'&&!button.disabled)`,'Changed defaults are dirty');
   await evaluate(`${link('/settings/brand')}.click()`);
+  await waitUntil(`!!${discard}`,'Dirty navigation opens the discard dialog');
+  assert.equal(await evaluate(`${discard}.innerText.includes('Discard unsaved changes?')&&${discard}.innerText.includes('You have unsaved edits in Generation defaults. Leaving this page will discard them.')`),true,'Shared discard dialog copy');
+  await evaluate(discardAction('Keep editing'));
+  await waitUntil(`!${discard}`,'Keep editing closes the dialog');
   assert.equal(await evaluate('location.pathname'),'/settings','Cancelled internal link keeps General open');
   assert.equal(await evaluate(`document.getElementById('defaults-blogs-length').value`),'long','Cancelled navigation retains the unsaved choice');
-  assert.deepEqual(await evaluate('window.__confirmCalls'),['Leave without saving your generation defaults?']);
-  await evaluate(`${link('/settings')}.click()`);
-  assert.equal(await evaluate('window.__confirmCalls.length'),1,'Same-page link does not prompt');
-  await evaluate(`window.confirm=message=>{window.__confirmCalls.push(message);return true};${link('/settings/brand')}.click()`);
+  await evaluate(`${link('/settings')}.click()`);await sleep(100);
+  assert.equal(await evaluate(`!${discard}`),true,'Same-page link does not prompt');
+  await evaluate(`${link('/settings/brand')}.click()`);
+  await waitUntil(`!!${discard}`,'Dirty navigation prompts again');
+  await evaluate(discardAction('Discard changes'));
   await waitFor('Brand or creator name');
   assert.equal(await evaluate('location.pathname'),'/settings/brand','Confirmed internal link navigates');
   assert.equal(await evaluate(`document.querySelector('.sidebar')===window.__settingsSidebar`),true,'Navigation used the existing studio shell');
   await evaluate(`${link('/settings')}.click()`);
   await waitUntil(`document.getElementById('defaults-blogs-length')?.value === 'short'`,'Re-entry reads saved values');
-  await evaluate(`window.confirm=()=>{throw Error('Clean defaults must not prompt')};${link('/settings/brand')}.click()`);
+  await evaluate(`${link('/settings/brand')}.click()`);
   await waitFor('Brand or creator name');
+  assert.equal(await evaluate(`!${discard}`),true,'Clean defaults do not prompt');
   assert.equal(await evaluate('location.pathname'),'/settings/brand','Clean defaults do not block navigation');
   assert.equal(commands.filter(call=>call==='PUT /v1/generation-defaults').length,0,'Navigation never saves implicitly');
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'generation-defaults-navigation.json'),JSON.stringify({cancelPreservesDraft:true,confirmNavigates:true,samePageDoesNotPrompt:true,cleanNavigation:true,persistentShell:true,implicitWrites:0,missingThreadPlaceholders:missingFields},null,2));
