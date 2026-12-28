@@ -74,14 +74,15 @@ export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; conten
     <SkeletonBlock className="h-[34px] w-[86px] shrink-0 rounded-sm" />
   </div>;
   return (
-    <div role="status" aria-label={`Loading ${kind}`} className={cn("w-full", kind === "usage" ? "max-w-[860px]" : "max-w-[760px]")}>
+    <div role="status" aria-label={`Loading ${kind}`} className={cn("w-full", kind === "usage" ? "max-w-[920px]" : "max-w-[760px]")}>
       <div aria-hidden="true" className={cn("flex flex-col", kind === "usage" ? "gap-3.5 md:gap-5" : "gap-2.5")}>
-        {!contentOnly && <div className="mb-2 flex flex-col gap-2.5"><SkeletonBlock kind="heading" className="h-7 w-32" /><SkeletonBlock className="w-60" /></div>}
+        {!contentOnly && <div className="mb-2 flex flex-col gap-2.5"><SkeletonBlock kind="heading" className="h-7 w-32" />{kind !== "usage" && <SkeletonBlock className="w-60" />}</div>}
         {kind === "usage" ? <>
-          <div className="flex flex-col gap-2.5 rounded-md border border-solid border-border-soft bg-surface p-4 md:px-6 md:py-5"><SkeletonBlock className="w-36" /><SkeletonBlock className="w-52" /></div>
+          {/* Figma 273:7357 (desktop) / 505:1584 (mobile). */}
+          <div className="flex flex-col justify-center gap-2.5 rounded-lg border border-solid border-border-soft bg-surface p-4 max-md:h-[72px] md:rounded-md md:px-6 md:py-5"><SkeletonBlock className="h-4 w-[150px] md:w-[164px]" /><SkeletonBlock className="h-3 w-[110px] md:w-[138px]" /></div>
           <div className="grid gap-3.5 sm:grid-cols-2 md:gap-6">{[0, 1].map(i => <div key={i} className="flex flex-col gap-3 rounded-lg border border-solid border-border-soft bg-surface p-4 md:gap-[18px] md:px-6 md:py-[22px]">
-            <div className="flex justify-between"><SkeletonBlock className="w-28" /><SkeletonBlock className="w-14" /></div>
-            <SkeletonBlock className="h-[30px] w-[156px] rounded-sm" /><SkeletonBlock className="h-[7px] rounded-full md:h-[9px]" /><SkeletonBlock className="w-40" />
+            <div className="flex justify-between"><SkeletonBlock className="h-3.5 w-[120px] md:w-[118px]" /><SkeletonBlock className="h-3 w-[60px] max-md:hidden" /></div>
+            <SkeletonBlock className="h-7 w-[104px] rounded-sm md:h-[30px] md:w-[156px]" /><SkeletonBlock className="h-[7px] rounded-full md:h-[9px]" /><SkeletonBlock className="h-3 w-[168px] md:w-[216px]" />
           </div>)}</div>
         </> : <>
           <SkeletonBlock className="w-24" />{row(0)}

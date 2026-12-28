@@ -128,9 +128,9 @@ export function StepTracker({ current }: { current: number }) {
 }
 
 /** Page title row shared by Settings, Brand, Usage and Connections. */
-export function PageHeader({ title, subtitle, action, titleClassName }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; titleClassName?: string }) {
+export function PageHeader({ title, subtitle, action, titleClassName, className }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; titleClassName?: string; className?: string }) {
   return (
-    <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+    <header className={cn("mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3", className)}>
       <div className="min-w-0">
         <h1 className={cn("m-0 font-sans text-page font-semibold text-ink", titleClassName)}>{title}</h1>
         {subtitle && <p className="mt-1 mb-0 text-ui text-muted-foreground">{subtitle}</p>}

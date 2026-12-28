@@ -5,6 +5,19 @@ export function formatDate(value: string) {
   return localDateFormat.format(new Date(value));
 }
 
+const localShortDateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+/** "Dec 18" */
+export function formatShortDate(value: string) {
+  return localShortDateFormat.format(new Date(value));
+}
+
+/** "Dec 18 - Dec 30, 2026"; both years only when they differ. */
+export function formatDateRange(start: string, end: string) {
+  const sameYear = new Date(start).getFullYear() === new Date(end).getFullYear();
+  return `${sameYear ? formatShortDate(start) : formatDate(start)} - ${formatDate(end)}`;
+}
+
 export function formatDateTime(value: string) {
   return localDateTimeFormat.format(new Date(value));
 }

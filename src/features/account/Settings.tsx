@@ -25,7 +25,7 @@ export function SettingsFrame({ section, notice, children }: { section: Settings
     if (previous.current !== section) content.current?.focus({ preventScroll: true });
     previous.current = section;
   }, [section, content]);
-  return <section ref={content} tabIndex={-1} aria-label={section === "general" ? "General settings" : section === "brand" ? "Brand settings" : "Usage"} className={cn("w-full outline-none", section === "general" ? "max-w-[760px]" : section === "brand" ? "max-w-[1080px]" : "max-w-[860px]")}>
+  return <section ref={content} tabIndex={-1} aria-label={section === "general" ? "General settings" : section === "brand" ? "Brand settings" : "Usage"} className={cn("w-full outline-none", section === "general" ? "max-w-[760px]" : section === "brand" ? "max-w-[1080px]" : "max-w-[920px]")}>
     <nav aria-label="Settings sections" className="mb-6 flex gap-1 border-0 border-b border-solid border-border-soft">
       {sections.map(item => <a
         key={item.key}

@@ -1105,7 +1105,7 @@ loadingChecks: try {
   assert.equal(await evaluate(`window.__rail===document.querySelector('.sidebar')`),true,'Back navigation retains the shell');
   await evaluate('history.forward()');await waitUntil(`!!${connectionsDisconnect}`,'forward to connections');
   assert.equal(await evaluate(`window.__rail===document.querySelector('.sidebar')`),true,'Forward navigation retains the shell');
-  failUsage=true;await navigate('/usage');await waitFor("Couldn't load your usage");await click('Try again');await waitFor('Current period');await waitFor('2m 5s');await waitFor('56m 55s');
+  failUsage=true;await navigate('/usage');await waitFor("Couldn't load your usage");await click('Try again');await waitFor('Current period');await waitFor('2 min used');await waitFor('56 min');
   assert.equal(await evaluate(`document.querySelectorAll('[role=group][aria-label="Allowance breakdown"] article').length`),7);
   for(const width of [375,768,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});

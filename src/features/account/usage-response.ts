@@ -1,4 +1,3 @@
-import { formatDuration } from "../../shared/lib/format.ts";
 import { isDate, isKey, isNonNegativeInt, isNonNegativeNumber, isOneOf, isRecord } from "../../shared/lib/validate.ts";
 import type { RetryAllowance, StudioApi } from "../../shared/api/client.ts";
 import { readLifecycle, type Lifecycle } from "./lifecycle-response.ts";
@@ -85,7 +84,8 @@ export function readUsage(value: unknown): Usage {
   return value as Usage;
 }
 export function allowanceAmount(key: string, value: number): string {
-  return key === "sourceSeconds" ? formatDuration(value) : value.toLocaleString();
+  // Source video is always whole minutes ("120 min"); floor so remaining time is never overstated.
+  return key === "sourceSeconds" ? `${Math.floor(Math.max(0, value) / 60).toLocaleString()} min` : value.toLocaleString();
 }
 function exactDuration(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
