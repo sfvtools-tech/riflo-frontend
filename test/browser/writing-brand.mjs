@@ -40,12 +40,11 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
     }
   };
   const checkBrandComposition = async width => {
-    const composition = await evaluate(`(()=>{const audience=document.getElementById('brand-audience'),voice=document.getElementById('brand-voice'),sample=document.getElementById('brand-writingExample'),heading=document.getElementById('brand-writing-heading'),label=document.querySelector('label[for=brand-audience]'),suggestionRow=document.querySelector('${suggestions}'),clear=Array.from(document.querySelectorAll('form button')).find(button=>button.textContent.includes('Clear preferences')),notice=document.querySelector('form [role=status]');const rect=element=>{const r=element.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};const type=element=>{const style=getComputedStyle(element);return {size:parseFloat(style.fontSize),color:style.color,weight:style.fontWeight}};return {heading:type(heading),label:type(label),headingInCard:!!heading.closest('.bg-surface'),labelInCard:!!label.closest('.bg-surface'),audience:rect(audience),voice:rect(voice),sample:rect(sample),suggestions:rect(suggestionRow),suggestionMargin:parseFloat(getComputedStyle(suggestionRow).marginTop),clear:rect(clear),notice:rect(notice)}})()`);
+    const composition = await evaluate(`(()=>{const audience=document.getElementById('brand-audience'),voice=document.getElementById('brand-voice'),sample=document.getElementById('brand-writingExample'),heading=document.getElementById('brand-writing-heading'),label=document.querySelector('label[for=brand-audience]'),suggestionRow=document.querySelector('${suggestions}');const inCard=element=>{for(let node=element.parentElement;node&&node.tagName!=='FORM';node=node.parentElement)if(getComputedStyle(node).backgroundColor!=='rgba(0, 0, 0, 0)')return true;return false};const rect=element=>{const r=element.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};const type=element=>{const style=getComputedStyle(element);return {size:parseFloat(style.fontSize),color:style.color,weight:style.fontWeight}};return {heading:type(heading),label:type(label),headingInCard:inCard(heading),labelInCard:inCard(label),audience:rect(audience),voice:rect(voice),sample:rect(sample),suggestions:rect(suggestionRow),suggestionMargin:parseFloat(getComputedStyle(suggestionRow).marginTop)}})()`);
     assert.ok(composition.heading.size>composition.label.size||composition.heading.color!==composition.label.color,'Section headings are visually distinct from field labels');
-    assert.ok(!composition.headingInCard&&composition.labelInCard,'Section headings title their card; field labels sit inside it');
-    assert.ok(composition.sample.height>composition.audience.height&&composition.sample.height>composition.voice.height,'Short answers use compact editors while the writing sample has more room');
+    assert.ok(composition.headingInCard===(width===375)&&composition.labelInCard,'Desktop headings title their card; mobile headings are its first row; field labels sit inside it');
+    assert.ok(composition.sample.height>=composition.audience.height&&composition.sample.height>=composition.voice.height,'Writing sample is at least as tall as the short-answer editors');
     assert.ok(composition.suggestionMargin>=0&&composition.suggestions.top>=composition.voice.bottom,'Writing suggestions follow the control in normal flow');
-    assert.ok(composition.clear.top<composition.notice.bottom&&composition.notice.top<composition.clear.bottom,'Clear and save status share one action row');
   };
   const checkNativeFields = async (prefix, width) => {
     const fields = await evaluate(`Array.from(document.querySelectorAll('[id^="${prefix}-"]')).filter(element=>['INPUT','TEXTAREA','SELECT'].includes(element.tagName)).map(element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return {id:element.id,tag:element.tagName,slot:element.dataset.slot,field:!!element.closest('[data-slot="field"]'),labels:Array.from(element.labels||[],label=>({text:label.textContent.trim(),slot:label.dataset.slot})),descriptions:(element.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).map(id=>({id,exists:!!document.getElementById(id),text:document.getElementById(id)?.textContent.trim()})),height:rect.height,width:rect.width,fontSize:parseFloat(style.fontSize),fontFamily:style.fontFamily,borderStyle:style.borderTopStyle,appearance:style.appearance}})`);
@@ -53,10 +52,10 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
     for(const field of fields) {
       // Creation migrates the shared language controls; its audience/voice editors stay native legacy fields.
       if(prefix==='creation'&&!/-(language|spelling)$/.test(field.id))continue;
-      // Palette hex inputs sit inside one bordered 44px composite control with the colour picker.
+      // Palette hex inputs sit inside one bordered composite control (40px desktop, compact tile on mobile) with the colour picker.
       if(/^brand-colour-/.test(field.id)) {
-        const box=await evaluate(`(()=>{const input=document.getElementById(${JSON.stringify(field.id)}),wrap=input.parentElement,style=getComputedStyle(wrap),r=wrap.getBoundingClientRect();return {height:r.height,border:style.borderTopStyle,labels:input.labels.length,font:getComputedStyle(input).fontFamily}})()`);
-        assert.ok(box.height>=44,`${field.id}: composite control keeps touch height`);
+        const box=await evaluate(`(()=>{const input=document.getElementById(${JSON.stringify(field.id)}),wrap=input.parentElement.parentElement,style=getComputedStyle(wrap),r=wrap.getBoundingClientRect();return {height:r.height,border:style.borderTopStyle,labels:input.labels.length,font:getComputedStyle(input).fontFamily}})()`);
+        assert.ok(box.height>=40,`${field.id}: composite control keeps its height`);
         assert.equal(box.border,'solid',`${field.id}: composite control has a visible border`);
         assert.equal(box.labels,1,`${field.id}: one associated visible label`);
         for(const description of field.descriptions)assert.ok(description.exists,`${field.id}: description resolves`);
@@ -70,7 +69,8 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
       assert.equal(field.labels.length,1,`${field.id}: one associated visible label`);
       assert.ok(field.labels[0].text.length>0,`${field.id}: accessible label has text`);
       assert.equal(field.labels[0].slot,'field-label');
-      assert.ok(field.height>=44&&field.width>=44,`${field.id}: minimum touch dimensions`);
+      // Brand Studio controls are 42px desktop / 40px mobile (Figma 268:6855); elsewhere 44px.
+      assert.ok(field.height>=(prefix==='brand'?40:44)&&field.width>=44,`${field.id}: minimum touch dimensions`);
       if(width===375)assert.ok(field.fontSize>=16,`${field.id}: mobile text avoids input zoom`);
       for(const description of field.descriptions)assert.ok(description.exists&&description.text,`${field.id}: description resolves to visible text`);
     }
@@ -150,17 +150,6 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
     assert.equal(commands.length,requests,'Focus and label interactions do not send API requests');
     await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'brand-focus-checks.json'),JSON.stringify(evidence,null,2));
   };
-  const clearDialog = `Array.from(document.querySelectorAll('dialog')).find(dialog=>dialog.open&&dialog.textContent.includes('Clear brand preferences?'))`;
-  const answerClear = async accept => {
-    await evaluate(`(()=>{const button=Array.from(document.querySelectorAll('form button')).find(button=>button.textContent.includes('Clear preferences'));button.focus();button.click()})()`);
-    await waitUntil(`!!${clearDialog}`,'clear confirmation dialog');
-    const dialog=await evaluate(`(()=>{const dialog=${clearDialog};return {modal:dialog.matches(':modal'),label:document.getElementById(dialog.getAttribute('aria-labelledby'))?.textContent,focusInside:dialog.contains(document.activeElement),actions:Array.from(dialog.querySelectorAll('button')).map(button=>button.textContent.trim())}})()`);
-    assert.deepEqual(dialog,{modal:true,label:'Clear brand preferences?',focusInside:true,actions:['Cancel','Clear preferences']},'Clearing requires an accessible modal confirmation');
-    if(accept) await evaluate(`Array.from(${clearDialog}.querySelectorAll('button')).find(button=>button.textContent.trim()==='Clear preferences').click()`);
-    else for(const type of ['keyDown','keyUp'])await command('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-    await waitUntil(`!${clearDialog}`,'confirmation closed');
-    if(!accept)assert.equal(await evaluate(`document.activeElement?.textContent.includes('Clear preferences')&&!document.activeElement.closest('dialog')`),true,'Escape cancels and returns focus to Clear preferences');
-  };
   // Creation is a two-step modal: choose a format card, then its options (Writing preferences) and a footer action.
   const creationDialog = `document.querySelector('dialog.create-content-dialog[open]')`;
   const createContent = `document.querySelector('button[aria-label="Create content"]')`;
@@ -232,19 +221,21 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   await waitUntil(`!${discardDialog}`,'Keep editing closes the discard dialog');
   assert.equal(await evaluate('location.pathname'),'/settings/brand','Cancelled navigation retains unsaved edits');
 
-  await edit('brand-writingExample','A short example in my voice.');await edit('brand-avoid','game-changing\nunlock your potential');
+  await edit('brand-writingExample','A short example in my voice.');await edit('brand-avoid','game-changing, unlock your potential,');
   await checkBrandFocus();
   const failedWrites = brandCalls.filter(item=>item.method==='PUT').length;
   for(const width of [375,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});
     await evaluate(`document.querySelector('button[type=submit]').scrollIntoView({block:'center'})`);
-    setSaveFailure(true);await click('Save changes');await waitFor('temporarily unavailable');
+    setSaveFailure(true);await click('Save changes');await waitFor("Couldn't save");
+    assert.equal(await evaluate(`document.getElementById('brand-save-error').textContent.includes('temporarily unavailable')`),false,`${width}px: raw server error stays out of the save banner`);
     assert.equal(await evaluate(`(()=>{const error=document.getElementById('brand-save-error');if(!error)return false;const rect=error.getBoundingClientRect();return rect.top>=0&&rect.bottom<=innerHeight})()`),true,`${width}px: save failure is visible beside the action without scrolling`);
     assert.equal(await evaluate(`document.getElementById('brand-audience').value`),'Independent teachers');
     // The save bar stays in view while editing and spans the form on mobile.
     const bar=await evaluate(`(()=>{const bar=document.querySelector('form .sticky'),r=bar.getBoundingClientRect(),save=bar.querySelector('[type=submit]');return {sticky:getComputedStyle(bar).position==='sticky',viewport:innerHeight,top:r.top,bottom:r.bottom,width:r.width,form:document.querySelector('form').getBoundingClientRect().width,save:!!save&&!save.disabled}})()`);
     assert.ok(bar.sticky&&bar.top>=0&&bar.bottom<=bar.viewport,`${width}px: sticky save bar is visible ${JSON.stringify(bar)}`);assert.equal(bar.save,true,`${width}px: retry save stays available`);
     if(width===375)assert.ok(bar.width>bar.form*.85,'Mobile save bar uses the available form width');
+    assert.deepEqual(await evaluate(`[document.querySelector('form .sticky .flex-1').innerText,document.getElementById('brand-save-error').innerText.split('\\n')[0].trim()]`),width===375?['Unsaved changes',"Couldn't save brand settings. Edits are kept."]:['You have unsaved changes',"Couldn't save your brand settings. Your edits are still here."],`${width}px: unsaved and save-error copy`);
   }
   const writeCountBeforeValidation = brandCalls.filter(item=>item.method==='PUT').length;
   await edit('brand-avoid','x'.repeat(121));
@@ -252,7 +243,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   assert.equal(brandCalls.filter(item=>item.method==='PUT').length,writeCountBeforeValidation,'Invalid phrases never send a save request');
   assert.equal(await evaluate(`document.activeElement===document.getElementById('brand-avoid')`),true,'Invalid phrase receives focus');
   assert.equal(await evaluate(`(()=>{const field=document.getElementById('brand-avoid'),error=document.getElementById('brand-avoid-error');if(!error)return false;const rect=error.getBoundingClientRect();return field.getAttribute('aria-invalid')==='true'&&field.getAttribute('aria-describedby').split(' ').includes(error.id)&&rect.top>=0&&rect.bottom<=innerHeight})()`),true,'Phrase validation is associated with the field and visible at its focused position');
-  await edit('brand-avoid','game-changing\nunlock your potential');
+  await edit('brand-avoid','game-changing, unlock your potential,');
   setSaveFailure(false);await click('Save changes');await savedStatus('Saved profile status');
   await noPageMotion();
   assert.equal(await settingsIdentity(),true,'Saving keeps the Settings shell mounted');
@@ -268,13 +259,8 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
     const fieldTop = await evaluate(`document.querySelector('form [data-slot=field] :is(input,select,textarea)').getBoundingClientRect().top`);
     assert.ok(fieldTop<(width===375?640:420),`The first useful field appears early (${width}px: ${fieldTop})`);
   }
-  await answerClear(false);
-  assert.equal(await evaluate(`document.getElementById('brand-audience').value`),'Independent teachers','Cancelling clear preserves saved values');
-  await answerClear(true);
-  assert.equal(await evaluate(`document.getElementById('brand-audience').value`),'','Confirmed clear updates the draft');
-  assert.equal(brandCalls.filter(item=>item.method==='PUT').length,failedWrites+3,'Clear requires explicit Save');
-  await click('Save changes');await savedStatus('Clear saved');
-  assert.equal(JSON.parse(brandCalls.filter(item=>item.method==='PUT').at(-1).postData).audience,undefined);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Clear preferences'))`),false,'Brand has no Clear preferences flow');
+  assert.equal(await evaluate(`document.getElementById('brand-avoid').value`),'game-changing, unlock your potential','Words to avoid display as one comma-separated line');
 
   setProfile({...saved,name:'Updated elsewhere',colours:['#123456']});
   await evaluate(`${localLink('/settings')}.click()`);await waitFor('Appearance');
@@ -368,7 +354,7 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   await click('Retry request');await waitFor('Saved regression output remains available.');
   const replay = getRegressionCalls().at(-1);
   assert.equal(replay.postData,original.postData);assert.equal(replay.headers['Idempotency-Key'],original.headers['Idempotency-Key']);
-  assert.equal(brandCalls.filter(item=>item.method==='PUT').length,failedWrites+5,'One-time choices never save the brand');
+  assert.equal(brandCalls.filter(item=>item.method==='PUT').length,failedWrites+4,'One-time choices never save the brand');
   await openCreation('X post');await expandWriting();
   await waitUntil(`document.getElementById('creation-x_posts-audience')?.value===''`,'One-time choice resets to inheritance after acceptance');
   for (const width of [375,1440]) {

@@ -35,7 +35,7 @@ export function SettingsFrame({ section, notice, children }: { section: Settings
       >{item.label}</a>)}
     </nav>
     {notice}
-    {section === "general" ? <PageHeader title="Settings" titleClassName="max-md:text-heading-lg" /> : section === "brand" ? <PageHeader title="Brand" subtitle="Voice and visual style applied to your drafts." /> : null}
+    {section === "general" ? <PageHeader title="Settings" titleClassName="max-md:text-heading-lg" /> : section === "brand" ? <PageHeader title="Brand" subtitle="Voice and visual style applied to your drafts." titleClassName="max-md:text-heading-lg" /> : null}
     {children}
   </section>;
 }

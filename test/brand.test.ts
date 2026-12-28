@@ -6,12 +6,12 @@ import { writingBrand, loadBrand, previewPalette, readBrand, readBrandRequest, s
 test('editing a palette slot keeps saved colours beyond the three visible slots', () => {
   const saved = ['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#123456'];
   assert.deepEqual(withPaletteSlot(saved, 1, '#eeeeee'), ['#000000', '#eeeeee', '#ff0000', '#00ff00', '#0000ff', '#123456']);
-  assert.deepEqual(withPaletteSlot(['#000000'], 2, ''), ['#000000', '#f9fafb', '']);
-  assert.deepEqual(withPaletteSlot(undefined, 0, '#222222'), ['#222222', '#f9fafb', '#a78bfa']);
+  assert.deepEqual(withPaletteSlot(['#000000'], 2, ''), ['#000000', '#F8F6F2', '']);
+  assert.deepEqual(withPaletteSlot(undefined, 0, '#222222'), ['#222222', '#F8F6F2', '#E8995F']);
 });
 
 test('brand preview mirrors the rendered contrast fallbacks', () => {
-  assert.deepEqual(previewPalette(), { background: '#111827', ink: '#f9fafb', accent: '#a78bfa' });
+  assert.deepEqual(previewPalette(), { background: '#10262D', ink: '#F8F6F2', accent: '#E8995F' });
   assert.deepEqual(previewPalette(['#000000', '#ffffff', '#ffcc00']), { background: '#000000', ink: '#ffffff', accent: '#ffcc00' });
   // Low-contrast secondary and accent fall back to the legible ink.
   assert.deepEqual(previewPalette(['#111827', '#1f2937', '#111111']), { background: '#111827', ink: '#f9fafb', accent: '#f9fafb' });
