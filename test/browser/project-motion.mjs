@@ -53,12 +53,12 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
     const animations=await evaluate(`window.__motion.filter(r=>/import|dialog/.test(String(r.target)))`);
     assert.ok(animations.every(row=>row.frames.every(f=>Math.abs(f.height-row.frames[0].height)<1)),'opening never animates height');
     assert.equal(await evaluate(running),0,'settled import dialog has no running animation');
-    await fill('https://example.com/not-drive');await check();await waitUntil(`!!${alert}`,'inline invalid link');await sleep(250);
+    await fill('https://example.com/not-drive');await check();await waitUntil(`!!${alert}`,'inline invalid link');await sleep(360);
     const invalid=await rects();assert.equal(invalid.overflow,false);assert.ok(invalid.dialog.bottom<=invalid.viewport.height+0.5,'inline error keeps the dialog in view');
-    await fill('https://drive.google.com/file/d/test_video/view');await waitUntil(`!${alert}`,'valid draft clears inline feedback');await sleep(250);
+    await fill('https://drive.google.com/file/d/test_video/view');await waitUntil(`!${alert}`,'valid draft clears inline feedback');await sleep(360);
     const confirmed=await rects();assert.equal(await evaluate(running),0);
     await close();await open();await close();await open();await close();
-    assert.equal(await evaluate(`!!document.querySelector('#project-import')`),false,'rapid open/close settles closed');await sleep(240);assert.equal(await evaluate(running),0,'rapid open/close exit transition settles');
+    assert.equal(await evaluate(`!!document.querySelector('#project-import')`),false,'rapid open/close settles closed');await sleep(360);assert.equal(await evaluate(running),0,'rapid open/close exit transition settles');
     await open();await media('reduce');await sleep(50);
     assert.equal(await evaluate(running),0,'changing reduced motion leaves nothing animating');
     await close();

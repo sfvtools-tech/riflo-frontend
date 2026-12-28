@@ -26,9 +26,9 @@
 html:has(:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)[open]) { overflow: hidden; }
 
 /* Centred dialogs: fade + settle on desktop. */
-:is(.confirm-dialog, .import-dialog, .create-content-dialog) { opacity: 0; transform: translateY(6px) scale(var(--modal-enter-scale)); transition-timing-function: var(--ease-out); }
+:is(.confirm-dialog, .import-dialog, .create-content-dialog) { opacity: 0; transform: translateY(8px) scale(var(--modal-enter-scale)); transition-timing-function: var(--ease-out); }
 :is(.confirm-dialog, .import-dialog, .create-content-dialog)[open] { opacity: 1; transform: none; transition-duration: var(--motion-route-t); }
-@starting-style { :is(.confirm-dialog, .import-dialog, .create-content-dialog)[open] { opacity: 0; transform: translateY(6px) scale(var(--modal-enter-scale)); } }
+@starting-style { :is(.confirm-dialog, .import-dialog, .create-content-dialog)[open] { opacity: 0; transform: translateY(8px) scale(var(--modal-enter-scale)); } }
 
 /* Sheets: bottom slide; the drawer variant slides from the right on md+; nav drawer from the left. */
 .sheet-panel { transform: translateY(100%); }
@@ -55,7 +55,7 @@ html:has(:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-pan
 
 /* Floating pills, the unsaved bar and inline banners rise in on mount. */
 :is([data-motion='float'], [data-slot='inline-notice']) { transition: opacity var(--motion-content-t) var(--ease-out), transform var(--motion-content-t) var(--ease-out); }
-@starting-style { :is([data-motion='float'], [data-slot='inline-notice']) { opacity: 0; transform: translateY(6px); } }
+@starting-style { :is([data-motion='float'], [data-slot='inline-notice']) { opacity: 0; transform: translateY(8px); } }
 
 /* app.css already zeroes element transitions under reduced motion; ::backdrop and the press need it here. */
 @media (prefers-reduced-motion: reduce) {

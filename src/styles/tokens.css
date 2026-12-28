@@ -144,19 +144,19 @@
   --radius-full: 9999px;
   --skeleton-base: var(--subtle);
   /* Motion roles: controls, one cold handoff, routes, and safe theme accents. */
-  --motion-control: 140ms;
-  --motion-content: 180ms;
-  --motion-route: 200ms;
-  --motion-theme: 220ms;
+  --motion-control: 220ms;
+  --motion-content: 260ms;
+  --motion-route: 280ms;
+  --motion-theme: 300ms;
   /* Motion control panel: tune feel here; --motion-scale stretches every duration (2 = half speed). */
   --motion-scale: 1;
-  --motion-overlay: 240ms;
-  --motion-overlay-exit: 180ms;
+  --motion-overlay: 320ms;
+  --motion-overlay-exit: 220ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease: var(--ease-out);
-  --press-scale: 0.98;
+  --press-scale: 0.97;
   --modal-enter-scale: 0.96;
   color-scheme: light;
 }
