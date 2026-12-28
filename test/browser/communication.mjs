@@ -79,7 +79,7 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   notifyStream(observation,eventFrame('terminal',operation,{terminal:true,status:'partial',ready:1,failed:1,outcome:'partial'}),true);
   const held=getRegression().heldProgress;
   await command('Fetch.fulfillRequest',{requestId:held.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({data:held.body})).toString('base64')});
-  await waitUntil(`!document.body.innerText.includes('Waiting to start')&&document.body.innerText.includes('Some content could not finish')`,'terminal partial replaces queued status');await waitFor('Saved regression output remains available.');
+  await waitUntil(`!document.body.innerText.includes('Waiting to start')&&/\\d+ of \\d+ ready · \\d+ couldn't finish/.test(document.body.innerText)`,'terminal partial replaces queued status');await waitFor('Saved regression output remains available.');
   assert.equal(getRegression().progressFailures,0,'Final canonical read failure was exercised');
   assert.equal(commands.filter(value=>value===`POST ${post}`).length,1);
   checks.push('notification arriving during a stale canonical read forces a follow-up read');
@@ -96,7 +96,7 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   await navigate('/projects');await waitUntil(`document.querySelector('[aria-controls="project-import"]')?.disabled===false`,'New project available');await evaluate(`document.querySelector('[aria-controls="project-import"]').click()`);await waitFor('Google Drive link');
   await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await evaluate(`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Create project')).click()`);
-  await waitFor('Waiting to import');
+  await waitFor('Your video is in the queue');
   assert.equal(await evaluate('location.pathname'),`/projects/${importId}`,'Accepted import navigates without waiting for terminal');
   assert.equal(commands.filter(value=>value==='POST /v1/projects').length,1);
   assert.ok(streamEvidence.some(item=>item.path==='/v1/projects'),'Import used a real POST SSE response');

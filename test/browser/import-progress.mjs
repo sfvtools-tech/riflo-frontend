@@ -23,11 +23,11 @@ export async function checkImportProgress({command,evaluate,navigate,reloadDocum
     await sleep(40);
     if(!terminal) assert.equal(commands.filter(value=>value===`GET ${path}`).length,before,'progress frames do not refetch the project');
   }
-  await open();await waitFor('Importing video');
+  await open();await waitFor('Importing your video');
   assert.equal(await evaluate(`document.querySelector('.create-content-chooser')===null && document.querySelector('.workspace-empty')===null`),true,'pending source has no irrelevant creation workspace');
   assert.equal(await evaluate(`document.querySelectorAll('a.source-original-link').length`),0,'original link lives in project settings');
   assert.equal((await state()).value,null,'older project without progress remains indeterminate');
-  await update({importProgress:progress('download',84*MB)});await waitFor('Downloading video');await waitFor('84 MB received');
+  await update({importProgress:progress('download',84*MB)});await waitFor('84 MB received');
   assert.equal((await state()).value,null);assert.equal((await state()).bars,0);
   await reloadDocument();await waitFor('84 MB received');await sleep(180);
   assert.equal((await state()).value,null,'reload restores unknown-total bytes without percentage');
@@ -38,35 +38,35 @@ export async function checkImportProgress({command,evaluate,navigate,reloadDocum
   assert.equal((await state()).height,known.height,'byte updates preserve source status geometry');
   await update({importProgress:progress('download',40*MB,168*MB)});
   assert.match((await state()).detail,/100 MB/,'older bytes do not regress a live attempt');
-  await update({importProgress:progress('prepare')});await waitFor('Preparing video');
+  await update({importProgress:progress('prepare')});await waitFor('Checking and preparing your video');
   assert.equal((await state()).value,null);assert.equal((await state()).bars,0);assert.equal((await state()).height,known.height,'preparation preserves the transfer area');assert.doesNotMatch((await state()).detail??'',/%|received|sent/);
-  await update({importProgress:progress('upload',42*MB,84*MB)});await waitFor('Uploading to storage');await waitFor('50%');
+  await update({importProgress:progress('upload',42*MB,84*MB)});await waitFor('42 MB of 84 MB uploaded');await waitFor('50%');
   assert.equal((await state()).value,'50');assert.equal((await state()).height,known.height,'upload preserves the transfer area');
-  await update({importProgress:progress('upload',84*MB,84*MB)});await waitFor('100%');await waitFor('Waiting for storage confirmation.');
+  await update({importProgress:progress('upload',84*MB,84*MB)});await waitFor('100%');await waitUntil(`document.querySelector('.import-transfer [role=progressbar]')?.getAttribute('aria-valuetext').includes('Waiting for storage confirmation.')`,'storage confirmation pending');
   assert.match((await state()).valueText,/100%.*queued for upload.*Waiting for storage confirmation/);
   await capture('import-progress-upload-confirmation');
-  assert.equal((await state()).heading,'Uploading to storage','queueing every byte is not storage confirmation');
+  assert.ok(!(await evaluate(`Boolean(document.querySelector('.source-activity-ready'))`))&&(await state()).heading.startsWith('Importing your video'),'queueing every byte is not storage confirmation');
   await update({importProgress:progress('download',84*MB,84*MB)});
-  assert.equal((await state()).heading,'Uploading to storage','older stages do not regress');
+  assert.match((await state()).detail,/84 MB of 84 MB uploaded/,'older stages do not regress');assert.equal((await state()).bars,1);
   await update({importProgress:undefined,importStatus:'source_ready',importing:false},true);await waitUntil(`Boolean(document.querySelector('.source-activity-ready'))`,'source ready');
   assert.equal((await state()).bars,0,'confirmed completion clears transfer details');
   await open({importProgress:progress('upload',20*MB)});await waitFor('20 MB queued for upload');
-  await update({importProgress:undefined,importStatus:'failed',importing:false},true);await waitFor('Import failed');
+  await update({importProgress:undefined,importStatus:'failed',importing:false},true);await waitFor("Video import couldn't finish");
   assert.equal((await state()).bars,0,'failure clears previous transfer');
-  await open({importOperationId:'import_retry',importStatus:'queued'});await waitFor('Waiting to import');
+  await open({importOperationId:'import_retry',importStatus:'queued'});await waitFor('Your video is in the queue');
   assert.doesNotMatch((await state()).detail??'',/20 MB/,'retry queue does not reuse bytes');
   await update({importStatus:'importing',importProgress:progress('download',2*MB,null,2)});await waitFor('2 MB received');
   assert.equal((await state()).value,null,'new attempt begins with its own bytes');
   const geometry=[], transitions=[];
   for(const width of [375,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});
-    await open({importStatus:'queued'});await waitFor('Waiting to import');
-    assert.equal(await evaluate(`Boolean(document.querySelector('.source-activity .generation-spinner'))`),true,'queued import signals live waiting');
+    await open({importStatus:'queued'});await waitFor('Your video is in the queue');
+    assert.equal(await evaluate(`Boolean(document.querySelector('.source-activity [aria-current=step] .animate-spin')&&document.querySelector('.source-activity .progress-indeterminate'))`),true,'queued import signals live waiting');
     await capture(`import-queued-${width}`);
     await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await sleep(80);assert.equal(await evaluate(`document.querySelector('.source-activity').getAnimations({subtree:true}).filter(a=>a.playState==='running').length`),0,'queued liveness respects reduced motion');await command('Emulation.setEmulatedMedia',{features:[]});
   }
   await open({importProgress:progress('download',2*MB,null,2)});
-  assert.equal(await evaluate(`Boolean(document.querySelector('.import-transfer-detail .generation-spinner'))`),true,'download signals live transfer without fake progress');
+  assert.equal(await evaluate(`Boolean(document.querySelector('.import-transfer .progress-indeterminate'))`),true,'download signals live transfer without fake progress');
 
   for(const width of [375,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});
@@ -90,12 +90,12 @@ export async function checkImportProgress({command,evaluate,navigate,reloadDocum
     assert.equal(await evaluate(`document.activeElement.matches('button[aria-label="Project details"]')`),true,'byte updates preserve keyboard focus');
     for(const stage of ['prepare','upload']) {
       await update({importProgress:progress(stage,stage==='upload'?2*MB:0,stage==='upload'?4*MB:null)});
-      await waitFor(stage==='prepare'?'Preparing video':'Uploading to storage');
+      await waitFor(stage==='prepare'?'Checking and preparing your video':'2 MB of 4 MB uploaded');
       const frame=await state();assert.equal(frame.height,initial.height);assert.equal(frame.pageAnimations,0);assert.equal(frame.bandAnimations,0);transitions.push({width,stage,...frame});
       const png=await command('Page.captureScreenshot',{format:'png'});await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,`import-${stage}-intermediate-${theme}-${width}.png`),Buffer.from(png.data,'base64'));
       await capture(`import-${stage}-${theme}-${width}`);
     }
-    await update({importProgress:progress('upload',4*MB,4*MB)});await waitFor('Waiting for storage confirmation.');assert.equal((await state()).height,initial.height);
+    await update({importProgress:progress('upload',4*MB,4*MB)});await waitFor('4 MB of 4 MB uploaded');assert.equal((await state()).height,initial.height);
     await capture(`import-confirming-${theme}-${width}`);
     await update({importProgress:undefined,importStatus:'source_ready',importing:false},true);await waitUntil(`Boolean(document.querySelector('.source-activity-ready'))`,'source ready');
     const completing=await state();assert.ok(completing.height<initial.height,'ready status is secondary to creation');assert.equal(completing.wrapperHeight,completing.height,'wrapper follows the real stage height without animating layout');transitions.push({width,stage:'ready-intermediate',...completing});

@@ -8,7 +8,7 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
   const media=motion=>command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:motion}]});
   const load=()=>command('Page.navigate',{url:'http://127.0.0.1:5188/projects'});
   const key=async(key,code,number)=>{for(const type of ['keyDown','keyUp'])await command('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:number,...(key==='Enter'?{text:'\r'}:{})});};
-  // Figma "New project" is a modal dialog (bottom sheet below 640px). Below lg the page header button is hidden and the topbar "New" launches it.
+  // Figma "New project" is a modal dialog (bottom sheet below md/768px). Below lg the page header button is hidden and the topbar "New" launches it.
   const launcher=`[document.querySelector('[aria-controls="project-import"]'),...document.querySelectorAll('.topbar button')].find(el=>el&&el.getClientRects().length&&/^(New|New project)$/.test(el.textContent.trim()))`;
   const open=async()=>{await evaluate(`${launcher}.click()`);await waitUntil(`document.querySelector('.import-dialog')?.open&&!!document.querySelector('#drive-link')`,'import dialog open');};
   const close=async()=>{await evaluate(`document.querySelector('.import-dialog button[aria-label=Close]').click()`);await waitUntil(`!document.querySelector('.import-dialog').open&&!document.querySelector('#project-import')`,'import dialog closed');};
@@ -16,10 +16,10 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
   const check=()=>evaluate(`document.querySelector('#import-form').requestSubmit()`);
   const alert=`document.querySelector('#project-import [role=alert]')`;
   // The first block below the page header: the skeleton while cold, then the search/filter row.
-  const rects=()=>evaluate(`(()=>{const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,width:r.width,height:r.height,bottom:r.bottom}};const library=document.querySelector('.project-library');return {heading:rect(library?.firstElementChild),content:rect(library&&[...library.children].find((e,i)=>i>0&&e.tagName!=='DIALOG')),dialog:rect(document.querySelector('.import-dialog[open]')),input:rect(document.querySelector('#drive-link')),picker:rect(document.querySelector('#import-form button[type=button]')),submit:rect(document.querySelector('button[type=submit][form=import-form]')),viewport:{width:innerWidth,height:innerHeight},overflow:document.documentElement.scrollWidth>innerWidth}})()`);
+  const rects=()=>evaluate(`(()=>{const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,width:r.width,height:r.height,bottom:r.bottom}};const library=document.querySelector('.project-library');return {heading:rect(library?.firstElementChild),content:rect(library&&[...library.children].find((e,i)=>i>0&&e.tagName!=='DIALOG')),dialog:rect(document.querySelector('.import-dialog[open]')),box:(d=>d&&{width:d.offsetWidth,height:d.offsetHeight})(document.querySelector('.import-dialog[open]')),input:rect(document.querySelector('#drive-link')),picker:rect(document.querySelector('#import-form button[type=button]')),submit:rect(document.querySelector('button[type=submit][form=import-form]')),viewport:{width:innerWidth,height:innerHeight},overflow:document.documentElement.scrollWidth>innerWidth}})()`);
   const running=`[...document.querySelectorAll('.import-dialog, .import-dialog *')].flatMap(e=>e.getAnimations()).filter(a=>a.playState==='running').length`;
-  for(const theme of ['light','dark']) for(const width of [375,639,640,1440]) {
-    const sheet=width<640;
+  for(const theme of ['light','dark']) for(const width of [375,767,768,1440]) {
+    const sheet=width<768;
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:sheet});
     await media('reduce');
     await evaluate(`localStorage.setItem('riflo:appearance',${JSON.stringify(theme)})`);
@@ -33,8 +33,10 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
     await releaseReads();await waitUntil(`!!document.querySelector('ul[aria-label="All projects"]')&&!document.querySelector('[aria-controls="project-import"]').disabled`,'loaded list');
     const loaded=await rects();assert.ok(Math.abs(loaded.content.top-cold.content.top)<1,'loaded list matches cold geometry');
     await media('no-preference');await evaluate('window.__motion=[]');await open();
-    const opened=await rects();await sleep(260);const open260=await rects();
-    assert.deepEqual(open260.dialog,opened.dialog,'opening never animates dialog layout');
+    // The sheet slides (translateY) and desktop settles (opacity/scale) on the compositor; layout size must never change mid-transition.
+    const frames=[await rects()];for(const ms of [60,80,80])frames.push((await sleep(ms),await rects()));
+    await waitUntil(`${running}===0`,'import dialog settled');const opened=await rects();
+    for(const frame of frames)assert.deepEqual(frame.box,opened.box,`${width}: opening never animates dialog layout`);
     assert.equal(opened.overflow,false);
     assert.ok(opened.dialog.left>=0&&opened.dialog.right<=width&&opened.dialog.bottom<=opened.viewport.height+0.5,'dialog stays within the viewport');
     if(sheet){
@@ -45,7 +47,8 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
     } else {
       assert.equal(opened.input.top,opened.picker.top,'Picker shares the link row');assert.ok(opened.picker.left>opened.input.right,'Picker follows the link field');
       assert.equal(opened.input.height,opened.picker.height,'link row controls align');
-      for(const target of ['input','picker','submit'])assert.ok(opened[target].height>=40,`${width}: ${target} keeps the 40px desktop control height`);
+      for(const target of ['input','picker'])assert.ok(opened[target].height>=40,`${width}: ${target} keeps the 40px desktop control height`);
+      assert.ok(opened.submit.height>=38,`${width}: submit keeps the 38px desktop CTA height`);
     }
     const animations=await evaluate(`window.__motion.filter(r=>/import|dialog/.test(String(r.target)))`);
     assert.ok(animations.every(row=>row.frames.every(f=>Math.abs(f.height-row.frames[0].height)<1)),'opening never animates height');
@@ -55,7 +58,7 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
     await fill('https://drive.google.com/file/d/test_video/view');await waitUntil(`!${alert}`,'valid draft clears inline feedback');await sleep(250);
     const confirmed=await rects();assert.equal(await evaluate(running),0);
     await close();await open();await close();await open();await close();
-    assert.equal(await evaluate(`!!document.querySelector('#project-import')`),false,'rapid open/close settles closed');assert.equal(await evaluate(running),0);
+    assert.equal(await evaluate(`!!document.querySelector('#project-import')`),false,'rapid open/close settles closed');await sleep(240);assert.equal(await evaluate(running),0,'rapid open/close exit transition settles');
     await open();await media('reduce');await sleep(50);
     assert.equal(await evaluate(running),0,'changing reduced motion leaves nothing animating');
     await close();
