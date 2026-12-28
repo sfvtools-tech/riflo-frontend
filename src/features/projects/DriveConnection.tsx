@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,6 @@ export function DriveConnection({
   onChange,
   checking = false,
   unverified = false,
-  statusFailed = false,
 }: {
   api: StudioApi;
   connection: Connection;
@@ -24,11 +24,13 @@ export function DriveConnection({
   onChange: () => void;
   checking?: boolean;
   unverified?: boolean;
-  statusFailed?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [revocationFailed, setRevocationFailed] = useState(false);
+  // Popup blocked or closed: the row itself turns into the retry (Figma 275:6993).
+  const [interrupted, setInterrupted] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [messageTone, setMessageTone] = useState<"success" | "error" | "warning" | "">("");
   // A successful status read supplies a new validated connection object.
   const [disconnectedAt, setDisconnectedAt] = useState<Connection | null>(null);
@@ -40,6 +42,7 @@ export function DriveConnection({
     if (busy || checking || unverified || !active || !connection.configured || operation.current) return;
     disconnectionMessageAt.current = null;
     setRevocationFailed(false);
+    setInterrupted(false);
     // Reserve the window during the click; browsers block windows opened after a request.
     const popup = window.open(
       "about:blank",
@@ -47,8 +50,9 @@ export function DriveConnection({
       "popup,width=560,height=700",
     );
     if (!popup) {
-      setMessageTone("error");
-      setMessage("Allow popups for Riflo, then try connecting again.");
+      setMessage("");
+      setMessageTone("");
+      setInterrupted(true);
       return;
     }
     popup.opener = null;
@@ -70,12 +74,10 @@ export function DriveConnection({
         reason instanceof DOMException &&
         ["TimeoutError", "PopupClosed"].includes(reason.name)
       ) {
-        setMessageTone("warning");
-        setMessage(
-          reason.name === "TimeoutError"
-            ? "We could not confirm the connection in time. Refresh the connection status before trying again."
-            : "The Google window was closed. Refresh the connection status before trying again.",
-        );
+        const timedOut = reason.name === "TimeoutError";
+        setMessageTone(timedOut ? "warning" : "");
+        setMessage(timedOut ? "We could not confirm the connection in time. Try connecting again." : "");
+        setInterrupted(!timedOut);
         setBusy(false);
       }
     };
@@ -186,7 +188,7 @@ export function DriveConnection({
       setMessageTone(failed ? "warning" : "success");
       setMessage(
         failed
-          ? "Riflo removed its saved access. Google could not confirm revocation; remove Riflo in your Google account's third-party connections too."
+          ? "Disconnected in Riflo, but Google couldn't confirm revocation."
           : "Google Drive disconnected.",
       );
       // Keep the revocation result until a validated status replaces it.
@@ -206,13 +208,14 @@ export function DriveConnection({
   const visibleMessage = disconnectionMessageAt.current && disconnectionMessageAt.current !== connection ? "" : message;
   const showRevocationLink = revocationFailed && disconnectionMessageAt.current === connection;
   const authorizing = busy && !connected;
+  const retryable = interrupted && !connected && !busy;
   // Not connected is the normal starting state, so it stays quiet.
-  const [statusLabel, statusTone]: [string, StatusTone] = busy ? [connected ? "Disconnecting..." : "Waiting for Google...", "primary"]
+  const [statusLabel, statusTone]: [string, StatusTone] | [] = busy ? [connected ? "Disconnecting..." : "Waiting for Google...", "primary"]
     : checking ? ["Checking status...", "primary"]
     : unverified ? ["Status unavailable", "warning"]
     : connected ? ["Connected", "success"]
-    : configured ? ["Not connected", "neutral"]
-    : ["Setup pending", "warning"];
+    : !configured ? ["Setup pending", "warning"]
+    : [];
   const failed = Boolean(visibleMessage) && messageTone === "error";
   // The progress copy moves into the row while Google's window is open.
   const feedback = visibleMessage && !(authorizing && !messageTone) ? visibleMessage : "";
@@ -220,21 +223,19 @@ export function DriveConnection({
     <ConnectionsLayout busy={busy || checking}>
       <ConnectionRow
         id="drive-title"
-        icon="hard-drive"
+        icon={retryable ? "circle-alert" : "hard-drive"}
         danger={failed}
+        alert={retryable}
         waiting={authorizing}
         title="Google Drive"
         // The authorizing action already reads "Waiting for Google...", so the status steps aside.
-        status={!authorizing && <ConnectionStatus tone={statusTone} busy={busy || checking}>{statusLabel}</ConnectionStatus>}
-        description={authorizing ? "Complete Google's permission screen in the popup, then return here." : "Import private videos you pick. Riflo only sees files you choose."}
-        actions={<>
-          {connected
-            ? <Button variant="outline" size="compact" className="h-9 px-[15px] text-ui" disabled={busy || checking || unverified} onClick={disconnect}>{busy ? "Disconnecting..." : "Disconnect"}</Button>
-            : busy
-              ? <Button variant="ghost" size="compact" className="px-1 text-ui disabled:text-primary" disabled><Icon name="loader" className="animate-spin motion-reduce:animate-none" />Waiting for Google...</Button>
-              : <Button size="compact" className="h-[34px] px-[15px] text-ui" aria-label="Connect Google Drive" disabled={checking || unverified || !active || !configured} onClick={connect}>Connect</Button>}
-          {!statusFailed && <Button variant="ghost" size="compact" disabled={busy || checking} onClick={onChange} aria-label={checking ? undefined : "Refresh connection"}><Icon name="rotate-cw" className={checking ? "animate-spin motion-reduce:animate-none" : undefined} />{checking ? "Checking connection..." : "Refresh"}</Button>}
-        </>}
+        status={!authorizing && statusTone && <ConnectionStatus tone={statusTone} busy={busy || checking}>{statusLabel}</ConnectionStatus>}
+        description={authorizing ? "Complete Google's permission screen in the popup, then return here." : retryable ? "The Google window was closed or popups were blocked." : "Import private videos you pick. Riflo only sees files you choose."}
+        actions={connected
+          ? <Button variant="outline" size="compact" className={cn(rowAction, "h-9 max-md:bg-paper")} disabled={busy || checking || unverified} onClick={() => setConfirming(true)}>{busy ? "Disconnecting..." : "Disconnect"}</Button>
+          : busy
+            ? <Button variant="ghost" size="compact" className="px-1 text-ui disabled:text-primary" disabled><Icon name="loader" size={14} className="animate-spin motion-reduce:animate-none" />Waiting for Google...</Button>
+            : <Button variant={retryable ? "outline" : "default"} size="compact" className={cn(rowAction, "h-[34px]", retryable && "max-md:bg-paper")} aria-label={retryable ? undefined : "Connect Google Drive"} disabled={checking || unverified || !active || !configured} onClick={connect}>{retryable ? "Try again" : "Connect"}</Button>}
       >
         {!connected && !active && <p className="m-0 text-label text-warning">New connections need active account access. You can still disconnect an existing connection.</p>}
         {!configured && <p className="m-0 text-label text-warning">Google Drive is awaiting setup by the Riflo team. Your sign-in still works.</p>}
@@ -244,31 +245,44 @@ export function DriveConnection({
         role="none"
         className="md:items-center md:px-[18px] md:py-[13px]"
         tone={messageTone === "warning" ? "warning" : "info"}
-        action={showRevocationLink && <a className="inline-flex min-h-11 items-center gap-1.5 text-primary underline-offset-4 hover:underline md:min-h-0 md:text-ui" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Manage Google access (opens in a new tab)">Manage Google access <Icon name="external" size={14} /></a>}
-      >{showRevocationLink ? <span className="md:font-medium md:text-warning">Disconnected in Riflo, but Google couldn't confirm revocation. Remove Riflo from your Google account's third-party access too.</span> : feedback}</InlineNoticeBanner>}</div>
+        action={showRevocationLink && <a className="inline-flex min-h-11 items-center gap-1.5 text-primary underline-offset-4 hover:underline md:min-h-0 md:text-ui" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Open Google access (opens in a new tab)">Open Google access <Icon name="external" size={14} /></a>}
+      >{showRevocationLink ? <span className="md:font-medium md:text-warning">{feedback}</span> : feedback}</InlineNoticeBanner>}</div>
+      <ConfirmDialog
+        open={confirming}
+        title="Disconnect Google Drive?"
+        description="Riflo will stop accessing your Drive videos. Existing projects and drafts stay saved."
+        cancelLabel="Keep connected"
+        confirmLabel="Disconnect"
+        destructive
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => { setConfirming(false); void disconnect(); }}
+      />
     </ConnectionsLayout>
   );
 }
 
+const rowAction = "px-[15px] text-ui max-md:h-8 max-md:px-3 max-md:text-label";
+
 const statusColours: Record<StatusTone, string> = { neutral: "text-muted-foreground", primary: "text-primary", success: "text-success", warning: "text-warning", danger: "text-destructive" };
 
 function ConnectionStatus({ tone, busy, children }: { tone: StatusTone; busy?: boolean; children: ReactNode }) {
-  return <span role="status" className={cn("inline-flex shrink-0 items-center gap-1.5 text-label font-medium", statusColours[tone])}>
-    {busy ? <Icon name="loader" size={12} className="animate-spin motion-reduce:animate-none" /> : <span aria-hidden="true" className="size-[7px] rounded-full bg-current" />}
+  return <span role="status" className={cn("inline-flex shrink-0 items-center gap-1.5 text-label font-medium max-md:text-caption", statusColours[tone])}>
+    {busy ? <Icon name="loader" size={12} className="animate-spin motion-reduce:animate-none" /> : <span aria-hidden="true" className="size-[7px] rounded-full bg-current max-md:hidden" />}
     {children}
   </span>;
 }
 
 /** Figma ConnectionRow (275:6439, 505:1831): 40px tile (36 mobile), title with status, explanation, trailing actions.
  *  From md the status sits in the trailing cluster; below it stays beside the title. */
-export function ConnectionRow({ id, icon, title, status, description, actions, danger = false, waiting = false, muted = false, children }: {
-  id: string; icon: IconName; title: string; status?: ReactNode; description: ReactNode; actions?: ReactNode; danger?: boolean; waiting?: boolean; muted?: boolean; children?: ReactNode;
+export function ConnectionRow({ id, icon, mark, title, status, description, actions, danger = false, alert = false, waiting = false, muted = false, children }: {
+  /** `mark` is a text monogram used until real brand logos land. `alert` tints only the tile; `danger` adds the border. */
+  id: string; icon?: IconName; mark?: string; title: string; status?: ReactNode; description: ReactNode; actions?: ReactNode; danger?: boolean; alert?: boolean; waiting?: boolean; muted?: boolean; children?: ReactNode;
 }) {
   return <article aria-labelledby={id} className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-3 rounded-md border border-solid border-border-soft bg-surface p-3.5 md:gap-x-3.5 md:px-5 md:py-4", danger && "border-destructive-border")}>
-    <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-md md:size-10", danger ? "bg-destructive-bg text-destructive" : waiting ? "bg-primary-tint text-muted-foreground" : "bg-subtle text-muted-foreground")}><Icon name={icon} size={18} /></span>
+    <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-md md:size-10", danger || alert ? "bg-destructive-bg text-destructive" : waiting ? "bg-primary-tint text-primary" : "bg-subtle text-muted-foreground")}>{mark ? <span className="text-ui font-semibold">{mark}</span> : icon && <Icon name={icon} size={17} className="md:size-[18px]" />}</span>
     <div className="flex min-w-0 flex-1 basis-32 flex-col gap-0.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <h3 id={id} className={cn("m-0 font-sans text-body font-medium tracking-normal", muted ? "text-muted-foreground" : "text-ink")}>{title}</h3>
+        <h3 id={id} className={cn("m-0 font-sans text-body font-medium tracking-normal", muted ? "text-muted-foreground md:text-ink" : "text-ink")}>{title}</h3>
         {status && <span className="contents md:hidden">{status}</span>}
       </div>
       <p className="m-0 text-label text-muted-foreground md:text-ui">{description}</p>
@@ -282,24 +296,24 @@ export function ConnectionRow({ id, icon, title, status, description, actions, d
 }
 
 const publishing = [
-  { id: "x", icon: "sparkles", title: "X", description: "Publish posts and threads straight from your drafts." },
-  { id: "linkedin", icon: "link", title: "LinkedIn", description: "Publish posts and carousels to your profile or page." },
-  { id: "instagram", icon: "scan", title: "Instagram", description: "Share Reels and carousels." },
-  { id: "substack", icon: "external", title: "Substack", description: "Send newsletter drafts to your publication." },
+  { id: "x", mark: "X", title: "X", description: "Publish posts and threads straight from your drafts." },
+  { id: "linkedin", mark: "in", title: "LinkedIn", description: "Publish posts and carousels to your profile or page." },
+  { id: "instagram", mark: "IG", title: "Instagram", description: "Share Reels and carousels." },
+  { id: "substack", mark: "S", title: "Substack", description: "Send newsletter drafts to your publication." },
 ] as const;
 
 const groupHeading = "m-0 font-sans text-label font-medium tracking-normal text-text-subtle md:text-ui md:text-muted-foreground";
 
 export function ConnectionsLayout({ busy = false, children }: { busy?: boolean; children: ReactNode }) {
-  return <div className="w-full max-w-[760px]">
-    <PageHeader title="Connections" subtitle="Import sources and publishing accounts." />
-    <section aria-labelledby="video-sources-heading" aria-busy={busy} className="flex flex-col gap-2.5">
+  return <div className="connections-page w-full max-w-[760px]">
+    <PageHeader title="Connections" titleClassName="max-md:text-heading-lg" className="max-md:mb-4 md:mb-7" subtitle={<span className="md:text-body-sm md:font-medium">Import sources and publishing accounts.</span>} />
+    <section aria-labelledby="video-sources-heading" aria-busy={busy} className="flex flex-col gap-2.5 max-md:gap-2">
       <h2 id="video-sources-heading" className={groupHeading}>Video sources</h2>
       {children}
     </section>
-    <section aria-labelledby="publishing-heading" className="mt-7 flex flex-col gap-2.5">
+    <section aria-labelledby="publishing-heading" className="mt-7 flex flex-col gap-2.5 max-md:mt-4 max-md:gap-2">
       <h2 id="publishing-heading" className={groupHeading}>Publishing</h2>
-      {publishing.map(row => <ConnectionRow key={row.id} id={`publishing-${row.id}`} icon={row.icon} title={row.title} description={row.description} muted actions={<StatusBadge className="h-6 rounded-full border-0 px-2.5 text-label">Coming soon</StatusBadge>} />)}
+      {publishing.map(row => <ConnectionRow key={row.id} id={`publishing-${row.id}`} mark={row.mark} title={row.title} description={row.description} muted actions={<StatusBadge className="h-6 rounded-full border-0 px-2.5 text-label max-md:h-auto max-md:px-2 max-md:py-1 max-md:text-caption max-md:text-text-subtle">Coming soon</StatusBadge>} />)}
     </section>
   </div>;
 }

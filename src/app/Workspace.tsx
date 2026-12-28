@@ -1,4 +1,6 @@
-import { Button } from "@/components/ui/button";
+import { Button, tapArea } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Icon } from "../shared/ui/Icon";
 import { useReadyMotion } from "../shared/ui/motion";
 import { PageSkeleton } from "../shared/ui/PageSkeleton";
 import { AccessBanner, LoadErrorState, PageHeader } from "../shared/ui/Patterns";
@@ -120,11 +122,11 @@ export function Workspace({ route, api, onAccountError }: { route: WorkspaceRout
             active={intakeAvailable(capabilities)}
             checking={(checkingAccess && !error) || (checkingConnection && !connectionError)}
             unverified={!!error || !!connectionError}
-            statusFailed={!!connectionError}
             onChange={() => setConnectionRefresh((value) => value + 1)}
           />
         ) : connectionError ? (
-          <><PageHeader title="Connections" /><LoadErrorState title="Couldn't load your connections" detail={<>Your projects and accounts are safe. Try again in a moment.<span className="mt-1 block">Google Drive status unavailable</span></>} onRetry={() => setConnectionRefresh(value => value + 1)} /></>
+          <div className="connections-page w-full max-w-[760px]"><PageHeader title="Connections" titleClassName="max-md:text-heading-lg" className="max-md:mb-4 md:mb-7" /><LoadErrorState inline icon="cloud-off" title="Couldn't load your connections" detail="Your projects and accounts are safe. Try again in a moment."
+            actions={<Button variant="outline" className={cn("h-11 w-auto px-[18px] md:h-9 md:px-4 md:text-ui", tapArea)} onClick={() => setConnectionRefresh(value => value + 1)}><Icon name="rotate-cw" className="size-3.5" />Try again</Button>} /></div>
         ) : (
           <PageSkeleton kind="connections" />
         )

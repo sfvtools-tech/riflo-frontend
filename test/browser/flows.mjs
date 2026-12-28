@@ -763,13 +763,13 @@ loadingChecks: try {
     const disconnect=`Array.from(document.querySelectorAll('article[aria-labelledby=drive-title] button')).find(b=>b.textContent.trim()==='Disconnect')`;
     assert.equal(await tone('article[aria-labelledby=drive-title] [role=status]','success'),true,'connected status is success-toned');
     await waitUntil(`!!${disconnect}&&!${disconnect}.disabled`, 'fresh disconnect permission');
-    await evaluate(`${disconnect}.click()`);await waitFor("Google couldn't confirm revocation");
-    assert.equal(await tone('article[aria-labelledby=drive-title] [role=status]','muted'),true,'disconnected status is neutral');
+    await evaluate(`${disconnect}.click()`);await waitUntil(`!!document.querySelector('dialog[open]')`,'disconnect confirmation');await evaluate(`Array.from(document.querySelectorAll('dialog[open] button')).find(b=>b.textContent.trim()==='Disconnect').click()`);await waitFor("Google couldn't confirm revocation");
+    assert.equal(await evaluate(`!!document.querySelector('article[aria-labelledby=drive-title] [role=status]')`),false,'disconnected status stays quiet');
     assert.equal(await tone('article[aria-labelledby=drive-title] ~ [role=status] [data-slot=inline-notice]','warning'),true,'revocation failure is warning-toned');
     await capture('disconnected-revocation-warning-1440');
     await command('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
     await capture('disconnected-revocation-warning-375');
-    await writeFile(join(artifacts,'status-checks.json'),JSON.stringify({connected:'success',disconnected:'neutral',revocationFailed:'warning'},null,2));
+    await writeFile(join(artifacts,'status-checks.json'),JSON.stringify({connected:'success',disconnected:'quiet',revocationFailed:'warning'},null,2));
     console.log('PASS: connected, disconnected and revocation-warning semantic colors.');
     break loadingChecks;
   }
@@ -1119,7 +1119,7 @@ loadingChecks: try {
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   assert.equal(await evaluate('document.activeElement.textContent'),'Skip to content');
-  await navigate('/connections');await waitUntil(`!!${connectionsDisconnect}&&!${connectionsDisconnect}.disabled`,'fresh disconnect');await evaluate(`${connectionsDisconnect}.click()`);await waitFor("Google couldn't confirm revocation");
+  await navigate('/connections');await waitUntil(`!!${connectionsDisconnect}&&!${connectionsDisconnect}.disabled`,'fresh disconnect');await evaluate(`${connectionsDisconnect}.click()`);await waitUntil(`!!document.querySelector('dialog[open]')`,'disconnect confirmation');await evaluate(`Array.from(document.querySelectorAll('dialog[open] button')).find(b=>b.textContent.trim()==='Disconnect').click()`);await waitFor("Google couldn't confirm revocation");
   assert.equal(await evaluate(`!!${connectionsDisconnect}`),false);
   disconnected=false;
   async function openRegression(name,replies,saved=false) {

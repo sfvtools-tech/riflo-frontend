@@ -68,15 +68,16 @@ export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; conten
     </div>;
   }
   // Mirrors ConnectionRow (Figma 275:6739): 40px tile, radius-md row, 86x34 action.
-  const row = (key: number) => <div key={key} className="flex items-center gap-2.5 rounded-md border border-solid border-border-soft bg-surface p-3.5 md:gap-3.5 md:px-5 md:py-4">
+  const row = (key: number) => <div key={key} className="flex items-center gap-2.5 rounded-md border border-solid border-border-soft bg-rail p-3.5 md:gap-3.5 md:px-5 md:py-4">
     <SkeletonBlock className="size-9 shrink-0 rounded-md md:size-10" />
-    <div className="flex min-w-0 flex-1 flex-col gap-2"><SkeletonBlock className="w-24" /><SkeletonBlock className="w-3/5" /></div>
+    <div className="flex min-w-0 flex-1 flex-col gap-2"><SkeletonBlock className="w-28" /><SkeletonBlock className="w-[290px] max-w-full" /></div>
+    {key === 0 && <SkeletonBlock className="h-3.5 w-[72px] shrink-0 max-md:hidden" />}
     <SkeletonBlock className="h-[34px] w-[86px] shrink-0 rounded-sm" />
   </div>;
   return (
-    <div role="status" aria-label={`Loading ${kind}`} className={cn("w-full", kind === "usage" ? "max-w-[920px]" : "max-w-[760px]")}>
+    <div role="status" aria-label={`Loading ${kind}`} className={cn("w-full", kind === "usage" ? "max-w-[920px]" : "connections-page max-w-[760px]")}>
       <div aria-hidden="true" className={cn("flex flex-col", kind === "usage" ? "gap-3.5 md:gap-5" : "gap-2.5")}>
-        {!contentOnly && <div className="mb-2 flex flex-col gap-2.5"><SkeletonBlock kind="heading" className="h-7 w-32" />{kind !== "usage" && <SkeletonBlock className="w-60" />}</div>}
+        {!contentOnly && <div className="mb-2 flex flex-col gap-2.5"><SkeletonBlock kind="heading" className={kind === "usage" ? "h-7 w-32" : "h-[30px] w-[164px]"} />{kind !== "usage" && <SkeletonBlock className="h-3.5 w-[240px]" />}</div>}
         {kind === "usage" ? <>
           {/* Figma 273:7357 (desktop) / 505:1584 (mobile). */}
           <div className="flex flex-col justify-center gap-2.5 rounded-lg border border-solid border-border-soft bg-surface p-4 max-md:h-[72px] md:rounded-md md:px-6 md:py-5"><SkeletonBlock className="h-4 w-[150px] md:w-[164px]" /><SkeletonBlock className="h-3 w-[110px] md:w-[138px]" /></div>
