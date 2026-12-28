@@ -82,6 +82,7 @@ export function FloatingStatusPill({ status, label, detail, actions = [], onDism
   return (
     <div
       role={status === "failed" ? "alert" : "status"}
+      data-motion="float"
       className={cn(
         "inline-flex min-h-9 w-fit max-w-full items-center gap-2.5 rounded-full border border-solid bg-surface py-[7px] pr-4 pl-3.5 text-ui font-medium text-ink shadow-[var(--elev-2)]",
         status === "failed" ? "border-destructive-border" : "border-border",

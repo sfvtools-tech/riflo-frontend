@@ -10,7 +10,8 @@ function enter(element: HTMLElement, kind: "route" | "content") {
   if (kind === "content" && [element, ...ancestors(element)].some(node => node.getAnimations().some(animation => animation.playState === "running"))) return;
   const tokens = getComputedStyle(document.documentElement);
   const rawDuration = tokens.getPropertyValue(`--motion-${kind}`).trim();
-  const duration = parseFloat(rawDuration) * (/^(?:\d+\.?\d*|\.\d+)s$/i.test(rawDuration) ? 1000 : 1);
+  const scale = parseFloat(tokens.getPropertyValue("--motion-scale"));
+  const duration = parseFloat(rawDuration) * (/^(?:\d+\.?\d*|\.\d+)s$/i.test(rawDuration) ? 1000 : 1) * (scale >= 0 ? scale : 1);
   const easing = tokens.getPropertyValue("--ease").trim();
   if (!Number.isFinite(duration) || duration <= 0 || !easing) return;
   element.querySelectorAll("*").forEach(child => entrances.get(child)?.cancel());

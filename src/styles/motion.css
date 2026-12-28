@@ -1,0 +1,64 @@
+/* The one motion system. Tune timings and curves in tokens.css; --motion-scale stretches them all. */
+:root {
+  --motion-content-t: calc(var(--motion-content) * var(--motion-scale));
+  --motion-route-t: calc(var(--motion-route) * var(--motion-scale));
+  --motion-overlay-t: calc(var(--motion-overlay) * var(--motion-scale));
+  --motion-overlay-exit-t: calc(var(--motion-overlay-exit) * var(--motion-scale));
+}
+
+/* Tactile press; the hover/colour transition (now incl. transform) lives in button.tsx. */
+[data-slot='button']:not([data-variant='link']):active:not(:disabled):not([aria-disabled='true']) { transform: scale(var(--press-scale)); }
+
+/* Overlays: exit timing on the closed state, enter timing on [open], start frame in @starting-style. */
+:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer),
+:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)::backdrop {
+  transition-property: opacity, transform, overlay, display;
+  transition-behavior: allow-discrete;
+  transition-duration: var(--motion-overlay-exit-t);
+  transition-timing-function: var(--ease-drawer);
+}
+:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)[open],
+:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)[open]::backdrop { transition-duration: var(--motion-overlay-t); }
+:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer):not([open]) { pointer-events: none; }
+:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)::backdrop { opacity: 0; transition-timing-function: var(--ease-out); }
+:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)[open]::backdrop { opacity: 1; }
+@starting-style { :is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)[open]::backdrop { opacity: 0; } }
+html:has(:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)[open]) { overflow: hidden; }
+
+/* Centred dialogs: fade + settle on desktop. */
+:is(.confirm-dialog, .import-dialog, .create-content-dialog) { opacity: 0; transform: translateY(6px) scale(var(--modal-enter-scale)); transition-timing-function: var(--ease-out); }
+:is(.confirm-dialog, .import-dialog, .create-content-dialog)[open] { opacity: 1; transform: none; transition-duration: var(--motion-route-t); }
+@starting-style { :is(.confirm-dialog, .import-dialog, .create-content-dialog)[open] { opacity: 0; transform: translateY(6px) scale(var(--modal-enter-scale)); } }
+
+/* Sheets: bottom slide; the drawer variant slides from the right on md+; nav drawer from the left. */
+.sheet-panel { transform: translateY(100%); }
+.nav-drawer { transform: translateX(-100%); }
+@media (width >= 48rem) { .sheet-panel[data-variant='drawer'] { transform: translateX(100%); } }
+:is(.sheet-panel, .nav-drawer)[open] { transform: none; }
+@starting-style {
+  .sheet-panel[open] { transform: translateY(100%); }
+  .nav-drawer[open] { transform: translateX(-100%); }
+}
+@media (width >= 48rem) { @starting-style { .sheet-panel[data-variant='drawer'][open] { transform: translateX(100%); } } }
+
+/* Centred dialogs become bottom sheets at their own mobile breakpoints (md for confirm/import, sm for create). */
+@media (width < 48rem) {
+  :is(.confirm-dialog, .import-dialog) { opacity: 1; transform: translateY(100%); transition-timing-function: var(--ease-drawer); }
+  :is(.confirm-dialog, .import-dialog)[open] { transform: none; transition-duration: var(--motion-overlay-t); }
+  @starting-style { :is(.confirm-dialog, .import-dialog)[open] { opacity: 1; transform: translateY(100%); } }
+}
+@media (width < 40rem) {
+  .create-content-dialog { opacity: 1; transform: translateY(100%); transition-timing-function: var(--ease-drawer); }
+  .create-content-dialog[open] { transform: none; transition-duration: var(--motion-overlay-t); }
+  @starting-style { .create-content-dialog[open] { opacity: 1; transform: translateY(100%); } }
+}
+
+/* Floating pills, the unsaved bar and inline banners rise in on mount. */
+:is([data-motion='float'], [data-slot='inline-notice']) { transition: opacity var(--motion-content-t) var(--ease-out), transform var(--motion-content-t) var(--ease-out); }
+@starting-style { :is([data-motion='float'], [data-slot='inline-notice']) { opacity: 0; transform: translateY(6px); } }
+
+/* app.css already zeroes element transitions under reduced motion; ::backdrop and the press need it here. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)::backdrop { transition: none; }
+  [data-slot='button']:active { transform: none; }
+}

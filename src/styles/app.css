@@ -176,20 +176,9 @@ svg {
   color: var(--ink);
   overflow-y: auto;
   overscroll-behavior: contain;
-  transform: translateX(-100%);
-  transition: transform var(--motion-route) var(--ease), overlay var(--motion-route) allow-discrete, display var(--motion-route) allow-discrete;
 }
-.nav-drawer[open] { transform: none; }
-@starting-style { .nav-drawer[open] { transform: translateX(-100%); } }
-.nav-drawer::backdrop {
-  background: var(--scrim);
-  opacity: 0;
-  transition: opacity var(--motion-route) var(--ease), overlay var(--motion-route) allow-discrete, display var(--motion-route) allow-discrete;
-}
-.nav-drawer[open]::backdrop { opacity: 1; }
-@starting-style { .nav-drawer[open]::backdrop { opacity: 0; } }
-html:has(.nav-drawer[open]), html:has(.confirm-dialog[open]), html:has(.import-dialog[open]) { overflow: hidden; }
-@media (prefers-reduced-motion: reduce) { .nav-drawer, .nav-drawer::backdrop { transition: none; } }
+.nav-drawer::backdrop { background: var(--scrim); }
+/* Drawer slide, backdrop fade and scroll lock live in motion.css. */
 
 .page {
   padding: 48px 48px 40px;

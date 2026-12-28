@@ -367,7 +367,7 @@ export function BrandSettings({ api }: { api: StudioApi }) {
           {field("writingExample", "Writing sample", "Paste a short example of your writing. Only its style is used.", 2)}
         </Group>
         <span role="status" className="sr-only">{busy ? "" : refreshState === "checking" ? "Checking saved preferences..." : dirty ? "" : notice}</span>
-        {(dirty || busy) && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-md border border-solid border-border bg-surface py-[10px] pr-4 pl-5 max-md:bottom-0 max-md:-mx-4 max-md:-mb-8 max-md:h-[78px] max-md:gap-2 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pt-3 max-md:pb-[max(20px,env(safe-area-inset-bottom))]">
+        {(dirty || busy) && <div data-motion="float" className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-md border border-solid border-border bg-surface py-[10px] pr-4 pl-5 max-md:bottom-0 max-md:-mx-4 max-md:-mb-8 max-md:h-[78px] max-md:gap-2 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pt-3 max-md:pb-[max(20px,env(safe-area-inset-bottom))]">
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
           <span className="min-w-0 flex-1 text-body-sm font-medium text-ink max-md:text-ui"><span className="max-md:hidden">You have unsaved changes</span><span className="md:hidden">Unsaved changes</span></span>
           <Button type="button" variant="ghost" size="compact" className="h-[38px] px-3.5 text-body-sm max-md:h-[34px] max-md:px-2 max-md:text-ui" disabled={busy} onClick={discard}>Discard</Button>

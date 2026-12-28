@@ -2,6 +2,7 @@
 @layer theme, legacy, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "./app.css" layer(legacy);
+@import "./motion.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "../app";
 @source "../components/ui";
