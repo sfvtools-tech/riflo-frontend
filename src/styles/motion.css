@@ -1,5 +1,7 @@
 /* The one motion system. Tune timings and curves in tokens.css; --motion-scale stretches them all. */
 :root {
+  --motion-control-t: calc(var(--motion-control) * var(--motion-scale));
+  --motion-theme-t: calc(var(--motion-theme) * var(--motion-scale));
   --motion-content-t: calc(var(--motion-content) * var(--motion-scale));
   --motion-route-t: calc(var(--motion-route) * var(--motion-scale));
   --motion-overlay-t: calc(var(--motion-overlay) * var(--motion-scale));
@@ -56,9 +58,53 @@ html:has(:is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-pan
 /* Floating pills, the unsaved bar and inline banners rise in on mount. */
 :is([data-motion='float'], [data-slot='inline-notice']) { transition: opacity var(--motion-content-t) var(--ease-out), transform var(--motion-content-t) var(--ease-out); }
 @starting-style { :is([data-motion='float'], [data-slot='inline-notice']) { opacity: 0; transform: translateY(8px); } }
+/* Pair with useExitPresence(open, 'content'): the held element fades and sinks out before unmounting. */
+:is([data-motion='float'], [data-slot='inline-notice'])[data-closing='true'] { opacity: 0; transform: translateY(6px); pointer-events: none; }
+/* An in-flow notice also folds its box away so content below glides up instead of jumping at unmount; !important outranks the utilities layer. */
+[data-slot='inline-notice'] { interpolate-size: allow-keywords; transition-property: opacity, transform, height, margin, padding; transition-duration: var(--motion-content-t); transition-timing-function: var(--ease-out); }
+/* --notice-collapse: a negative parent gap, so a notice in a flex/grid column takes its gap with it. The 1px borders
+   can't shrink (Chrome draws any non-zero border as 1px until the last frame), so the margin absorbs their 2px. */
+[data-slot='inline-notice'][data-closing='true'] { height: 0 !important; min-height: 0 !important; margin-block: calc(var(--notice-collapse, 0px) - 2px) 0 !important; padding-block: 0 !important; overflow: clip; }
+/* Opt-in mirror for a notice that appears mid-flow (data-unfold): it unfolds from that folded frame instead of popping its full height in. */
+@starting-style { [data-slot='inline-notice'][data-unfold] { height: 0 !important; padding-block: 0 !important; margin-block: calc(var(--notice-collapse, 0px) - 2px) 0 !important; overflow: clip; } }
+/* Same rise for an element that stays mounted and is revealed by a class change (e.g. a persistent live region). */
+[data-motion='rise'] { animation: motion-rise var(--motion-content-t) var(--ease-out) both; }
+@keyframes motion-rise { from { opacity: 0; transform: translateY(8px); } }
 
-/* app.css already zeroes element transitions under reduced motion; ::backdrop and the press need it here. */
+/* Menus/popovers grow from their trigger: set the corner with an origin-* utility. Pair with useExitPresence(open, 'control'). */
+[data-motion='popover'] { transition: opacity var(--motion-control-t) var(--ease-out), scale var(--motion-control-t) var(--ease-out), translate var(--motion-control-t) var(--ease-out); }
+/* --popover-shift: a popover that opens upward sets it to 4px so it also travels from its trigger. */
+@starting-style { [data-motion='popover'] { opacity: 0; scale: 0.95; translate: 0 var(--popover-shift, -4px); } }
+[data-motion='popover'][data-closing='true'] { opacity: 0; scale: 0.95; translate: 0 var(--popover-shift, -4px); pointer-events: none; }
+
+/* Native <details> accordions open and close by height + fade (snaps where ::details-content is unsupported). */
+details { interpolate-size: allow-keywords; }
+details::details-content {
+  height: 0; overflow: clip; opacity: 0;
+  transition: height var(--motion-content-t) var(--ease-in-out), opacity var(--motion-content-t) var(--ease-in-out), content-visibility var(--motion-content-t) allow-discrete;
+}
+details[open]::details-content { height: auto; opacity: 1; }
+
+/* Desktop Details inspector pushes the canvas open/closed; its 304px body never reflows mid-slide.
+   Width lives here, not in a w-[304px] utility: the utilities layer would outrank the 0 frames. A deep link (data-instant) lands open. */
+.details-inspector { width: 304px; transition: width var(--motion-content-t) var(--ease-in-out), opacity var(--motion-content-t) var(--ease-in-out); }
+.details-inspector[data-open='false'] { width: 0; opacity: 0; }
+@starting-style { .details-inspector[data-open='true']:not([data-instant]) { width: 0; opacity: 0; } }
+
+/* app.css already zeroes element transitions under reduced motion; ::backdrop, ::details-content and the press need it here. */
 @media (prefers-reduced-motion: reduce) {
   :is(.confirm-dialog, .import-dialog, .create-content-dialog, .sheet-panel, .nav-drawer)::backdrop { transition: none; }
   [data-slot='button']:active { transform: none; }
+  details::details-content { transition: none; }
 }
+
+/* Clip theater: the dark media room fades up as the frame settles in; on exit it fades out, still laid out as theater
+   (ClipViewer holds it with useExitPresence(theater, 'overlay-exit')), then the inline viewer is back underneath. */
+.clip-stage:is([data-theater='open'], [data-theater='closing']) { animation: clip-room-in var(--motion-overlay-t) var(--ease-out); transition: opacity var(--motion-overlay-exit-t) var(--ease-out); }
+.clip-stage[data-theater='open'] > .clip-frame { animation: clip-frame-in var(--motion-overlay-t) var(--ease-out); }
+.clip-stage[data-theater='closing'] { opacity: 0; pointer-events: none; }
+/* Back inline ('off'), the viewer fades up again instead of popping in where the room faded out. */
+.clip-stage[data-theater='off'] { animation: clip-inline-in var(--motion-content-t) var(--ease-out); }
+@keyframes clip-inline-in { from { opacity: 0; } }
+@keyframes clip-room-in { from { opacity: 0; } }
+@keyframes clip-frame-in { from { transform: scale(.96); } }

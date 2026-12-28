@@ -1,5 +1,5 @@
 import { Button, tapArea } from "@/components/ui/button";
-import { useReadyMotion } from "../../shared/ui/motion";
+import { useExitPresence, useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { useEffect, useState, type ReactNode } from "react";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
@@ -23,6 +23,7 @@ const planNames = { lower: "Starter plan", higher: "Pro plan" } as const;
 const cardClass = "flex flex-wrap items-center gap-4 rounded-lg border border-solid p-4 md:rounded-md md:px-6 md:py-5";
 const neutralCard = `${cardClass} border-border-soft bg-surface`;
 const warningCard = `${cardClass} border-warning-border bg-warning-bg`;
+const meterClass = "shrink-0 transition-[width,margin] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none";
 const titleClass = "m-0 font-sans text-body font-medium tracking-normal text-ink";
 const detailClass = "mt-1 mb-0 text-label text-text-subtle tabular-nums md:text-ui md:text-muted-foreground";
 
@@ -52,9 +53,10 @@ function UsageMetricCard({ label, metric, period }: { label: string; metric: str
       <strong className="font-sans text-[22px] leading-7 font-semibold tracking-[-0.015em] text-ink tabular-nums md:font-display md:text-hero md:font-normal">{allowanceAmount(metric, period.remaining[metric])}</strong>
       <span className="text-body-sm font-medium text-muted-foreground md:pb-[3px] md:text-body md:font-normal">left</span>
     </p>
-    <div className="flex h-[7px] gap-0.5 overflow-hidden rounded-full bg-subtle md:h-[9px]" aria-hidden="true">
-      <span className="bg-primary" style={{ width: share(period.consumed[metric], limit) }} />
-      {reserved > 0 && <span className="bg-editorial" style={{ width: share(reserved, limit) }} />}
+    {/* Both segments stay mounted so allowance refreshes glide; the 2px divider is a margin that folds with the reserved segment. */}
+    <div className="flex h-[7px] overflow-hidden rounded-full bg-subtle md:h-[9px]" aria-hidden="true">
+      <span className={cn(meterClass, "bg-primary")} style={{ width: share(period.consumed[metric], limit) }} />
+      <span className={cn(meterClass, "bg-editorial")} style={{ width: share(reserved, limit), marginLeft: reserved > 0 ? 2 : 0 }} />
     </div>
     <p className="m-0 flex flex-wrap gap-x-3.5 gap-y-1 text-label text-muted-foreground tabular-nums md:gap-x-[18px]">
       <span className="inline-flex items-center gap-[5px] md:gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary md:size-[7px]" />{allowanceAmount(metric, period.consumed[metric])} used</span>
@@ -81,10 +83,10 @@ export function UsagePage({
   const active = capabilities.subscription.active;
   useEffect(() => {
     const controller = new AbortController();
-    setError("");
+    // The error clears on success, so a retry keeps the stale-data notice up instead of folding and re-unfolding it.
     setPending(true);
     api("/v1/usage", controller.signal)
-      .then((value) => { if (!controller.signal.aborted) setUsage(readUsage(value)); })
+      .then((value) => { if (!controller.signal.aborted) { setUsage(readUsage(value)); setError(""); } })
       .catch((cause: unknown) => {
         if (!isAbortError(cause, controller.signal)) {
           if (isAccessDenied(cause)) {
@@ -100,6 +102,10 @@ export function UsagePage({
   }, [api, active, capabilities.lifecycle?.nextChangeAt, attempt]);
 
   const busy = pending || checkingAccess;
+  const staleError = usage ? error : "";
+  const staleShown = useExitPresence(Boolean(staleError), "content");
+  const [lastError, setLastError] = useState(staleError);
+  if (staleError && staleError !== lastError) setLastError(staleError);
   const motion = useReadyMotion(usage !== null || !active);
   const lifecycle = usage?.lifecycle ?? capabilities.lifecycle;
   const access = accessMessage(capabilities.subscription, lifecycle, capabilities.intake);
@@ -138,7 +144,9 @@ export function UsagePage({
   } else {
     const range = period?.startsAt && period.expiresAt ? formatDateRange(period.startsAt, period.expiresAt) : null;
     content = <div className="flex flex-col gap-3.5 md:gap-5">
-      {error && <InlineNoticeBanner tone="danger" action={<Button variant="outline" size="compact" onClick={retry} disabled={busy}>Try again</Button>}>{error} Showing the last loaded allowance.</InlineNoticeBanner>}
+      {staleShown && <InlineNoticeBanner tone="danger" data-unfold className="min-h-0 [--notice-collapse:-0.875rem] md:[--notice-collapse:-1.25rem]"
+        {...(!staleError && { role: undefined, "aria-hidden": true, inert: true, "data-closing": "true" })}
+        action={<Button variant="outline" size="compact" onClick={retry} disabled={busy}>Try again</Button>}>{staleError || lastError} Showing the last loaded allowance.</InlineNoticeBanner>}
       {kind === "paid" && paid?.cancelAtPeriodEnd && paid.expiresAt ? (
         <PlanCard className={warningCard} title={planName} detail={`Your paid access continues until ${formatDate(paid.expiresAt)}.`}
           badge={<span className="rounded-full border border-solid border-warning-border px-2 py-0.5 text-caption font-medium text-warning">Cancels {formatShortDate(paid.expiresAt)}</span>} />

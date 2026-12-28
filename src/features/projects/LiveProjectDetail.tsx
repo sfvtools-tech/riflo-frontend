@@ -3,7 +3,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { ProjectDetailsCards, DeleteZone } from "./ProjectSettings";
 import { LoadErrorState, StepTracker, systemActionClass } from "../../shared/ui/Patterns";
-import { useContentMotion, useHeightMotion, useReadyMotion } from "../../shared/ui/motion";
+import { useContentMotion, useExitPresence, useHeightMotion, useReadyMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { SkeletonBlock } from "@/components/ui/skeleton";
@@ -70,6 +70,8 @@ export function LiveProjectDetail({
   const [detailsOpen, setDetailsOpen] = useState(initialDetailsOpen);
   useEffect(() => { if (initialDetailsOpen) setDetailsOpen(true); }, [initialDetailsOpen]);
   const openDetails = useCallback(() => setDetailsOpen(true), []);
+  // Details content stays mounted until the inspector/sheet has finished closing.
+  const detailsShown = useExitPresence(detailsOpen, desktop ? "content" : "overlay-exit");
   const closeDetails = () => {
     setDetailsOpen(false);
     if (initialDetailsOpen) navigate(`/projects/${id}`, true);
@@ -97,7 +99,7 @@ export function LiveProjectDetail({
   const retried = (next: Project) => { setProject(next); refreshProject(); };
   // Expired sources keep restoration in the Details Storage section so saved drafts own the page.
   const source = project && <SourceActivity api={api} project={project} onRetried={retried} onRefresh={refreshProject} />;
-  const details = project && detailsOpen && <>
+  const details = project && detailsShown && <>
     <div className="flex shrink-0 items-center justify-between px-5 pt-4 pb-2 max-md:pt-2 md:h-14 md:py-0">
       <h2 className="m-0 font-sans text-body font-medium tracking-normal max-md:text-heading-md">Project details</h2>
       <Button variant="ghost" size="icon-sm" aria-label="Close project details" onClick={closeDetails}><Icon name="close" /></Button>
@@ -116,7 +118,7 @@ export function LiveProjectDetail({
         <Button asChild variant="ghost" size="icon-sm" className="lg:hidden max-md:size-9 max-md:rounded-md md:w-auto md:gap-1.5 md:bg-subtle md:px-2.5"><a href="/projects" aria-label="Back to projects"><Icon name="arrow-left" /><span aria-hidden="true" className="max-md:hidden">Projects</span></a></Button>
         <span aria-hidden="true" className="hidden text-text-subtle md:max-lg:inline">/</span>
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-ui text-muted-foreground max-lg:hidden">
-          <a href="/projects" className="text-muted-foreground no-underline hover:text-ink">Projects</a><span aria-hidden="true" className="text-text-subtle">/</span>
+          <a href="/projects" className="text-muted-foreground no-underline transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:text-ink">Projects</a><span aria-hidden="true" className="text-text-subtle">/</span>
         </nav>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="flex min-w-0 flex-col">
@@ -127,7 +129,7 @@ export function LiveProjectDetail({
         </div>
         <div ref={setCreateMount} id="project-create-content" className="project-create-content flex items-center" />
         {!project && <><SkeletonBlock className="h-8 w-[136px] rounded-sm max-lg:hidden" /><SkeletonBlock className="size-8 rounded-sm max-lg:hidden" /></>}
-        {project && <Button variant="outline" size="compact" className="size-8 px-0 [&_svg]:size-4 md:max-lg:size-9 max-md:size-[34px] max-md:rounded-md" aria-label="Project details" aria-haspopup={desktop ? undefined : "dialog"} aria-expanded={detailsOpen} onClick={() => detailsOpen ? closeDetails() : openDetails()}>
+        {project && <Button variant="outline" size="compact" className="size-8 px-0 aria-expanded:bg-subtle [&_svg]:size-4 md:max-lg:size-9 max-md:size-[34px] max-md:rounded-md" aria-label="Project details" aria-haspopup={desktop ? undefined : "dialog"} aria-expanded={detailsOpen} onClick={() => detailsOpen ? closeDetails() : openDetails()}>
           <Icon name="sliders" className="lg:hidden" /><Icon name="panel-right" className="max-lg:hidden" />
         </Button>}
       </header>
@@ -148,7 +150,9 @@ export function LiveProjectDetail({
           {project && children?.(project, createMount, openDetails)}
         </div>
         {/* Desktop: 304px push inspector beside the canvas, no scrim or modal. */}
-        {desktop && detailsOpen && details && <aside aria-label="Project details" className="sticky top-14 flex h-[calc(100svh-56px)] w-[304px] shrink-0 flex-col self-start overflow-hidden border-0 border-l border-solid border-border-soft bg-surface">{details}</aside>}
+        {desktop && details && <aside aria-label="Project details" data-open={detailsOpen} data-instant={initialDetailsOpen || undefined} inert={!detailsOpen || undefined} className="details-inspector sticky top-14 h-[calc(100svh-56px)] shrink-0 self-start overflow-hidden">
+          <div className="flex h-full w-[304px] flex-col border-0 border-l border-solid border-border-soft bg-surface">{details}</div>
+        </aside>}
       </div>
       {project && <Sheet open={detailsOpen && !desktop} onClose={closeDetails} label="Project details">{!desktop && details}</Sheet>}
     </div>

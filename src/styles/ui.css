@@ -25,6 +25,9 @@
   --ui-radius: 8px;
 }
 @theme inline {
+  /* Bare transition-* utilities blend on the scaled control timing and the hover curve. */
+  --default-transition-duration: var(--motion-control-t);
+  --default-transition-timing-function: var(--ease-hover);
   --color-background: var(--ui-background);
   --color-foreground: var(--ui-foreground);
   --color-primary: var(--primary);

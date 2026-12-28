@@ -3,7 +3,7 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Icon } from "../../shared/ui/Icon";
-import { useHeightMotion } from "../../shared/ui/motion";
+import { useContentMotion, useHeightMotion } from "../../shared/ui/motion";
 import type { Format } from "./generation-response";
 
 // Figma H1-C2 art is drawn on a 200x100 canvas; mobile cards scale it to 144x72.
@@ -81,11 +81,12 @@ export function FormatChoiceCard({ format, title, description, cost, reason, onC
   const costClass = cn("shrink-0 font-mono text-mono font-medium", restricted ? "text-warning" : "text-text-subtle");
   return (
     <button type="button" data-format={format} aria-label={`Choose ${title}`} onClick={onChoose}
-      className={cn("group flex min-w-0 cursor-pointer flex-col gap-2.5 rounded-lg border border-solid border-border bg-surface p-2 pb-3 text-left font-[inherit] outline-none transition-[border-color,box-shadow,background-color] duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-[3px] focus-visible:ring-ring",
+      className={cn("group flex min-w-0 cursor-pointer flex-col gap-2.5 rounded-lg border border-solid border-border bg-surface p-2 pb-3 text-left font-[inherit] outline-none transition-[border-color,box-shadow,background-color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] focus-visible:ring-[3px] focus-visible:ring-ring",
         "max-sm:gap-2 max-sm:rounded-md max-sm:border-border-soft max-sm:bg-paper max-sm:p-2.5 max-sm:pb-3",
-        restricted ? "opacity-[.56]" : "hover:border-primary hover:shadow-[var(--elev-2)]")}>
+        restricted ? "opacity-[.56]" : "hover:border-primary hover:shadow-[var(--elev-2)] motion-safe:active:scale-[0.985]")}>
       <span aria-hidden="true" className="relative h-[100px] overflow-hidden rounded-sm bg-subtle max-sm:h-[72px] max-sm:rounded-md max-sm:border max-sm:border-solid max-sm:border-border-soft">
-        <span className="absolute top-1/2 left-1/2 h-[100px] w-[200px] -translate-1/2 max-sm:scale-[.72]"><FormatPreview format={format} /></span>
+        {/* Desktop hover: the art leans in a touch inside its clipped box. */}
+        <span className={cn("absolute top-1/2 left-1/2 h-[100px] w-[200px] -translate-1/2 transition-[scale] duration-[var(--motion-content-t)] ease-[var(--ease-out)] max-sm:scale-[.72]", !restricted && "motion-safe:sm:group-hover:scale-[1.03]")}><FormatPreview format={format} /></span>
       </span>
       <span className="flex flex-col gap-1 px-1.5 max-sm:gap-0.5 max-sm:px-0">
         <span className="flex items-center justify-between gap-1.5">
@@ -116,6 +117,8 @@ export function CreateContentChooser({ children, footer, title, subtitle, credit
 }) {
   const id = useId();
   const contentMotion = useHeightMotion();
+  // Step 1 (formats) <-> Step 2 (a format's options) settles in rather than hard-swapping.
+  const stepMotion = useContentMotion<HTMLDivElement>(onBack ? title : "");
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -185,7 +188,7 @@ export function CreateContentChooser({ children, footer, title, subtitle, credit
         const tile = (event.target as HTMLElement).closest<HTMLElement>("[data-format]");
         if (tile) lastFormat.current = tile.dataset.format ?? null;
       }}>
-        <div ref={contentMotion}><div>{children}</div></div>
+        <div ref={contentMotion}><div ref={stepMotion}>{children}</div></div>
       </div>
       {footer && <footer className="mx-6 flex shrink-0 items-center justify-between gap-4 border-0 border-t border-solid border-border-soft pt-4 pb-6 max-sm:mx-0 max-sm:px-[18px] max-sm:pt-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-2 max-sm:pb-[max(16px,env(safe-area-inset-bottom))]">{footer}</footer>}
     </dialog>, document.body)}

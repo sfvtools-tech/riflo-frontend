@@ -5,6 +5,7 @@ import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
 import { Icon, type IconName } from "../../shared/ui/Icon";
+import { useExitPresence } from "../../shared/ui/motion";
 import { PageHeader } from "../../shared/ui/Patterns";
 import { errorMessage, isAbortError, type StudioApi } from "../../shared/api/client";
 import { isRecord } from "../../shared/lib/validate";
@@ -219,6 +220,17 @@ export function DriveConnection({
   const failed = Boolean(visibleMessage) && messageTone === "error";
   // The progress copy moves into the row while Google's window is open.
   const feedback = visibleMessage && !(authorizing && !messageTone) ? visibleMessage : "";
+  // Cleared banners fold out holding their last copy; the persistent live regions never re-announce it (aria-hidden while closing).
+  const errorText = failed ? visibleMessage : "";
+  const errorShown = useExitPresence(Boolean(errorText), "content");
+  const [lastErrorText, setLastErrorText] = useState(errorText);
+  if (errorText && errorText !== lastErrorText) setLastErrorText(errorText);
+  const notice = feedback && messageTone !== "error" ? { text: feedback, warning: messageTone === "warning", link: showRevocationLink } : null;
+  const noticeShown = useExitPresence(Boolean(notice), "content");
+  const [lastNotice, setLastNotice] = useState(notice);
+  if (notice && (notice.text !== lastNotice?.text || notice.warning !== lastNotice.warning || notice.link !== lastNotice.link)) setLastNotice(notice);
+  const shownNotice = notice ?? lastNotice;
+  const closing = { "aria-hidden": true, inert: true, "data-closing": "true" } as const;
   return (
     <ConnectionsLayout busy={busy || checking}>
       <ConnectionRow
@@ -240,13 +252,16 @@ export function DriveConnection({
         {!connected && !active && <p className="m-0 text-label text-warning">New connections need active account access. You can still disconnect an existing connection.</p>}
         {!configured && <p className="m-0 text-label text-warning">Google Drive is awaiting setup by the Riflo team. Your sign-in still works.</p>}
       </ConnectionRow>
-      <div role="alert" className="empty:hidden">{failed && <InlineNoticeBanner role="none" tone="danger">{visibleMessage}</InlineNoticeBanner>}</div>
-      <div role="status" className="empty:hidden">{feedback && messageTone !== "error" && <InlineNoticeBanner
+      {/* The wrapper's -mt cancels the section gap it adds, so a folding banner (mt -> -2px) takes that gap with it: 0px jump at unmount. */}
+      <div role="alert" className={liveRegion}>{errorShown && <InlineNoticeBanner role="none" tone="danger" data-unfold className={noticeFold} {...(!errorText && closing)}>{errorText || lastErrorText}</InlineNoticeBanner>}</div>
+      <div role="status" className={liveRegion}>{noticeShown && shownNotice && <InlineNoticeBanner
         role="none"
-        className="md:items-center md:px-[18px] md:py-[13px]"
-        tone={messageTone === "warning" ? "warning" : "info"}
-        action={showRevocationLink && <a className="inline-flex min-h-11 items-center gap-1.5 text-primary underline-offset-4 hover:underline md:min-h-0 md:text-ui" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Open Google access (opens in a new tab)">Open Google access <Icon name="external" size={14} /></a>}
-      >{showRevocationLink ? <span className="md:font-medium md:text-warning">{feedback}</span> : feedback}</InlineNoticeBanner>}</div>
+        data-unfold
+        className={cn(noticeFold, "md:items-center md:px-[18px] md:py-[13px]")}
+        tone={shownNotice.warning ? "warning" : "info"}
+        {...(!notice && closing)}
+        action={shownNotice.link && <a className="inline-flex min-h-11 items-center gap-1.5 text-primary underline! underline-offset-4 decoration-transparent! transition-[color,opacity,text-decoration-color] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:decoration-current! motion-reduce:transition-none md:min-h-0 md:text-ui" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Open Google access (opens in a new tab)">Open Google access <Icon name="external" size={14} /></a>}
+      >{shownNotice.link ? <span className="md:font-medium md:text-warning">{shownNotice.text}</span> : shownNotice.text}</InlineNoticeBanner>}</div>
       <ConfirmDialog
         open={confirming}
         title="Disconnect Google Drive?"
@@ -261,12 +276,15 @@ export function DriveConnection({
   );
 }
 
+const liveRegion = "empty:hidden -mt-2.5 max-md:-mt-2";
+const noticeFold = "mt-2.5 min-h-0 max-md:mt-2";
+const hoverFade = "duration-[var(--motion-content-t)] ease-[var(--ease-hover)] motion-reduce:transition-none";
 const rowAction = "px-[15px] text-ui max-md:h-8 max-md:px-3 max-md:text-label";
 
 const statusColours: Record<StatusTone, string> = { neutral: "text-muted-foreground", primary: "text-primary", success: "text-success", warning: "text-warning", danger: "text-destructive" };
 
 function ConnectionStatus({ tone, busy, children }: { tone: StatusTone; busy?: boolean; children: ReactNode }) {
-  return <span role="status" className={cn("inline-flex shrink-0 items-center gap-1.5 text-label font-medium max-md:text-caption", statusColours[tone])}>
+  return <span role="status" className={cn("inline-flex shrink-0 items-center gap-1.5 transition-colors", hoverFade, "text-label font-medium max-md:text-caption", statusColours[tone])}>
     {busy ? <Icon name="loader" size={12} className="animate-spin motion-reduce:animate-none" /> : <span aria-hidden="true" className="size-[7px] rounded-full bg-current max-md:hidden" />}
     {children}
   </span>;
@@ -278,8 +296,8 @@ export function ConnectionRow({ id, icon, mark, title, status, description, acti
   /** `mark` is a text monogram used until real brand logos land. `alert` tints only the tile; `danger` adds the border. */
   id: string; icon?: IconName; mark?: string; title: string; status?: ReactNode; description: ReactNode; actions?: ReactNode; danger?: boolean; alert?: boolean; waiting?: boolean; muted?: boolean; children?: ReactNode;
 }) {
-  return <article aria-labelledby={id} className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-3 rounded-md border border-solid border-border-soft bg-surface p-3.5 md:gap-x-3.5 md:px-5 md:py-4", danger && "border-destructive-border")}>
-    <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-md md:size-10", danger || alert ? "bg-destructive-bg text-destructive" : waiting ? "bg-primary-tint text-primary" : "bg-subtle text-muted-foreground")}>{mark ? <span className="text-ui font-semibold">{mark}</span> : icon && <Icon name={icon} size={17} className="md:size-[18px]" />}</span>
+  return <article aria-labelledby={id} className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-3 rounded-md transition-[border-color,background-color]", hoverFade, "border border-solid border-border-soft bg-surface p-3.5 md:gap-x-3.5 md:px-5 md:py-4", danger && "border-destructive-border")}>
+    <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-md transition-[background-color,color] md:size-10", hoverFade, danger || alert ? "bg-destructive-bg text-destructive" : waiting ? "bg-primary-tint text-primary" : "bg-subtle text-muted-foreground")}>{mark ? <span className="text-ui font-semibold">{mark}</span> : icon && <Icon name={icon} size={17} className="md:size-[18px]" />}</span>
     <div className="flex min-w-0 flex-1 basis-32 flex-col gap-0.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <h3 id={id} className={cn("m-0 font-sans text-body font-medium tracking-normal", muted ? "text-muted-foreground md:text-ink" : "text-ink")}>{title}</h3>

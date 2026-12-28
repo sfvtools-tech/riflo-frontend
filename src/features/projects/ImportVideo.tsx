@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { Icon } from "../../shared/ui/Icon";
+import { indicatorClass, useActiveIndicator, useContentMotion, useExitPresence } from "../../shared/ui/motion";
 import { ApiError, errorMessage, isAbortError, type StudioApi, type RetryAllowance } from "../../shared/api/client";
 import { pluralize } from "../../shared/lib/format";
 import { pendingImport, readSessionStorage, type PendingImport } from "./pending-import";
@@ -87,11 +88,17 @@ export function ImportVideo({
   const [error, setError] = useState("");
   const [invalidLink, setInvalidLink] = useState(false);
   const [quota, setQuota] = useState<RetryAllowance | true | null>(null);
+  // The banner holds its last message while it folds away after the error clears.
+  const errorShown = useExitPresence(!!error, "content");
+  const [lastError, setLastError] = useState(error);
+  if (error && error !== lastError) setLastError(error);
   const [confirming, setConfirming] = useState(false);
   const [uncertain, setUncertain] = useState(Boolean(restored));
   const operation = useRef<AbortController | null>(null);
   const inFlight = useRef(false);
   useEffect(() => () => operation.current?.abort(), []);
+  const tabs = useActiveIndicator<HTMLFieldSetElement>(source);
+  const panel = useContentMotion<HTMLDivElement>(source);
   const canImport =
     !checkingAccess &&
     intakeAvailable(capabilities) &&
@@ -304,13 +311,14 @@ export function ImportVideo({
           </InlineNoticeBanner>
         )}
         {!savedCheck && (
-          <fieldset className="source-choice m-0 grid min-w-0 grid-cols-2 gap-1 rounded-md border-0 bg-subtle p-1 md:flex md:w-fit" disabled={busy || uncertain}>
+          <fieldset ref={tabs} className="source-choice relative m-0 grid min-w-0 grid-cols-2 gap-1 rounded-md border-0 bg-subtle p-1 md:flex md:w-fit" disabled={busy || uncertain}>
             <legend className="sr-only">Video source</legend>
+            <span aria-hidden="true" data-indicator className={cn(indicatorClass, "box-border rounded-sm border border-solid border-border-soft bg-surface")} />
             {sources.map(([key, label, icon]) => (
               <label
                 key={key}
                 data-selected={source === key}
-                className="flex h-9 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-solid border-transparent px-3 text-body-sm font-medium text-muted-foreground transition-[color,background-color,border-color] duration-[var(--motion-control)] ease-[var(--ease)] hover:text-ink has-[:checked]:border-border-soft has-[:checked]:bg-surface has-[:checked]:text-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:text-text-disabled has-focus-visible:ring-2 has-focus-visible:ring-ring md:h-8 md:gap-[7px] md:pr-3.5 md:pl-3 md:text-ui motion-reduce:transition-none"
+                className="relative z-10 flex h-9 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-solid border-transparent px-3 text-body-sm font-medium text-muted-foreground transition-[color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:not-has-[:disabled]:active:scale-[var(--press-scale)] hover:text-ink has-[:checked]:text-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:text-text-disabled has-focus-visible:ring-2 has-focus-visible:ring-ring md:h-8 md:gap-[7px] md:pr-3.5 md:pl-3 md:text-ui motion-reduce:transition-none"
               >
                 <input
                   className="sr-only"
@@ -328,7 +336,7 @@ export function ImportVideo({
             ))}
           </fieldset>
         )}
-        {savedCheck ? null : !available[source].configured ? (
+        {!savedCheck && <div ref={panel}>{!available[source].configured ? (
           <InlineNoticeBanner>This video source is awaiting setup. Choose another available source.</InlineNoticeBanner>
         ) : source === "drive" && checkingConnection && !connection ? (
           <InlineNoticeBanner>Checking Google Drive connection...</InlineNoticeBanner>
@@ -358,7 +366,8 @@ export function ImportVideo({
         ) : (
           <form
             id="import-form"
-            className="flex flex-col gap-2.5 md:gap-3.5"
+            // Field + gap + one hint line: Drive without a limits line keeps YouTube's height, so the switcher never jumps.
+            className="flex min-h-[calc(2.75rem+0.625rem+var(--text-label--line-height))] flex-col gap-2.5 md:min-h-[calc(46px+0.875rem+var(--text-label--line-height))] md:gap-3.5"
             onSubmit={(event) => {
               event.preventDefault();
               void submit();
@@ -368,8 +377,8 @@ export function ImportVideo({
               {source === "drive" ? "Google Drive link" : "YouTube link"}
             </label>
             <div className="flex gap-2.5 max-md:flex-col">
-              <div className="relative min-w-0 flex-1">
-                <Icon name="link" size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-subtle" />
+              <div className="group relative min-w-0 flex-1">
+                <Icon name="link" size={15} className={cn("pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none", linkInvalid ? "text-destructive" : "text-text-subtle group-focus-within:text-ink")} />
                 <Input
                   className={cn("h-[46px] rounded-md border-border bg-paper pl-9 max-md:h-11 shadow-none placeholder:text-text-subtle aria-invalid:border-[1.5px] aria-invalid:border-destructive-fill max-md:text-base md:font-medium md:text-body-sm dark:bg-paper", busy && "border-[1.5px] border-primary")}
                   id={source === "drive" ? "drive-link" : "youtube-link"}
@@ -410,7 +419,7 @@ export function ImportVideo({
               </p>
             )}
           </form>
-        )}
+        )}</div>}
         {savedCheck && selection && (
           // Web: one card with the actions inside. Mobile (Figma 495:2929): text-only card, full-width actions below.
           <div className="flex items-center gap-4 rounded-md border border-solid border-border-soft bg-paper px-4 py-3.5 max-md:flex-col max-md:items-stretch max-md:border-0 max-md:bg-transparent max-md:p-0">
@@ -438,10 +447,11 @@ export function ImportVideo({
               : "Checking with Google Drive..."
             : ""}
         </p>
-        {error && (
-          <InlineNoticeBanner tone="danger" id={linkInvalid ? "source-link-error" : undefined}>
+        {errorShown && (
+          // Unfolds in and folds out with its column gap so the footer glides; closing, it is no longer an alert.
+          <InlineNoticeBanner tone="danger" id={linkInvalid ? "source-link-error" : undefined} data-unfold className="[--notice-collapse:-1rem] md:[--notice-collapse:-0.875rem]" {...(!error && { role: undefined, "aria-hidden": true, "data-closing": "true" })}>
             <span className="text-destructive md:font-medium">
-              {error}
+              {error || lastError}
               {quota && <> <a className={cn("font-medium", tapArea)} href="/usage">Check usage</a></>}
             </span>
           </InlineNoticeBanner>

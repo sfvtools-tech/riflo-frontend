@@ -155,6 +155,8 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Colour/hover blends: ease-out front-loads ~85% of a colour shift into 50ms, which reads as a snap. */
+  --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
   --ease: var(--ease-out);
   --press-scale: 0.97;
   --modal-enter-scale: 0.96;

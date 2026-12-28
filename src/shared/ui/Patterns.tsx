@@ -1,12 +1,13 @@
-import type { ComponentProps, ReactNode } from "react";
+import { cloneElement, isValidElement, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon, type IconName } from "./Icon";
 import { Brand } from "./Brand";
 import { Button, tapArea } from "@/components/ui/button";
+import { useExitPresence } from "./motion";
 
 // Figma 03 Riflo Patterns. Phase 4 wires these into the project workspace.
 
-/** H1c underline tab below 1024px; desktop segmented pill inside a grey track. Place inside a role="tablist". */
+/** H1c tab: the row's shared sliding indicator (useActiveIndicator) draws the underline below 1024px and the pill above. Place inside a role="tablist". */
 export function FormatSwitcherTab({ label, count, active = false, className, ...props }: ComponentProps<"button"> & {
   label: ReactNode;
   count?: number;
@@ -18,16 +19,16 @@ export function FormatSwitcherTab({ label, count, active = false, className, ...
       role="tab"
       aria-selected={active}
       className={cn(
-        "relative inline-flex h-[30px] cursor-pointer items-center gap-[5px] rounded-sm border-0 bg-transparent px-3 font-[inherit] text-ui whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring max-lg:h-11 max-lg:min-w-11 max-lg:items-start max-lg:justify-center max-lg:px-2.5 max-lg:pt-2",
+        "relative z-10 inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-[5px] rounded-sm border-0 bg-transparent px-3 font-[inherit] text-ui whitespace-nowrap outline-none transition-[color,background-color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:active:scale-[var(--press-scale)] focus-visible:ring-2 focus-visible:ring-ring max-lg:h-11 max-lg:min-w-11 max-lg:items-start max-lg:justify-center max-lg:px-2.5 max-lg:pt-2",
         active
-          ? "font-medium text-ink lg:bg-surface lg:shadow-[var(--elev-1)] max-lg:after:absolute max-lg:after:inset-x-3.5 max-lg:after:bottom-0 max-lg:after:h-0.5 max-lg:after:rounded-full max-lg:after:bg-ink max-lg:after:content-['']"
+          ? "font-medium text-ink"
           : "text-muted-foreground hover:text-ink max-lg:hover:bg-subtle",
         className,
       )}
       {...props}
     >
       {label}
-      {count !== undefined && <span className={cn("font-mono text-mono slashed-zero tabular-nums", active ? "text-muted-foreground" : "text-text-subtle")}>{count}</span>}
+      {count !== undefined && <span className={cn("font-mono text-mono slashed-zero tabular-nums transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)]", active ? "text-muted-foreground" : "text-text-subtle")}>{count}</span>}
     </button>
   );
 }
@@ -46,7 +47,7 @@ export function DraftCard({ title, meta, state = "default", className, ...props 
       aria-current={state === "selected" ? "true" : undefined}
       aria-busy={state === "generating" || undefined}
       className={cn(
-        "flex w-full cursor-pointer flex-col items-start gap-1 rounded-md border border-solid border-transparent px-3 py-2 text-left font-[inherit] outline-none transition-[background-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring",
+        "flex w-full cursor-pointer flex-col items-start gap-1 rounded-md border border-solid border-transparent px-3 py-2 text-left font-[inherit] outline-none transition-[background-color,border-color,color,box-shadow,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:active:scale-[0.99] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring",
         state === "selected" && "border-border-soft bg-surface",
         state === "generating" && "border-border-soft bg-subtle",
         state === "default" && "bg-transparent hover:bg-subtle",
@@ -55,11 +56,11 @@ export function DraftCard({ title, meta, state = "default", className, ...props 
       {...props}
     >
       <span className={cn(
-        "block w-full truncate",
+        "block w-full truncate transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none",
         state === "selected" ? "text-body-sm font-medium text-ink" : "text-ui",
         state === "generating" ? "text-muted-foreground" : "text-ink",
       )}>{title}</span>
-      <span className={cn("flex w-full items-center gap-1 truncate text-label", state === "generating" ? "text-primary" : "text-muted-foreground")}>
+      <span className={cn("flex w-full items-center gap-1 truncate text-label transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none", state === "generating" ? "text-primary" : "text-muted-foreground")}>
         {state === "generating" && <Icon name="loader" size={12} className="animate-spin motion-reduce:animate-none" />}
         {meta}
       </span>
@@ -71,18 +72,22 @@ export type FloatingStatus = "generating" | "ready" | "failed" | "warning";
 type PillAction = { label: string; onClick: () => void; arrow?: boolean };
 
 /** Elevated bottom-centre pill for background work: label │ detail or actions (· separated), optional dismiss. */
-export function FloatingStatusPill({ status, label, detail, actions = [], onDismiss, className }: {
+export function FloatingStatusPill({ status, label, detail, actions = [], onDismiss, className, closing }: {
   status: FloatingStatus;
   label: ReactNode;
   detail?: ReactNode;
   actions?: PillAction[];
   onDismiss?: () => void;
   className?: string;
+  /** Set by FloatingPillExit while the pill fades and sinks out. */
+  closing?: boolean;
 }) {
   return (
     <div
       role={status === "failed" ? "alert" : "status"}
       data-motion="float"
+      data-closing={closing || undefined}
+      inert={closing || undefined}
       className={cn(
         "inline-flex min-h-9 w-fit max-w-full items-center gap-2.5 rounded-full border border-solid bg-surface py-[7px] pr-4 pl-3.5 text-ui font-medium text-ink shadow-[var(--elev-2)]",
         status === "failed" ? "border-destructive-border" : "border-border",
@@ -98,12 +103,12 @@ export function FloatingStatusPill({ status, label, detail, actions = [], onDism
       {detail && <span className="min-w-0 font-normal text-muted-foreground">{detail}</span>}
       {actions.map((action, index) => <span key={action.label} className="inline-flex items-center gap-2.5">
         {index > 0 && <span aria-hidden="true" className="text-text-subtle">·</span>}
-        <button type="button" onClick={action.onClick} className={cn("inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-[inherit] text-ui font-medium text-primary outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring", tapArea)}>
+        <button type="button" onClick={action.onClick} className={cn("inline-flex cursor-pointer items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-[inherit] text-ui font-medium text-primary outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring", pillPress, tapArea)}>
           {action.label}{action.arrow && <Icon name="arrow-right" size={14} />}
         </button>
       </span>)}
       {onDismiss && (
-        <button type="button" aria-label="Dismiss" onClick={onDismiss} className={cn("grid size-5 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted-foreground outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring", tapArea)}>
+        <button type="button" aria-label="Dismiss" onClick={onDismiss} className={cn("grid size-5 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-muted-foreground outline-none hover:bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring", pillPress, tapArea)}>
           <Icon name="close" size={14} />
         </button>
       )}
@@ -111,14 +116,25 @@ export function FloatingStatusPill({ status, label, detail, actions = [], onDism
   );
 }
 
+const pillPress = "transition-[color,background-color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:active:scale-[var(--press-scale)] motion-reduce:transition-none";
+
+/** Holds the last floating pill mounted while it fades and sinks out, so a dismissed or cleared pill never blinks away. */
+export function FloatingPillExit({ children }: { children: ReactNode }) {
+  const [last, setLast] = useState(children);
+  if (children && children !== last) setLast(children);
+  const shown = useExitPresence(!!children, "content");
+  if (children || !shown) return children || null;
+  return isValidElement(last) ? cloneElement(last as ReactElement<{ closing?: boolean }>, { closing: true }) : null;
+}
+
 /** Import › Transcribe › Ready lifecycle tracker for project preparation states. */
 export function StepTracker({ current }: { current: number }) {
   return (
     <ol aria-label="Project progress" className="m-0 flex list-none flex-wrap items-center justify-center gap-x-2 gap-y-1 p-0 text-label text-text-subtle">
       {["Import", "Transcribe", "Ready"].map((step, index) => (
-        <li key={step} aria-current={index === current ? "step" : undefined} className={cn("flex items-center gap-1.5", index === current && "font-medium text-ink", index < current && "text-success")}>
+        <li key={step} aria-current={index === current ? "step" : undefined} className={cn("flex items-center gap-1.5 transition-colors duration-[var(--motion-content-t)] ease-[var(--ease-out)] motion-reduce:transition-none", index === current && "font-medium text-ink", index < current && "text-success")}>
           {index > 0 && <span aria-hidden="true" className="mr-0.5 h-px w-5 bg-border md:w-8" />}
-          <span aria-hidden="true" className={cn("grid size-4 place-items-center rounded-full border border-solid font-mono text-caption", index < current ? "border-success-border" : index === current ? "border-transparent text-primary" : "border-border")}>
+          <span aria-hidden="true" className={cn("grid size-4 place-items-center rounded-full border border-solid font-mono text-caption transition-colors duration-[var(--motion-content-t)] ease-[var(--ease-out)] motion-reduce:transition-none", index < current ? "border-success-border" : index === current ? "border-transparent text-primary" : "border-border")}>
             {index < current ? <Icon name="check" size={10} /> : index === current ? <Icon name="loader" size={14} className="animate-spin motion-reduce:animate-none" /> : index + 1}
           </span>
           {step}

@@ -59,7 +59,10 @@ export function App() {
 
 function DiscardDialog() {
   const { prompt, settle } = useDiscardPrompt();
-  return prompt ? <ConfirmDialog open {...prompt} destructive onConfirm={() => settle(true)} onCancel={() => settle(false)} /> : null;
+  // Keep the last prompt rendered so the dialog plays its exit instead of vanishing.
+  const last = useRef(prompt);
+  if (prompt) last.current = prompt;
+  return last.current ? <ConfirmDialog {...last.current} open={!!prompt} destructive onConfirm={() => settle(true)} onCancel={() => settle(false)} /> : null;
 }
 
 function LiveStudio({ location }: { location: URL }) {

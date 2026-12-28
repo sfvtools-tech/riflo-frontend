@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { Icon } from "../../shared/ui/Icon";
+import { useExitPresence } from "../../shared/ui/motion";
 
 import { useSession } from "../../shared/auth/session";
 
@@ -33,6 +34,11 @@ function GoogleG() {
 
 export function SignIn() {
   const session = useSession();
+  // Hold the last message so a cleared error fades out with its text instead of snapping away.
+  const errorShown = useExitPresence(!!session.error, "content");
+  const [lastError, setLastError] = useState(session.error);
+  if (session.error && session.error !== lastError) setLastError(session.error);
+  const closing = !session.error;
   useEffect(() => {
     document.title = "Riflo";
   }, []);
@@ -40,7 +46,7 @@ export function SignIn() {
     <main className="signin relative isolate flex min-h-svh flex-col overflow-hidden px-6 pt-[47px] pb-6 md:max-lg:pt-[55px] lg:px-[clamp(48px,7.2vw,104px)]">
       <Silk />
       {/* pt-[47px]: the 44px brand tap target centres the 26px lockup at Figma y=69 (tablet: y=77, on the centred column's left edge). */}
-      <a className="brand-link relative gap-2 text-ink md:max-lg:ml-[calc(50%-220px)]" href="/" aria-label="Riflo home">
+      <a className="brand-link relative gap-2 rounded-sm text-ink transition-[opacity,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:opacity-80 active:scale-[var(--press-scale)] motion-reduce:transition-none motion-reduce:active:scale-100 md:max-lg:ml-[calc(50%-220px)]" href="/" aria-label="Riflo home">
         <Icon name="feather" size={22} className="text-editorial" />
         <span className="font-display text-[22px] leading-[26px]">Riflo</span>
       </a>
@@ -70,12 +76,14 @@ export function SignIn() {
           )}
           {session.busy ? "Opening Google..." : "Continue with Google"}
         </Button>
-        {session.error && (
-          <InlineNoticeBanner tone="danger" className="mt-3.5 w-full rounded-md text-(--signin-error-text) md:w-[380px]">
-            <span className="text-(--signin-error-text)">{session.error}</span>
+        {errorShown && (
+          // While closing it is no longer an alert: drop the role and hide it from assistive tech.
+          <InlineNoticeBanner tone="danger" className="mt-3.5 w-full rounded-md text-(--signin-error-text) md:w-[380px]" {...(closing && { role: undefined, "aria-hidden": true, "data-closing": "true" })}>
+            <span className="text-(--signin-error-text)">{session.error || lastError}</span>
           </InlineNoticeBanner>
         )}
-        <p id="signin-status" className={session.busy ? "mt-3 text-ui text-muted-foreground text-pretty md:w-[380px]" : "sr-only"} role="status">
+        {/* Same live region stays mounted (announcements survive); busy plays a rise keyframe since a class swap can't trigger @starting-style. */}
+        <p id="signin-status" data-motion={session.busy ? "rise" : undefined} className={session.busy ? "mt-3 text-ui text-muted-foreground text-pretty md:w-[380px]" : "sr-only"} role="status">
           {session.busy
             ? "Finish signing in in the Google window. If you can't see it, check behind this one."
             : "Signing in doesn't connect Google Drive. You connect it later and choose which videos Riflo can see."}

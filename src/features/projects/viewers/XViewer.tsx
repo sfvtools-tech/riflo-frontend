@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { pluralize } from "../../../shared/lib/format";
 import { Icon, type IconName } from "../../../shared/ui/Icon";
+import { useExitPresence } from "../../../shared/ui/motion";
 import { outputThread, threadPostText } from "../generation-response";
 import { ActionButton, Avatar, ViewerFrame, card, useAuthor, useTextActions, type ViewerProps } from "./shared";
 
@@ -11,6 +12,7 @@ const reactions: IconName[] = ["message-circle", "repeat", "heart", "usage", "sh
 /** Top-right 3-dot menu with copy and download. */
 function MoreMenu({ items }: { items: { label: string; onSelect: () => void }[] }) {
   const [open, setOpen] = useState(false);
+  const shown = useExitPresence(open, "control");
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
   useEffect(() => {
@@ -27,11 +29,12 @@ function MoreMenu({ items }: { items: { label: string; onSelect: () => void }[] 
       <Button variant="ghost" size="icon-sm" className="touch:size-11" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
         <Icon name="ellipsis" />
       </Button>
-      {open && (
-        <div id={id} role="menu" className="absolute top-full right-0 z-20 mt-1 flex w-40 flex-col rounded-md border border-solid border-border-soft bg-surface p-1 shadow-[var(--elev-2)]">
+      {shown && (
+        <div id={id} role="menu" data-motion="popover" {...(!open && { "data-closing": "true", "aria-hidden": true, inert: true })}
+          className="absolute top-full right-0 z-20 mt-1 flex w-40 origin-top-right flex-col rounded-md border border-solid border-border-soft bg-surface p-1 shadow-[var(--elev-2)]">
           {items.map(item => (
             <button key={item.label} type="button" role="menuitem" onClick={() => { setOpen(false); item.onSelect(); }}
-              className="h-9 cursor-pointer rounded-sm touch:h-11 border-0 bg-transparent px-2.5 text-left font-[inherit] text-ui text-ink outline-none hover:bg-subtle focus-visible:bg-subtle">
+              className="h-9 cursor-pointer rounded-sm touch:h-11 border-0 bg-transparent px-2.5 text-left font-[inherit] text-ui text-ink outline-none transition-[background-color,color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:bg-subtle focus-visible:bg-subtle motion-safe:active:scale-[0.99]">
               {item.label}
             </button>
           ))}

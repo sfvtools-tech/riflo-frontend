@@ -22,9 +22,10 @@ export function Sheet({ open, onClose, label, variant = "drawer", className, chi
       ref={dialog}
       aria-label={label}
       data-variant={variant}
-      onCancel={event => { event.preventDefault(); onClose() }}
+      // React re-dispatches a nested dialog's cancel/close (e.g. Delete confirm) up the tree; only our own dismisses the sheet.
+      onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}
       // Programmatic close (open turned false, e.g. Details moving inline at 1024px) is not a user dismissal.
-      onClose={() => { if (open) onClose() }}
+      onClose={event => { if (open && event.target === event.currentTarget) onClose() }}
       onClick={event => { if (event.target === event.currentTarget) onClose() }}
       className={cn(
         "sheet-panel box-border flex-col overflow-hidden border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow)] backdrop:bg-[var(--scrim)] open:flex",

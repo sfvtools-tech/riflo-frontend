@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
-import { useReadyMotion } from "../../shared/ui/motion";
+import { indicatorClass, useActiveIndicator, useExitPresence, useReadyMotion, useSwapMotion } from "../../shared/ui/motion";
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { LoadErrorState } from "../../shared/ui/Patterns";
 import { navigate, takeImportRequest } from "../../app/navigation";
@@ -73,7 +73,13 @@ export function ProjectLibrary({
   const [adding, setAdding] = useState(false);
   const [focusImport, setFocusImport] = useState(false);
   const [query, setQuery] = useState("");
+  // The clear button outlives an emptied query until its fade/scale exit has played.
+  const clearShown = useExitPresence(!!query, "control");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const filterRow = useActiveIndicator<HTMLDivElement>(filter);
+  // The dialog body outlives `adding` until the close transition has played.
+  const importShown = useExitPresence(adding, "overlay-exit");
   const importToggle = useRef<HTMLButtonElement>(null);
   const importRegion = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -147,6 +153,8 @@ export function ProjectLibrary({
     (filter === "all" || projectFilter(project) === filter) &&
     (!needle || project.source.name.toLocaleLowerCase().includes(needle)),
   ) ?? [];
+  // Re-enter on a filter switch or a grid/empty swap (e.g. Clear search); plain typing stays still.
+  const results = useSwapMotion<HTMLDivElement>(`${filter}:${visible.length === 0}`);
   const emptyLibrary = projects?.length === 0;
   const loadFailed = !projects && !!error;
   const launcher = (className?: string) => (
@@ -211,9 +219,10 @@ export function ProjectLibrary({
       ) : projects && (
         <>
           <div className="mb-3.5 flex flex-col gap-3 md:mb-6 md:flex-row md:items-center">
-            <div className="relative md:w-[min(100%,280px)] md:shrink-0">
-              <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-subtle md:left-[15px] md:size-3.5" />
+            <div className="group relative md:w-[min(100%,280px)] md:shrink-0">
+              <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-subtle transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] group-focus-within:text-ink motion-reduce:transition-none md:left-[15px] md:size-3.5" />
               <Input
+                ref={searchInput}
                 type="search"
                 aria-label="Search projects"
                 placeholder="Search projects"
@@ -221,13 +230,28 @@ export function ProjectLibrary({
                 onChange={event => setQuery(event.target.value)}
                 className="h-10 rounded-md border-border pr-10 pl-9 shadow-none placeholder:text-text-subtle md:h-[38px] md:rounded-full md:pl-[37px] md:text-ui [&::-webkit-search-cancel-button]:appearance-none"
               />
-              {query && (
-                <button type="button" aria-label="Clear search" className={cn("absolute top-1/2 right-1 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring", tapArea)} onClick={() => setQuery("")}>
+              {clearShown && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  aria-hidden={!query || undefined}
+                  tabIndex={query ? undefined : -1}
+                  data-open={!!query}
+                  className={cn(
+                    tapArea, // first: its `relative` must not override `absolute`
+                    "absolute top-1/2 right-1 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-sm border-0 md:rounded-full bg-transparent p-0 text-muted-foreground outline-none transition-[color,background-color,opacity,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-ring motion-safe:active:scale-[var(--press-scale)] motion-reduce:transition-none",
+                    "starting:scale-[.85] starting:opacity-0 data-[open=false]:pointer-events-none data-[open=false]:scale-[.85] data-[open=false]:opacity-0",
+                  )}
+                  // Keep focus (and its ring) on the input through a pointer press.
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => { setQuery(""); searchInput.current?.focus(); }}
+                >
                   <Icon name="close" size={14} />
                 </button>
               )}
             </div>
-            <div role="group" aria-label="Filter by status" className="-mx-1 -my-[5px] flex gap-1.5 overflow-x-auto px-1 py-[7px] md:m-0 md:gap-0.5 md:overflow-visible md:rounded-full md:bg-subtle md:p-[3px]">
+            <div ref={filterRow} role="group" aria-label="Filter by status" className="relative isolate -mx-1 -my-[5px] flex gap-1.5 overflow-x-auto px-1 py-[7px] md:m-0 md:gap-0.5 md:overflow-visible md:rounded-full md:bg-subtle md:p-[3px]">
+              <span aria-hidden="true" data-indicator className={cn(indicatorClass, "rounded-full bg-ink md:bg-surface md:shadow-[0_1px_3px_var(--orbit-soft)]")} />
               {filters.map(([key, label]) => (
                 <button
                   key={key}
@@ -235,10 +259,12 @@ export function ProjectLibrary({
                   aria-pressed={filter === key}
                   onClick={() => setFilter(key)}
                   className={cn(
-                    "h-7 shrink-0 cursor-pointer rounded-full border border-solid px-[11px] font-[inherit] text-label font-medium whitespace-nowrap outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] focus-visible:ring-2 focus-visible:ring-ring md:border-transparent md:px-3",
+                    "h-7 shrink-0 cursor-pointer rounded-full border border-solid border-transparent bg-transparent px-[11px] font-[inherit] text-label font-medium whitespace-nowrap outline-none transition-[color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] focus-visible:ring-2 focus-visible:ring-ring motion-safe:active:scale-[var(--press-scale)] motion-reduce:transition-none md:px-3",
                     tapArea,
-                    // Mobile: separate pills; desktop/tablet: segmented track (Figma Projects).
-                    filter === key ? "border-transparent bg-ink text-paper md:bg-surface md:text-ink md:shadow-[0_1px_3px_var(--orbit-soft)]" : "border-border-soft bg-surface text-muted-foreground hover:border-border-hover hover:text-ink md:bg-transparent",
+                    // Mobile: separate pills whose surface sits behind the sliding indicator (-z), so the glide is never covered.
+                    // Desktop/tablet: segmented track (Figma Projects).
+                    "max-md:before:absolute max-md:before:-inset-px max-md:before:-z-10 max-md:before:rounded-full max-md:before:border max-md:before:border-solid max-md:before:border-border-soft max-md:before:bg-surface max-md:before:transition-[opacity,border-color] max-md:before:duration-[var(--motion-control-t)] max-md:before:ease-[var(--ease-hover)] max-md:before:content-['']",
+                    filter === key ? "text-paper max-md:before:opacity-0 md:text-ink" : "text-muted-foreground hover:text-ink max-md:hover:before:border-border-hover",
                   )}
                 >
                   {label}
@@ -246,6 +272,7 @@ export function ProjectLibrary({
               ))}
             </div>
           </div>
+          <div ref={results}>
           {visible.length === 0 ? (
             <div className="flex flex-col items-center px-4 pt-[20vh] pb-12 text-center md:pt-[140px]" role="status">
               <span aria-hidden="true" className="mb-[18px] grid size-[52px] place-items-center rounded-md border border-solid border-border-soft bg-subtle text-muted-foreground md:size-16 md:border-0 md:bg-transparent">
@@ -263,10 +290,11 @@ export function ProjectLibrary({
               </Button>
             </div>
           ) : (
-            <ul aria-label="All projects" className="project-grid m-0 grid list-none grid-cols-1 gap-2.5 p-0 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-6">
+            <ul aria-label="All projects" className="project-grid m-0 grid list-none grid-cols-1 gap-2.5 p-0 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-6 xl:in-[.workspace:has(>.sidebar[data-collapsed])]:grid-cols-4">
               {visible.map(project => <li key={project.id} className="min-w-0"><ProjectCard project={project} /></li>)}
             </ul>
           )}
+          </div>
         </>
       )}
       <dialog
@@ -280,7 +308,7 @@ export function ProjectLibrary({
           if (event.target === event.currentTarget && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) setAdding(false);
         }}
       >
-        {adding && (
+        {importShown && (
           <>
             <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border md:hidden" />
             <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3 md:pt-[18px] md:pb-3.5 md:pl-6">
@@ -362,15 +390,15 @@ function ProjectCard({ project }: { project: Project }) {
     <a
       href={`/projects/${project.id}`}
       className={cn(
-        "group flex h-full gap-3 rounded-md border border-solid bg-surface py-2.5 pr-3 pl-2.5 text-ink no-underline transition-[border-color,box-shadow] duration-[var(--motion-control)] ease-[var(--ease)] hover:shadow-[var(--elev-2)] md:flex-col md:gap-0 md:overflow-hidden md:rounded-[12px] md:p-0",
-        failed ? "border-destructive-border" : "border-border-soft hover:border-border-hover",
+        "group flex h-full gap-3 rounded-md border border-solid bg-surface py-2.5 pr-3 pl-2.5 text-ink no-underline transition-[border-color,box-shadow,scale,background-color] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:shadow-[var(--elev-2)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.99] motion-reduce:active:scale-100 md:flex-col md:gap-0 md:overflow-hidden md:rounded-[12px] md:p-0",
+        failed ? "border-destructive-border hover:border-destructive" : "border-border-soft hover:border-border-hover",
       )}
     >
       <span data-tone={poster} className="poster relative grid h-[60px] w-24 shrink-0 place-items-center overflow-hidden rounded-sm text-[4.4px] md:h-[184px] md:w-full md:rounded-none md:text-[10px]">
         {failed ? (
           <Icon name="circle-alert" size={18} className="md:size-7" />
         ) : (
-          <span aria-hidden="true" className="flex items-center gap-[0.8em]">
+          <span aria-hidden="true" className="flex items-center gap-[0.8em] transition-[scale] duration-[var(--motion-content-t)] ease-[var(--ease-out)] group-hover:scale-[1.03] motion-reduce:transition-none">
             {bars.map((height, index) => <i key={index} className="block w-[0.6em] rounded-full bg-current" style={{ height: `${height}em` }} />)}
           </span>
         )}
@@ -382,7 +410,7 @@ function ProjectCard({ project }: { project: Project }) {
         )}
         {percent !== null && (
           <span className="poster-progress absolute inset-x-0 bottom-0 h-[3px] md:h-1">
-            <span className="block h-full bg-primary" style={{ width: `${percent}%` }} />
+            <span className="block h-full bg-primary transition-[width] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none" style={{ width: `${percent}%` }} />
           </span>
         )}
       </span>

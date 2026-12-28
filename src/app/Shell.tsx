@@ -8,6 +8,7 @@ import type { StudioApi } from "../shared/api/client";
 import { readProjects } from "../features/projects/project-response";
 import { preloadUsage, readUsage } from "../features/account/usage-response";
 import { readCapabilities } from "../features/account/account-response";
+import { indicatorClass, useActiveIndicator } from "../shared/ui/motion";
 import { requestImport } from "./navigation";
 import type { Route } from "./routes";
 
@@ -17,6 +18,8 @@ const destinations: readonly { path: string; label: string; icon: IconName; rout
   { path: "/settings", label: "Settings", icon: "settings", routes: ["settings", "brand", "usage"] },
 ];
 const COLLAPSED_KEY = "riflo:sidebar-collapsed";
+// Brand link: same hover/press feel as controls; opacity only, so the rail mark never shifts on hover.
+const brandLink = "rounded-sm transition-[opacity,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:opacity-80 active:scale-[var(--press-scale)] motion-reduce:transition-none motion-reduce:active:scale-100";
 
 type Account = { identity?: string; photoURL?: string };
 type ShellProps = Account & { api: StudioApi; route: Route; projectId?: string; path: string; children: ReactNode };
@@ -86,14 +89,14 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
       <a className="skip-link" href="#main">Skip to content</a>
       <div className="workspace">
         <aside
-          className={cn("sidebar sticky top-0 z-40 hidden h-svh shrink-0 transition-[width] duration-[var(--motion-content)] ease-[var(--ease)] motion-reduce:transition-none lg:block", collapsed ? "w-16" : "w-60")}
+          className={cn("sidebar sticky top-0 z-40 hidden h-svh shrink-0 transition-[width,box-shadow] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none lg:block", collapsed ? "w-16" : "w-60")}
           data-collapsed={collapsed || undefined}
           onMouseEnter={() => setPeek(collapsed)}
           onMouseLeave={() => setPeek(false)}
           onFocus={() => setPeek(collapsed)}
           onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPeek(false); }}
         >
-          <div className={cn("absolute inset-y-0 left-0 overflow-x-hidden overflow-y-auto overscroll-contain border-0 border-r border-solid border-rail-border bg-rail transition-[width,box-shadow] duration-[var(--motion-content)] ease-[var(--ease)] motion-reduce:transition-none", expanded ? "w-60" : "w-16", peek && collapsed && "shadow-[var(--elev-2)]")}>
+          <div className={cn("absolute inset-y-0 left-0 overflow-x-hidden overflow-y-auto overscroll-contain border-0 border-r border-solid border-rail-border bg-rail transition-[width,box-shadow] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none", expanded ? "w-60" : "w-16", peek && collapsed && "shadow-[var(--elev-2)]")}>
             <NavPanel {...panel} collapsed={!expanded} control={
               <Button variant="ghost" size="icon" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} onClick={toggleCollapsed}>
                 <Icon name="panel-left" />
@@ -106,7 +109,7 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
             <Button variant="ghost" size="icon" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
               <Icon name="menu" />
             </Button>
-            <a href="/projects" aria-label="Riflo projects" className="flex min-h-11 items-center"><BrandLockup /></a>
+            <a href="/projects" aria-label="Riflo projects" className={cn("flex min-h-11 items-center", brandLink)}><BrandLockup /></a>
             <div className="ml-auto flex items-center gap-2">
               {credits && <CreditsPill credits={credits.remaining} low={low} className="max-md:hidden" />}
               <Button size="compact" onClick={requestImport}><Icon name="plus" />New</Button>
@@ -142,34 +145,48 @@ function NavPanel({ route, projectId, recents, credits, plan, account, collapsed
   collapsed: boolean;
   control: ReactNode;
 }) {
-  const row = "flex items-center rounded-sm text-ui text-muted-foreground no-underline transition-colors duration-[var(--motion-control)] ease-[var(--ease)] hover:bg-rail-hover hover:text-ink aria-[current=page]:bg-rail-selected aria-[current=page]:font-medium aria-[current=page]:text-ink max-lg:text-body";
+  const row = "flex items-center rounded-sm text-ui text-muted-foreground no-underline transition-[color,background-color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] active:scale-[0.99] motion-reduce:active:scale-100 hover:bg-rail-hover hover:text-ink aria-[current=page]:bg-rail-selected aria-[current=page]:font-medium aria-[current=page]:text-ink max-lg:text-body";
+  // The panel fills the rail (64 <-> 240px), so the CTA, nav rows and selected pill are w-full and track the rail edge on
+  // every frame with no width animation of their own (lg:pr-[11px]: the rail's 1px border-r is the 12th px, so content
+  // is exactly rail - 24 = 40px / 216px). Icons sit at x=32px in both states and rows keep one height.
+  // Copy that must not reflow (header, Recents, credits, account) sits in a fixed 216px box clipped by the rail.
+  // Everything hidden stays mounted and fades, inert while hidden so it leaves the tab order and a11y tree.
+  const fade = cn("transition-opacity duration-[var(--motion-content-t)] ease-[var(--ease-out)] motion-reduce:transition-none", collapsed && "opacity-0");
+  const fixed = "lg:w-[216px] lg:min-w-[216px]";
+  const active = destinations.find(item => item.routes.includes(route))?.path ?? "";
+  const nav = useActiveIndicator<HTMLElement>(active);
   return (
-    <div className={cn("flex min-h-full flex-col p-4", collapsed && "items-center")}>
-      <div className={cn("flex min-h-9 items-center justify-between", collapsed ? "justify-center" : "pl-1")}>
-        <a href="/projects" aria-label="Riflo projects" className="flex min-h-9 items-center rounded-sm max-lg:min-h-11"><BrandLockup markOnly={collapsed} /></a>
-        {!collapsed && control}
+    <div className="flex min-h-full flex-col px-3 py-4 lg:pr-[11px]">
+      <div className={cn("flex min-h-9 items-center justify-between", fixed)}>
+        <a href="/projects" aria-label="Riflo projects" className={cn("flex min-h-9 items-center px-[7px] max-lg:min-h-11", brandLink)}><BrandLockup markOnly={collapsed} /></a>
+        <div className={fade} inert={collapsed}>{control}</div>
       </div>
-      {collapsed ? (
-        <Button variant="outline" size="icon" className="mt-4 rounded-md" aria-label="New project" title="New project" onClick={requestImport}><Icon name="plus" /></Button>
-      ) : (
-        <Button className="mt-4 w-full" onClick={requestImport}><Icon name="plus" />New project</Button>
-      )}
-      <nav aria-label="Main navigation" className="mt-4 flex flex-col gap-1">
+      <Button
+        variant={collapsed ? "outline" : "default"}
+        className="mt-4 w-full justify-start overflow-hidden px-[11px] whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] [transition-duration:var(--motion-content-t),var(--motion-content-t),var(--motion-content-t),var(--motion-content-t),var(--motion-control-t)] ease-[var(--ease-in-out)]"
+        aria-label={collapsed ? "New project" : undefined}
+        title={collapsed ? "New project" : undefined}
+        onClick={requestImport}
+      >
+        <Icon name="plus" /><span className={fade}>New project</span>
+      </Button>
+      <nav ref={nav} aria-label="Main navigation" className="relative mt-4 flex flex-col gap-1">
+        <span aria-hidden="true" data-indicator="y" className={cn(indicatorClass, "right-0 rounded-sm bg-rail-selected motion-reduce:transition-none")} />
         {destinations.map(item => (
           <a
             key={item.path}
             href={item.path}
             title={collapsed ? item.label : undefined}
             aria-current={item.routes.includes(route) ? "page" : undefined}
-            className={cn(row, "font-medium lg:aria-[current=page]:text-body-sm", collapsed ? "size-10 justify-center" : "h-9 gap-2.5 px-2.5 max-lg:h-11")}
+            className={cn(row, "relative z-10 h-10 w-full gap-2.5 overflow-hidden px-3 font-medium whitespace-nowrap max-lg:h-11 aria-[current=page]:bg-transparent aria-[current=page]:hover:bg-transparent")}
           >
             <Icon name={item.icon} />
-            <span className={collapsed ? "sr-only" : undefined}>{item.label}</span>
+            <span className={fade}>{item.label}</span>
           </a>
         ))}
       </nav>
-      {!collapsed && recents.length > 0 && (
-        <section aria-labelledby="recent-projects" className="mt-6">
+      {recents.length > 0 && (
+        <section aria-labelledby="recent-projects" className={cn("mt-6", fixed, fade)} inert={collapsed}>
           <h2 id="recent-projects" className="m-0 px-2.5 pb-1 font-[inherit] text-caption font-medium tracking-[0.005em] text-text-subtle uppercase">Recents</h2>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {recents.map(project => {
@@ -177,7 +194,7 @@ function NavPanel({ route, projectId, recents, credits, plan, account, collapsed
               return (
                 <li key={project.id}>
                   <a href={`/projects/${project.id}`} aria-current={current ? "page" : undefined} title={project.source.name} className={cn(row, "group h-[34px] gap-2 px-2.5 max-lg:h-11")}>
-                    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
+                    <span aria-hidden="true" className="size-1.5 shrink-0 scale-[0.83] rounded-full bg-success opacity-70 transition-[opacity,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] group-hover:scale-100 group-hover:opacity-100 group-aria-[current=page]:scale-100 group-aria-[current=page]:opacity-100 motion-reduce:transition-none" />
                     <span className="truncate">{project.source.name}</span>
                   </a>
                 </li>
@@ -186,26 +203,26 @@ function NavPanel({ route, projectId, recents, credits, plan, account, collapsed
           </ul>
         </section>
       )}
-      <div className={cn("mt-auto flex w-full flex-col gap-2.5 pt-6", collapsed && "items-center")}>
-        {!collapsed && credits && (
-          <a href="/usage" aria-label={`Creation credits: ${credits.remaining} of ${credits.limit} left. View usage`} className="block rounded-md border border-solid border-border-soft bg-surface px-3 py-2.5 no-underline outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] hover:border-border-hover focus-visible:ring-2 focus-visible:ring-ring">
-            <div className="flex items-center justify-between text-label text-muted-foreground">
-              <span className="font-medium">Creation credits</span>
-              <span className="font-mono text-mono font-medium slashed-zero tabular-nums text-ink">{credits.remaining} / {credits.limit}</span>
-            </div>
-            <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-subtle" role="presentation">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${credits.limit ? Math.min(100, (credits.remaining / credits.limit) * 100) : 0}%` }} />
-            </div>
-          </a>
+      <div className={cn("mt-auto flex w-full flex-col gap-2.5 pt-6", fixed)}>
+        {credits && (
+          <div className={fade} inert={collapsed}>
+            <a href="/usage" aria-label={`Creation credits: ${credits.remaining} of ${credits.limit} left. View usage`} className="block rounded-md border border-solid border-border-soft bg-surface px-3 py-2.5 no-underline outline-none transition-[color,background-color,border-color,box-shadow,transform,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:border-border-hover hover:bg-surface-hover hover:shadow-[var(--elev-1)] focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100">
+              <div className="flex items-center justify-between text-label text-muted-foreground">
+                <span className="font-medium">Creation credits</span>
+                <span className="font-mono text-mono font-medium slashed-zero tabular-nums text-ink">{credits.remaining} / {credits.limit}</span>
+              </div>
+              <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-subtle" role="presentation">
+                <div className="h-full rounded-full bg-primary transition-[width] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none" style={{ width: `${credits.limit ? Math.min(100, (credits.remaining / credits.limit) * 100) : 0}%` }} />
+              </div>
+            </a>
+          </div>
         )}
-        <div className={cn("flex items-center gap-2 py-1.5", !collapsed && "px-1")}>
+        <div className="flex items-center gap-2 px-1.5 py-1.5">
           <Initials identity={account.identity} photoURL={account.photoURL} />
-          {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <strong className="block truncate text-ui font-medium text-ink" title={account.identity}>{account.identity}</strong>
-              {plan && <span className="block truncate text-caption font-medium text-text-subtle">{plan}</span>}
-            </div>
-          )}
+          <div className={cn("min-w-0 flex-1", fade)} inert={collapsed}>
+            <strong className="block truncate text-ui font-medium text-ink" title={account.identity}>{account.identity}</strong>
+            {plan && <span className="block truncate text-caption font-medium text-text-subtle">{plan}</span>}
+          </div>
         </div>
       </div>
     </div>
@@ -218,7 +235,7 @@ function Initials({ identity, photoURL }: { identity?: string; photoURL?: string
   return (
     <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-caption font-medium text-primary">
       {initials}
-      {photoURL && <img src={photoURL} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={event => { event.currentTarget.style.display = "none"; }} />}
+      {photoURL && <img src={photoURL} alt="" referrerPolicy="no-referrer" ref={img => { if (img?.complete && img.naturalWidth) img.dataset.loaded = ""; }} onLoad={event => { event.currentTarget.dataset.loaded = ""; }} className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-[var(--motion-content-t)] ease-[var(--ease-out)] data-[loaded]:opacity-100 motion-reduce:transition-none" onError={event => { event.currentTarget.style.display = "none"; }} />}
     </span>
   );
 }

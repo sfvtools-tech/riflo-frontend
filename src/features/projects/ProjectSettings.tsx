@@ -26,7 +26,7 @@ export function ProjectDetailsCards({ api, project, children }: { api: StudioApi
     <section className={cardClass} aria-labelledby={`${id}-source`}>
       <div className="flex items-center justify-between gap-3">
         <h3 id={`${id}-source`} className={labelClass}>Source video</h3>
-        {project.sourceUrl && <a className={`inline-flex items-center gap-1 text-label font-medium text-primary no-underline hover:underline ${tapArea}`} href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={12} /></a>}
+        {project.sourceUrl && <a className={`inline-flex items-center gap-1 text-label font-medium text-primary underline decoration-transparent underline-offset-3 transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:decoration-current ${tapArea}`} href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={12} /></a>}
       </div>
       <dl className="mt-1.5 mb-0">
         <Row label="Origin">{sourceLabel(project.source)}</Row>

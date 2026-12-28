@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { pendingRetry, readSessionStorage } from "./pending-retry";
 import { createPortal } from "react-dom";
 import { CreateContentChooser, FormatChoiceCard } from "./CreateContentChooser";
-import { useReadyMotion } from "../../shared/ui/motion";
+import { useExitPresence, useReadyMotion } from "../../shared/ui/motion";
 import { SavedContentSkeleton } from "../../shared/ui/PageSkeleton";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -439,13 +439,6 @@ export function GenerationPanel({
     motion.current?.querySelector<HTMLElement>(".generation-feedback")?.focus();
   }, [generationFeedback, busy, motion]);
   const empty = (!project.preparation || availability?.transcriptAvailable === true) && loaded && outputsKnown && outputs.length === 0 && !temporary && !transcriptRecovery && !generationFeedback && !transcriptionConfigFailed && availability?.transcription?.reason !== "transcription_not_retryable";
-  // Continue observing saved outputs and pending operations while import owns the page.
-  if (sourceNeedsAttention && outputs.length === 0 && !temporary) {
-    return loaded && !outputsKnown && error ? <div className="inline-notice" role="alert">
-      <p>Saved content could not be checked. Your import status is shown above.</p>
-      <Button variant="outline" size="sm" onClick={() => setRefresh(value => value + 1)}>Refresh results</Button>
-    </div> : null;
-  }
   const descriptions: Record<Format, string> = {
     x_posts: "Single post or thread", linkedin_posts: "A post written for LinkedIn",
     blogs: "A long-form editorial article", newsletters: "The highlights as an email",
@@ -483,6 +476,16 @@ export function GenerationPanel({
     return `${(maximumFor(key) ?? 1) > 1 ? "Up to " : ""}${pluralize(cost, "credit")}`;
   }
   const lowKey = selectedFormat && `${selectedFormat}:${costFor(selectedFormat)}`;
+  // Dismissing the low-credits notice fades and folds it away so the controls below glide up instead of jumping.
+  const showNotice = !!selectedFormat && !!formatReason(selectedFormat) && !(lowCredits(selectedFormat) && lowDismissed === lowKey);
+  const noticeShown = useExitPresence(showNotice, "content");
+  // Continue observing saved outputs and pending operations while import owns the page (after every hook).
+  if (sourceNeedsAttention && outputs.length === 0 && !temporary) {
+    return loaded && !outputsKnown && error ? <div className="inline-notice" role="alert">
+      <p>Saved content could not be checked. Your import status is shown above.</p>
+      <Button variant="outline" size="sm" onClick={() => setRefresh(value => value + 1)}>Refresh results</Button>
+    </div> : null;
+  }
   // Cached only: Settings > Brand fills this; a cold project page never reads /v1/brand.
   const savedBrand = api.snapshot("/v1/brand", readBrand);
   // Figma notice: px12/py10, 16px icon, one 12px line.
@@ -509,7 +512,7 @@ export function GenerationPanel({
         {availability?.controls?.available && availability.controls.defaultsStatus === "unavailable" && <p role="status" className="m-0 text-label text-warning">Saved defaults could not be loaded. Built-in defaults and your explicit choices will be used.</p>}
         {controlError && <p ref={controlErrorRef} id="generation-control-error" role="alert" tabIndex={-1} className="m-0 text-ui text-destructive">{controlError}</p>}
         {submissionError && !request && <p role="alert" className="m-0 text-ui text-destructive">{submissionError}</p>}
-        {formatReason(selectedFormat) && !(lowCredits(selectedFormat) && lowDismissed === lowKey) && <InlineNoticeBanner tone="warning" className={notice}
+        {noticeShown && <InlineNoticeBanner tone="warning" className={cn(notice, "[--notice-collapse:-0.75rem]")} data-unfold {...(!showNotice && { role: undefined, "aria-hidden": true, "data-closing": "true" })}
           action={lowCredits(selectedFormat) ? <span className="flex items-center gap-3">
             <a className={cn("inline-flex items-center gap-1 text-warning no-underline hover:underline", tapArea)} href="/usage">View usage<Icon name="arrow-right" size={12} /></a>
             <Button type="button" variant="ghost" size="icon-xs" className={cn("text-warning hover:bg-warning-border hover:text-warning", tapArea)} aria-label="Dismiss credits notice" onClick={() => setLowDismissed(lowKey)}><Icon name="close" /></Button>
@@ -667,7 +670,7 @@ export function GenerationPanel({
           <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>What would you like to create first?</h2>
             <p>Choose a format to create your first draft</p></div>
           <div className="flex max-w-[460px] flex-wrap justify-center gap-2">
-            {tabFormats.map(([key]) => <Button key={key} variant="outline" size="sm" className="rounded-full md:max-lg:h-11" onClick={() => openCreate(key)}><Icon name={formatMeta[key].icon} />{formatSingularLabel(key)}</Button>)}
+            {tabFormats.map(([key]) => <Button key={key} variant="outline" size="sm" className="rounded-full hover:shadow-[var(--elev-1)] md:max-lg:h-11" onClick={() => openCreate(key)}><Icon name={formatMeta[key].icon} />{formatSingularLabel(key)}</Button>)}
           </div>
           {availability?.credits && <p className="mt-4 mb-0 font-mono text-mono text-text-subtle">{pluralize(availability.credits.remaining, "credit")} remaining</p>}
         </div>

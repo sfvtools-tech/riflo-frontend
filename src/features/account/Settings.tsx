@@ -6,8 +6,8 @@ import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { Appearance } from "../../shared/ui/Appearance";
 import { PageHeader, settingsPanelClass } from "../../shared/ui/Patterns";
 import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
-import { useContentMotion } from "../../shared/ui/motion";
+import { useEffect, useRef, useState } from "react";
+import { indicatorClass, useActiveIndicator, useContentMotion, useExitPresence } from "../../shared/ui/motion";
 import { cn } from "@/lib/utils";
 
 const sections = [
@@ -17,26 +17,29 @@ const sections = [
 ] as const;
 export type SettingsSection = typeof sections[number]["key"];
 
-// Settings hub: Personal, Brand and Usage share one frame and a quiet tab row; Usage brings its own header.
+// Settings hub: Personal, Brand and Usage share one persistent frame, tab row and header; only the content below them re-enters.
 export function SettingsFrame({ section, notice, children }: { section: SettingsSection; notice?: ReactNode; children: ReactNode }) {
-  const content = useContentMotion(section);
+  const frame = useRef<HTMLElement>(null);
+  const content = useContentMotion<HTMLDivElement>(section);
+  const tabs = useActiveIndicator<HTMLElement>(section);
   const previous = useRef(section);
   useEffect(() => {
-    if (previous.current !== section) content.current?.focus({ preventScroll: true });
+    if (previous.current !== section) frame.current?.focus({ preventScroll: true });
     previous.current = section;
-  }, [section, content]);
-  return <section ref={content} tabIndex={-1} aria-label={section === "general" ? "General settings" : section === "brand" ? "Brand settings" : "Usage"} className={cn("w-full outline-none", section === "general" ? "max-w-[760px]" : section === "brand" ? "max-w-[1080px]" : "max-w-[920px]")}>
-    <nav aria-label="Settings sections" className="mb-6 flex gap-1 border-0 border-b border-solid border-border-soft">
+  }, [section]);
+  return <section ref={frame} tabIndex={-1} aria-label={section === "general" ? "General settings" : section === "brand" ? "Brand settings" : "Usage"} className={cn("w-full outline-none transition-[max-width] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none", section === "general" ? "max-w-[760px]" : section === "brand" ? "max-w-[1080px]" : "max-w-[920px]")}>
+    <nav ref={tabs} aria-label="Settings sections" className="relative mb-6 flex gap-1 border-0 border-b border-solid border-border-soft">
+      <span aria-hidden="true" data-indicator className={cn(indicatorClass, "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-ink after:content-['']")} />
       {sections.map(item => <a
         key={item.key}
         href={item.path}
         aria-current={item.key === section ? "page" : undefined}
-        className="relative -mb-px inline-flex h-9 items-center rounded-t-sm border-0 border-b-2 border-solid border-transparent px-3 text-ui text-muted-foreground no-underline outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] hover:text-ink focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-ink aria-[current=page]:font-medium aria-[current=page]:text-ink max-md:h-11"
+        className="relative -mb-px inline-flex h-9 items-center rounded-t-sm px-3 text-ui text-muted-foreground no-underline outline-none transition-[color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:active:scale-[var(--press-scale)] motion-reduce:transition-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:font-medium aria-[current=page]:text-ink max-md:h-11"
       >{item.label}</a>)}
     </nav>
     {notice}
     {section === "general" ? <PageHeader title="Settings" titleClassName="max-md:text-heading-lg" /> : section === "brand" ? <PageHeader title="Brand" subtitle="Voice and visual style applied to your drafts." titleClassName="max-md:text-heading-lg" /> : null}
-    {children}
+    <div ref={content}>{children}</div>
   </section>;
 }
 
@@ -44,7 +47,7 @@ export function Avatar({ identity, photoURL }: { identity?: string; photoURL?: s
   const initials = (identity || "R").trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join("");
   return <span className="relative grid size-[42px] shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-ui font-medium text-primary max-md:size-10 max-md:bg-primary max-md:text-primary-foreground md:text-body" aria-hidden="true">
     {initials}
-    {photoURL && <img className="absolute inset-0 size-full object-cover" src={photoURL} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = "none"; }} />}
+    {photoURL && <img className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-[var(--motion-content-t)] ease-[var(--ease-out)] data-[loaded]:opacity-100 motion-reduce:transition-none" src={photoURL} alt="" referrerPolicy="no-referrer" ref={img => { if (img?.complete && img.naturalWidth) img.dataset.loaded = ""; }} onLoad={event => { event.currentTarget.dataset.loaded = ""; }} onError={event => { event.currentTarget.style.display = "none"; }} />}
   </span>;
 }
 
@@ -58,6 +61,10 @@ export function Settings({ api, identity, email, photoURL, logout, busy, error }
   error?: string;
 }) {
   const address = email && email !== identity ? email : "";
+  // Hold the last message so a cleared error folds away with its text instead of snapping out.
+  const errorShown = useExitPresence(!!error, "content");
+  const [lastError, setLastError] = useState(error);
+  if (error && error !== lastError) setLastError(error);
   return <div className="settings-page flex flex-col gap-5 max-md:gap-3.5">
     <section className={cn(settingsPanelClass, "flex flex-wrap items-center gap-x-3.5 gap-y-4 md:rounded-md")} aria-labelledby="account-heading">
       <Avatar identity={identity} photoURL={photoURL} />
@@ -76,7 +83,7 @@ export function Settings({ api, identity, email, photoURL, logout, busy, error }
         <p className="mt-0.5 mb-0 text-ui text-muted-foreground">Signed in on this browser</p>
       </div>
       <Button variant="outline" size="compact" className="h-[38px] px-3.5 text-ui max-md:h-11 max-md:w-full max-md:rounded-md max-md:border-border max-md:bg-surface max-md:text-body-sm max-md:font-medium max-md:text-destructive" onClick={logout} disabled={busy} aria-busy={busy}><Icon name="log-out" size={15} className="size-[15px] md:hidden" />{busy ? "Signing out..." : "Sign out"}</Button>
-      {error && <InlineNoticeBanner tone="danger" className="basis-full">{error}</InlineNoticeBanner>}
+      {errorShown && <InlineNoticeBanner tone="danger" data-unfold className="basis-full [--notice-collapse:-1rem]" {...(!error && { role: undefined, "aria-hidden": true, "data-closing": "true" })}>{error || lastError}</InlineNoticeBanner>}
     </section>
   </div>;
 }

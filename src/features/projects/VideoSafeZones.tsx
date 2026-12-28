@@ -2,10 +2,12 @@ import { Icon } from "../../shared/ui/Icon";
 
 // Visual guide matching 9:16 platform UI chrome (top 15%, bottom 25%, right 10%).
 // Rendered strictly as a non-interactive preview overlay; never modifies the downloaded MP4.
-export function VideoSafeZones() {
+// Fades in on mount; pair with useExitPresence(open, 'content') and pass closing so it fades out before unmounting.
+export function VideoSafeZones({ closing = false }: { closing?: boolean }) {
   return (
     <div
-      className="pointer-events-none absolute inset-0 overflow-hidden font-mono text-[10px] font-medium tracking-wide text-white/90 select-none"
+      data-closing={closing || undefined}
+      className="pointer-events-none absolute inset-0 overflow-hidden font-mono text-[10px] font-medium tracking-wide text-white/90 transition-opacity duration-[var(--motion-content-t)] ease-[var(--ease-out)] select-none starting:opacity-0 data-closing:opacity-0"
       aria-hidden="true"
     >
       <div className="absolute inset-x-0 top-0 flex h-[15%] items-center justify-center bg-black/30">

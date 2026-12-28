@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 import type { StudioApi } from "../../shared/api/client";
 import { formatDate, pluralize, relativeAge } from "../../shared/lib/format";
 import { Icon } from "../../shared/ui/Icon";
-import { DraftCard, FloatingStatusPill, FormatSwitcherTab } from "../../shared/ui/Patterns";
-import { useContentMotion } from "../../shared/ui/motion";
+import { DraftCard, FloatingPillExit, FloatingStatusPill, FormatSwitcherTab } from "../../shared/ui/Patterns";
+import { indicatorClass, useActiveIndicator, useContentMotion } from "../../shared/ui/motion";
 import { formatSingularLabel, outputThread, type Batch, type Format, type Output } from "./generation-response";
 import { ArticleViewer } from "./viewers/ArticleViewer";
 import { CarouselViewer } from "./viewers/CarouselViewer";
@@ -86,6 +86,8 @@ export function OutputReader({
   }, [outputs]);
   const output = outputs.find(o => o.id === selected) ?? outputs[0];
   const motion = useContentMotion(pendingTab ? `pending-${pendingTab}` : selected);
+  const draftMotion = useContentMotion<HTMLDivElement>(pendingTab ?? output?.feature ?? "");
+  const tabRow = useActiveIndicator<HTMLDivElement>(`${pendingTab ?? output?.feature}:${outputs.length}:${generating.join()}`);
   const focusRequested = useRef(false);
   useEffect(() => {
     if (focusRequested.current) {
@@ -136,7 +138,8 @@ export function OutputReader({
     <section className="output-workspace flex min-w-0 flex-1 flex-col" aria-label="Generated content">
       <h2 id="saved-content-heading" tabIndex={-1} className="sr-only">Saved content</h2>
       <div className="flex items-center gap-4 border-0 border-b border-solid border-border-soft px-6 max-md:px-3 lg:border-b-0 lg:px-7 lg:pt-4">
-        <div role="tablist" aria-label="Formats" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] lg:mb-0 lg:flex-none lg:gap-0.5 lg:rounded-md lg:bg-subtle lg:p-1">
+        <div ref={tabRow} role="tablist" aria-label="Formats" className="relative -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] lg:mb-0 lg:flex-none lg:gap-0.5 lg:rounded-md lg:bg-subtle lg:p-1">
+          <span aria-hidden="true" data-indicator className={cn(indicatorClass, "max-lg:after:absolute max-lg:after:inset-x-3.5 max-lg:after:bottom-0 max-lg:after:h-0.5 max-lg:after:rounded-full max-lg:after:bg-ink max-lg:after:content-[''] lg:rounded-sm lg:bg-surface lg:shadow-[var(--elev-1)]")} />
           {tabs.map(([key, label]) => (
             <FormatSwitcherTab key={key} label={label} count={outputs.filter(item => item.feature === key).length} active={key === activeFormat}
               onClick={() => {
@@ -156,18 +159,18 @@ export function OutputReader({
             <span>{tabLabel(activeFormat)} drafts · {drafts.length}</span>
             <span className="text-text-subtle lg:hidden">Newest</span>
           </p>
-          {draftList}
+          <div ref={draftMotion} className="flex flex-col gap-1">{draftList}</div>
         </nav>
         <div className="flex gap-2 md:hidden">
           <Button variant="outline" className="h-11 min-w-0 flex-1 justify-between gap-2 px-3 text-ui" aria-haspopup="dialog" onClick={() => setDraftsOpen(true)}>
             <span className="truncate">{pendingTab ? `Generating ${tabLabel(activeFormat)}` : draftTitle(output, draftIndex)}</span>
-            <span className="flex shrink-0 items-center gap-1 font-mono text-mono text-text-subtle">{Math.max(1, draftIndex + 1)} of {Math.max(1, drafts.length)}<Icon name="chevron-down" size={14} /></span>
+            <span className="flex shrink-0 items-center gap-1 font-mono text-mono text-text-subtle">{Math.max(1, draftIndex + 1)} of {Math.max(1, drafts.length)}<Icon name="chevron-down" size={14} className={cn("transition-transform duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none", draftsOpen && "rotate-180")} /></span>
           </Button>
           {onCreate && <Button variant="outline" size="icon" className="size-11" aria-label={newLabel(activeFormat)} onClick={() => onCreate(activeFormat)}><Icon name="plus" /></Button>}
         </div>
-        <article ref={motion} tabIndex={-1} aria-label={shown ? `${outputLabel(shown)} output` : `${tabLabel(activeFormat)} generating`} key={shown?.id ?? activeFormat}
+        <article ref={motion} tabIndex={-1} aria-label={shown ? `${outputLabel(shown)} output` : `${tabLabel(activeFormat)} generating`}
           className={cn("min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring md:rounded-xl md:border md:border-solid md:border-border-soft md:bg-paper", "md:min-h-[560px] md:max-lg:rounded-none md:max-lg:border-0 md:max-lg:bg-transparent")}>
-          {shown && Viewer ? <Viewer api={api} projectId={projectId} output={shown} /> : (
+          {shown && Viewer ? <Viewer key={shown.id} api={api} projectId={projectId} output={shown} /> : (
             <div className="grid min-h-[320px] place-content-center gap-2 text-center text-ui text-muted-foreground" role="status">
               <Icon name="loader" size={20} className="mx-auto animate-spin text-primary motion-reduce:animate-none" />
               Generating {tabLabel(activeFormat)}. It appears here when ready.
@@ -182,15 +185,13 @@ export function OutputReader({
         </div>
         <div className="flex flex-col gap-1 overflow-y-auto px-4 pb-6">{draftList}</div>
       </Sheet>
-      {(status || firstReady) && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
-          {status}
-          {firstReady && <FloatingStatusPill status={partial ? "warning" : "ready"}
-            label={partial ? `${partial.ready} of ${partial.total} ready · ${partial.total - partial.ready} couldn't finish` : `New ${outputLabel(firstReady).replace(/^(?!LinkedIn|X)./, letter => letter.toLowerCase())} ready`}
-            actions={[{ label: "View", arrow: true, onClick: () => { setViewedReadyIds(current => [...current, firstReady.id]); focusOutput(firstReady.id); } }]}
-            onDismiss={() => setViewedReadyIds(current => [...current, ...readyOutputs.map(item => item.id)])} />}
-        </div>
-      )}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
+        <FloatingPillExit>{status}</FloatingPillExit>
+        <FloatingPillExit>{firstReady && <FloatingStatusPill status={partial ? "warning" : "ready"}
+          label={partial ? `${partial.ready} of ${partial.total} ready · ${partial.total - partial.ready} couldn't finish` : `New ${outputLabel(firstReady).replace(/^(?!LinkedIn|X)./, letter => letter.toLowerCase())} ready`}
+          actions={[{ label: "View", arrow: true, onClick: () => { setViewedReadyIds(current => [...current, firstReady.id]); focusOutput(firstReady.id); } }]}
+          onDismiss={() => setViewedReadyIds(current => [...current, ...readyOutputs.map(item => item.id)])} />}</FloatingPillExit>
+      </div>
     </section>
   );
 }

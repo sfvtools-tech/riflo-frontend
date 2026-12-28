@@ -156,7 +156,7 @@ function DisclosureRow({ label, value, open, onToggle, children }: { label: stri
   return <details className="group border-0 border-b border-solid border-border-soft" open={open} onToggle={event => onToggle(event.currentTarget.open)}>
     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-2 text-ui font-medium text-ink [&::-webkit-details-marker]:hidden">
       <span className="shrink-0">{label}</span>
-      <span className="flex min-w-0 items-center gap-2 text-label font-normal text-muted-foreground group-open:font-mono group-open:text-primary"><span className="truncate">{value}</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 transition-transform duration-[var(--motion-control)] group-open:rotate-180" /></span>
+      <span className="flex min-w-0 items-center gap-2 text-label font-normal text-muted-foreground transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] group-open:font-mono group-open:text-primary [details:not([open])>summary:hover>&]:text-ink"><span className="truncate">{value}</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 transition-transform duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] group-open:rotate-180" /></span>
     </summary>
     <div className="pb-4">{children}</div>
   </details>;
@@ -261,15 +261,16 @@ export function CreationOptions({format, options, value, onChange, source, onSou
           const end = formatExactTimestamp(moment.endSeconds);
           const selected = activeMoment?.id === moment.id;
           return <button key={moment.id} type="button" disabled={disabled} aria-pressed={selected}
-            className={cn('relative grid w-full cursor-pointer gap-1 rounded-md border border-solid px-3.5 py-3 text-left font-[inherit] transition-[background-color,border-color] duration-[var(--motion-control)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-              selected ? 'border-[1.5px] border-primary bg-primary-tint' : 'border-border-soft bg-surface hover:border-border-hover hover:bg-surface-hover')}
+            className={cn('relative grid w-full cursor-pointer gap-1 rounded-md border border-solid px-3.5 py-3 text-left font-[inherit] transition-[background-color,border-color,box-shadow,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 motion-safe:not-disabled:active:scale-[0.99]',
+              // The extra 0.5px of the 1.5px selected border is an inset shadow, so selecting cross-fades without nudging the text.
+              selected ? 'border-primary bg-primary-tint shadow-[inset_0_0_0_0.5px_var(--primary)]' : 'border-border-soft bg-surface hover:border-border-hover hover:bg-surface-hover')}
             onClick={() => onSourceChange(selected ? { focus: source.focus === moment.title ? '' : source.focus, start: '', end: '' } : { focus: moment.title, start, end, exactStart: moment.startSeconds, exactEnd: moment.endSeconds })}>
             <span className="flex items-baseline justify-between gap-3 max-sm:flex-col max-sm:gap-0.5">
               <strong className="text-ui font-medium text-ink">{moment.title}</strong>
               <span className={cn('shrink-0 font-mono text-mono tabular-nums', selected ? 'text-primary' : 'font-medium text-text-subtle')}>{rangeLabel(moment.startSeconds, moment.endSeconds)} · {Math.round(moment.endSeconds - moment.startSeconds)}s</span>
             </span>
             {moment.summary && <span className="text-label text-muted-foreground max-sm:hidden">{moment.summary}</span>}
-            {selected && <Icon name="circle-check" size={16} className="absolute top-2.5 right-3 text-primary sm:hidden" />}
+            <Icon name="circle-check" size={16} className={cn('absolute top-2.5 right-3 text-primary transition-[opacity,scale] duration-[var(--motion-control-t)] ease-[var(--ease-out)] sm:hidden', selected ? 'opacity-100' : 'scale-75 opacity-0')} />
           </button>;
         })}
       </div>

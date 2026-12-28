@@ -8,7 +8,7 @@ export function CreditsPill({ credits, low = false, className }: { credits: numb
       data-slot="credits-pill"
       aria-label={`${credits} ${credits === 1 ? "credit" : "credits"} left. View usage`}
       className={cn(
-        "inline-flex h-7 w-fit shrink-0 items-center gap-1.5 rounded-full border border-solid px-2.5 font-mono text-mono font-medium slashed-zero tabular-nums whitespace-nowrap no-underline outline-none transition-colors duration-[var(--motion-control)] ease-[var(--ease)] hover:border-border-hover focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex h-7 w-fit shrink-0 items-center gap-1.5 rounded-full border border-solid px-2.5 font-mono text-mono font-medium slashed-zero tabular-nums whitespace-nowrap no-underline outline-none transition-[color,background-color,border-color,box-shadow,transform,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:border-border-hover hover:shadow-[var(--elev-1)] focus-visible:ring-2 focus-visible:ring-ring active:scale-[var(--press-scale)] motion-reduce:transition-none motion-reduce:active:scale-100",
         low ? "border-warning-border bg-warning-bg text-warning" : "border-border-soft bg-subtle text-muted-foreground",
         className,
       )}

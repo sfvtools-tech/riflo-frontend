@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { cn } from '@/lib/utils';
 import { Icon } from '../../shared/ui/Icon';
 import { settingsPanelClass } from '../../shared/ui/Patterns';
+import { useExitPresence } from '../../shared/ui/motion';
 import { useUnsavedGuard } from '../../app/navigation';
 import { ApiError, errorMessage, isAbortError, isAccessDenied, isUnauthorized, type StudioApi } from '../../shared/api/client';
 import { readGenerationSettings, type GenerationSettings } from './account-response';
@@ -31,6 +32,12 @@ function sameDefaults(a: GenerationDefaults, b: GenerationDefaults) {
     }
   }
   return true;
+}
+
+// Fades and scales in/out beside the row name; held mounted through its exit.
+function EditedBadge({ show }: { show: boolean }) {
+  const shown = useExitPresence(show, 'control');
+  return shown && <StatusBadge tone="warning" data-motion="popover" data-closing={!show || undefined} aria-hidden={!show || undefined} className="h-auto origin-left rounded-full border-0 px-[7px] py-0.5 [--popover-shift:0px]">Edited</StatusBadge>;
 }
 
 export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
@@ -92,6 +99,15 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     };
   }, [api, retry]);
   const dirty = !sameDefaults(draft, saved);
+  // The action bar and error notice hold their last frame while they animate out instead of snapping away.
+  const barOpen = dirty || busy;
+  const barShown = useExitPresence(barOpen, 'control');
+  const [lastBar, setLastBar] = useState({ dirty, busy });
+  if (barOpen && (lastBar.dirty !== dirty || lastBar.busy !== busy)) setLastBar({ dirty, busy });
+  const bar = barOpen ? { dirty, busy } : lastBar;
+  const errorShown = useExitPresence(!!error, 'content');
+  const [lastError, setLastError] = useState(error);
+  if (error && error !== lastError) setLastError(error);
   useUnsavedGuard(dirty, 'You have unsaved edits in Generation defaults. Leaving this page will discard them.');
   async function save() {
     if (!api || !options?.available || saveOperation.current || loading || refreshState !== 'ready') return;
@@ -139,13 +155,13 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
   // Desktop: two-tone accordion (paper box, surface open row). Mobile: flat rows, the open one in its own paper inset.
   const row = (format: Format, name: string, body?: ReactNode) => {
     const edited = !!body && !sameDefaults({ [format]: draft[format] }, { [format]: saved[format] });
-    return <details key={format} open={!!body && format === 'x_posts'} className="group border-0 border-t border-solid border-border-soft md:first:border-t-0 md:open:bg-surface max-md:open:rounded-md max-md:open:border max-md:open:bg-paper max-md:open:px-3 max-md:open:py-2.5 max-md:[[open]+&]:border-t-0" inert={!body || undefined} aria-hidden={!body || undefined}>
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-4 text-body-sm font-medium text-ink hover:bg-subtle max-md:min-h-[34px] max-md:px-0 max-md:py-[7px] max-md:hover:bg-transparent [&::-webkit-details-marker]:hidden">
+    return <details key={format} open={!!body && format === 'x_posts'} className="group border-0 border-t border-solid border-border-soft transition-[background-color,border-color,padding] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none md:first:border-t-0 md:open:bg-surface max-md:open:rounded-md max-md:open:border max-md:open:bg-paper max-md:open:px-3 max-md:open:py-2.5 max-md:[[open]+&]:border-t-0" inert={!body || undefined} aria-hidden={!body || undefined}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-4 text-body-sm font-medium text-ink transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none hover:bg-subtle max-md:min-h-[34px] max-md:px-0 max-md:py-[7px] max-md:hover:bg-transparent [&::-webkit-details-marker]:hidden">
         <Icon name={formatMeta[format].icon} className="text-muted-foreground max-md:hidden" />
         <span className="shrink-0">{name}</span>
-        {edited && <StatusBadge tone="warning" className="h-auto rounded-full border-0 px-[7px] py-0.5">Edited</StatusBadge>}
-        <span className={cn('ml-auto truncate pl-2 text-label', edited ? 'font-medium text-ink' : 'font-normal text-muted-foreground')}>{body ? summary(format) : ''}</span>
-        <Icon name="chevron-right" className="shrink-0 text-muted-foreground transition-transform duration-[var(--motion-control)] group-open:rotate-90 motion-reduce:transition-none" />
+        <EditedBadge show={edited} />
+        <span className={cn('ml-auto truncate pl-2 text-label transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none', edited ? 'font-medium text-ink' : 'font-normal text-muted-foreground')}>{body ? summary(format) : ''}</span>
+        <Icon name="chevron-right" className="shrink-0 text-muted-foreground transition-transform duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] group-open:rotate-90 motion-reduce:transition-none" />
       </summary>
       {body && <div className="px-4 pt-1 pb-4 max-md:px-0 max-md:pt-2 max-md:pb-0.5">{body}</div>}
     </details>;
@@ -160,17 +176,18 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
       void save();
     }}
   >
-    <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex flex-wrap items-start justify-between gap-3 max-md:gap-y-0">
       <div className="min-w-0 flex-1 basis-60">
         <h2 id="generation-defaults-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">Generation defaults</h2>
         <p className="mt-0.5 mb-0 text-ui text-muted-foreground"><span className="max-md:hidden">Starting options for new drafts. You can change them per draft.</span><span className="md:hidden">Starting options for new drafts. Changeable per draft.</span></p>
       </div>
-      {!loading && options && <div className="flex flex-wrap items-center gap-2">
-        <span role="status" className="sr-only">{status}</span>
-        {dirty && <Button type="button" variant="ghost" size="compact" className="h-[38px] rounded-sm px-4 text-body-sm text-muted-foreground" disabled={busy} onClick={() => { setDraft(saved); setNotice(''); }}>Discard</Button>}
-        {(dirty || busy) && <Button type="submit" size="compact" className="h-[38px] rounded-sm px-4 text-body-sm" disabled={!dirty || busy || !options.available || refreshState !== 'ready'} aria-busy={busy}>
-          {busy ? 'Saving...' : 'Save defaults'}
-        </Button>}
+      {!loading && options && <span role="status" className="sr-only">{status}</span>}
+      {/* On mobile the bar wraps to its own row: it folds its height and gap too, so the rows below glide instead of jumping. */}
+      {!loading && options && barShown && <div data-motion="popover" data-closing={!barOpen || undefined} inert={!barOpen || undefined} className="flex items-center gap-2 origin-right [--popover-shift:0px] max-md:mt-3 max-md:h-[38px] max-md:overflow-clip max-md:[overflow-clip-margin:4px] max-md:transition-[opacity,scale,translate,height,margin-top] max-md:duration-[var(--motion-control-t)] max-md:ease-[var(--ease-out)] max-md:starting:mt-0 max-md:starting:h-0 max-md:data-[closing=true]:mt-0 max-md:data-[closing=true]:h-0">
+        {bar.dirty && <Button type="button" variant="ghost" size="compact" className="h-[38px] rounded-sm px-4 text-body-sm text-muted-foreground" disabled={bar.busy} onClick={() => { setDraft(saved); setNotice(''); }}>Discard</Button>}
+        <Button type="submit" size="compact" className="h-[38px] rounded-sm px-4 text-body-sm" disabled={!bar.dirty || bar.busy || !options.available || refreshState !== 'ready'} aria-busy={bar.busy}>
+          {bar.busy ? 'Saving...' : 'Save defaults'}
+        </Button>
       </div>}
     </div>
     {loading ? (
@@ -193,11 +210,14 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
         />))}
       </div>
     </>}
-    {error && <InlineNoticeBanner
+    {errorShown && <InlineNoticeBanner
       tone="danger"
+      data-unfold
+      className="min-h-0 [--notice-collapse:-1rem]"
+      {...(!error && { role: undefined, 'aria-hidden': true, 'data-closing': 'true' })}
       action={!loading && ((!options || refreshState === 'failed')
         ? <Button type="button" variant="outline" size="compact" onClick={() => { if (!options) setLoading(true); setRetry(v => v + 1); }}>Try again</Button>
         : dirty && <Button type="submit" variant="outline" size="compact" disabled={busy}>Try again</Button>)}
-    >{error}</InlineNoticeBanner>}
+    >{error || lastError}</InlineNoticeBanner>}
   </form>;
 }

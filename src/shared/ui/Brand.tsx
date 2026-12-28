@@ -11,14 +11,15 @@ export function Brand({ className }: { className?: string }) {
   );
 }
 
-/** App shell lockup: feather mark tile + Calistoga wordmark (Figma 04 App Shell). */
+/** App shell lockup: feather mark tile + Calistoga wordmark (Figma 04 App Shell). markOnly keeps the wordmark mounted and fades it, so the rail can slide. */
 export function BrandLockup({ markOnly = false }: { markOnly?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2 text-ink">
-      <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-sm bg-primary text-primary-foreground", markOnly ? "size-7" : "size-[26px]")}>
-        <Feather size={markOnly ? 15 : 14} strokeWidth={1.75} />
+      {/* -mx-px keeps the 28px rail tile centred on the 26px lockup tile. */}
+      <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-sm bg-primary text-primary-foreground transition-[width,height,margin] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none", markOnly ? "-mx-px size-7" : "size-[26px]")}>
+        <Feather size="54%" strokeWidth={1.75} />
       </span>
-      {!markOnly && <span className="font-display text-[18px] leading-[22px]">Riflo</span>}
+      <span className={cn("font-display text-[18px] leading-[22px] transition-opacity duration-[var(--motion-content-t)] ease-[var(--ease-out)] motion-reduce:transition-none", markOnly && "opacity-0")}>Riflo</span>
     </span>
   );
 }
