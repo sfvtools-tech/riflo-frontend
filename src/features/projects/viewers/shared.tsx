@@ -154,7 +154,7 @@ export function ViewerFrame({ label, meta, actions, notice, children, wide = fal
       <header className="flex min-h-[60px] flex-wrap items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-lg:gap-2 max-lg:px-4 max-md:hidden">
         <p className="m-0 flex min-w-0 grow items-baseline gap-2 truncate text-ui">
           <span className="font-medium text-editorial">{label}</span>
-          {meta && <><span aria-hidden="true" className="text-text-subtle">·</span><span className="truncate font-mono text-mono text-muted-foreground max-lg:font-sans max-lg:text-label">{meta}</span></>}
+          {meta && <><span aria-hidden="true" className="text-text-subtle">·</span><span className="truncate font-mono text-mono text-muted-foreground tabular-nums max-lg:font-sans max-lg:text-label">{meta}</span></>}
         </p>
         {successLabel("m-0 shrink-0 text-label text-success")}
         {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}

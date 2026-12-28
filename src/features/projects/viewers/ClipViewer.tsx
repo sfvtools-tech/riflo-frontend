@@ -6,6 +6,7 @@ import { formatTimestamp } from "../../../shared/lib/format";
 import { Icon } from "../../../shared/ui/Icon";
 import { useExitPresence } from "../../../shared/ui/motion";
 import { VideoSafeZones } from "../VideoSafeZones";
+import { clipRange } from "../generation-response";
 import { firstLine } from "./export";
 import { ViewerFrame, usePrivateAsset, type ViewerProps } from "./shared";
 
@@ -87,7 +88,8 @@ export function ClipViewer({ api, output }: ViewerProps) {
       className={cn("h-1 min-w-0 cursor-pointer accent-[var(--primary)]", className)} />
   );
   const title = firstLine(output.text) || "Short clip";
-  const meta = duration ? clock(duration) : undefined;
+  const range = clipRange(output.data);
+  const meta = [range, duration && clock(duration)].filter(Boolean).join(" · ") || undefined;
   // Theater is always a dark media room, whatever the app theme.
   const dockButton = cn("touch:size-11", room && "text-on-story/70 hover:bg-on-story/10 hover:text-on-story");
   const dockText = cn("font-mono text-mono tabular-nums", room ? "text-on-story/70" : "text-muted-foreground");
@@ -135,6 +137,7 @@ export function ClipViewer({ api, output }: ViewerProps) {
             </div>}
           </>}
         </div>
+        {!room && range && <p className="m-0 -mt-3 text-center font-mono text-mono tabular-nums text-muted-foreground md:hidden">{range}</p>}
         <div className={cn("flex min-h-12 w-full max-w-[460px] flex-wrap items-center gap-x-3 gap-y-1 rounded-md max-md:gap-x-2 border border-solid border-border-soft bg-surface px-2.5 py-1 text-ink shadow-[var(--elev-1)] md:flex-nowrap",
           room ? "max-w-[560px] border-on-story/15 bg-on-story/5 text-on-story shadow-none max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pb-4" : "max-md:hidden")}>
           <Button size="icon-sm" className={cn("rounded-full touch:size-11 max-md:hidden", room && "bg-on-story text-media hover:bg-on-story/90")} disabled={!url} aria-label={playing ? "Pause" : "Play"} onClick={toggle}>

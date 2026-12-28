@@ -7,7 +7,7 @@ import { formatDate, pluralize, relativeAge } from "../../shared/lib/format";
 import { Icon } from "../../shared/ui/Icon";
 import { DraftCard, FloatingPillExit, FloatingStatusPill, FormatSwitcherTab } from "../../shared/ui/Patterns";
 import { indicatorClass, useActiveIndicator, useContentMotion } from "../../shared/ui/motion";
-import { formatSingularLabel, outputThread, type Batch, type Format, type Output } from "./generation-response";
+import { clipRange, clipSegments, formatSingularLabel, outputThread, type Batch, type Format, type Output } from "./generation-response";
 import { ArticleViewer } from "./viewers/ArticleViewer";
 import { CarouselViewer } from "./viewers/CarouselViewer";
 import { ClipViewer } from "./viewers/ClipViewer";
@@ -38,23 +38,24 @@ function draftTitle(item: Output, index: number) {
   const text = item.feature === "newsletters" ? parseNewsletter(item.text).subject ?? firstLine(parseNewsletter(item.text).body) : firstLine(item.text);
   return text || `${outputLabel(item)} ${index + 1}`;
 }
-type Range = { startSeconds: number; endSeconds: number };
 function clipSeconds(data: Output["data"]) {
-  const value = data as { segments?: Range[] } & Partial<Range> | undefined;
-  const ranges = Array.isArray(value?.segments) ? value.segments : value ? [value as Range] : [];
-  const total = ranges.reduce((sum, range) => sum + (range.endSeconds - range.startSeconds), 0);
-  return Number.isFinite(total) && total > 0 ? total : null;
+  const total = clipSegments(data).reduce((sum, range) => sum + (range.endSeconds - range.startSeconds), 0);
+  return total > 0 ? total : null;
 }
 function draftKind(item: Output) {
   const thread = outputThread(item);
   if (thread) return `Thread · ${pluralize(thread.posts.length, "post")}`;
   if (item.feature === "x_posts") return "Single post";
   if (item.feature === "carousels") return pluralize(item.assets?.length ?? 0, "slide");
-  if (item.feature === "short_videos") { const seconds = clipSeconds(item.data); return seconds ? videoDuration(seconds) : "Short clip"; }
+  if (item.feature === "short_videos") { const seconds = clipSeconds(item.data); return [clipRange(item.data), seconds && videoDuration(seconds)].filter(Boolean).join(" · ") || "Short clip"; }
   if (item.feature === "blogs") return `${Math.max(1, Math.round(wordCount(item.text) / 200))} min read`;
   return pluralize(wordCount(item.text), "word");
 }
-const draftMeta = (item: Output) => [draftKind(item), item.createdAt && relativeAge(item.createdAt)].filter(Boolean).join(" · ");
+function draftMeta(item: Output) {
+  const meta = [draftKind(item), item.createdAt && relativeAge(item.createdAt)].filter(Boolean).join(" · ");
+  // Focus leads and truncates so kind and age stay visible.
+  return item.focus ? <><span className="min-w-0 truncate" title={item.focus}>{item.focus}</span><span className="shrink-0 tabular-nums">· {meta}</span></> : <span className="truncate tabular-nums">{meta}</span>;
+}
 
 export function OutputReader({
   outputs,

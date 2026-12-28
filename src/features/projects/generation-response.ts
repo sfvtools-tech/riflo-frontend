@@ -1,3 +1,4 @@
+import { formatTimestamp } from "../../shared/lib/format.ts";
 import { isDate, isId, isKey, isNonNegativeInt, isNonNegativeNumber, isNullableDate, isOneOf, isPositiveInt, isRecord } from "../../shared/lib/validate.ts";
 import { readControls, readControlsAvailability, readControlsSnapshot, type GenerationControls, type ControlsAvailability, type ControlsSnapshot } from './generation-controls.ts';
 import { readLifecycle, type Lifecycle } from "../account/lifecycle-response.ts";
@@ -64,6 +65,7 @@ export type RetentionMode = (typeof retentionModes)[number];
 const retentionMode = (value: unknown) => value === undefined || isOneOf(value, retentionModes);
 export type ThreadData = { kind: "thread"; status: "ok"; posts: string[]; numbering: "include" | "exclude" };
 export type Output = {
+  focus?: string;
   data?: ThreadData | Record<string, unknown>;
   deliveredPosts?: number;
   credits?: number;
@@ -80,6 +82,19 @@ export type Output = {
     downloadPath: string;
   }[];
 };
+type ClipSegment = { startSeconds: number; endSeconds: number };
+/** Valid clip source segments; older outputs carry one top-level range. */
+export function clipSegments(data: Output["data"]): ClipSegment[] {
+  const value = data as { segments?: unknown } | undefined;
+  const ranges: unknown[] = Array.isArray(value?.segments) ? value.segments : value ? [value] : [];
+  return ranges.filter((range): range is ClipSegment => isRecord(range) && isNonNegativeNumber(range.startSeconds) && isNonNegativeNumber(range.endSeconds) && range.endSeconds > range.startSeconds);
+}
+const clipClock = (seconds: number) => formatTimestamp(Math.floor(seconds)).padStart(5, "0");
+/** Source range, first in to last out: `01:12–01:54`. */
+export function clipRange(data: Output["data"]): string | null {
+  const segments = clipSegments(data);
+  return segments.length ? `${clipClock(Math.min(...segments.map(s => s.startSeconds)))}–${clipClock(Math.max(...segments.map(s => s.endSeconds)))}` : null;
+}
 export function outputThread(output: Output): ThreadData | null {
   return output.feature === "x_posts" && output.data?.kind === "thread" ? output.data as ThreadData : null;
 }
@@ -165,6 +180,7 @@ export function readOutputs(v: unknown, projectId: string): Output[] {
         isDate(o.expiresAt) &&
         (o.createdAt === undefined || isDate(o.createdAt)) &&
         retentionMode(o.retentionMode) &&
+        (o.focus === undefined || o.focus === null || typeof o.focus === "string") &&
         (o.assets === undefined ||
           (Array.isArray(o.assets) &&
             o.assets.every(
@@ -195,7 +211,7 @@ export function readOutputs(v: unknown, projectId: string): Output[] {
     const parsed = data as ThreadData;
     if (output.text !== parsed.posts.map((_, index) => threadPostText(parsed, index)).join("\n\n")) throw new Error("Unexpected thread text.");
   }
-  return v as Output[];
+  return v.map(({ focus, ...output }) => typeof focus === "string" && focus.trim() ? { ...output, focus: focus.trim() } : output) as Output[];
 }
 
 export type GenerationSnapshot = { batch: Batch | null; outputs: Output[]; known: boolean };

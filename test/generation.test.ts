@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formats, generationHeadline, generationWasReset, readAvailability, readBatch, readOutputs, readGenerationResults, pendingBatch, type Batch } from '../src/features/projects/generation-response.ts';
+import { clipRange, formats, generationHeadline, generationWasReset, readAvailability, readBatch, readOutputs, readGenerationResults, pendingBatch, type Batch } from '../src/features/projects/generation-response.ts';
 import { ApiError, NetworkError, createApi } from '../src/shared/api/client.ts';
 import { canReleaseSubmission } from '../src/features/projects/submission-response.ts';
 
@@ -534,4 +534,20 @@ test('pending submissions release only when the server proves idempotencyNotComm
   for (const [status, code] of [[500, 'internal_error'], [401, 'unauthorized'], [409, 'request_unresolved'], [409, 'idempotency_conflict']] as const) {
     assert.equal(canReleaseSubmission(new ApiError(status, code, 'never release', null, null, true), 'generation', true), false);
   }
+});
+
+test('output focus is trimmed and omitted when blank or absent', () => {
+  const base = { id: 'text_1', feature: 'x_posts', text: 'Saved post.', expiresAt: '2026-11-18T12:00:00Z' };
+  assert.equal(readOutputs([{ ...base, focus: '  Pricing story  ' }], 'project_1')[0].focus, 'Pricing story');
+  for (const focus of [undefined, null, '', '   ']) assert.equal('focus' in readOutputs([{ ...base, focus }], 'project_1')[0], false);
+  assert.throws(() => readOutputs([{ ...base, focus: 42 }], 'project_1'), /Unexpected generated content/);
+});
+
+test('clip source range spans first in to last out', () => {
+  assert.equal(clipRange({ segments: [{ startSeconds: 72, endSeconds: 114 }] }), '01:12–01:54');
+  assert.equal(clipRange({ segments: [{ startSeconds: 5.9, endSeconds: 9 }] }), '00:05–00:09');
+  assert.equal(clipRange({ segments: [{ startSeconds: 3730, endSeconds: 3775 }] }), '1:02:10–1:02:55');
+  assert.equal(clipRange({ segments: [{ startSeconds: 72, endSeconds: 80 }, { startSeconds: 100, endSeconds: 114 }] }), '01:12–01:54');
+  assert.equal(clipRange({ status: 'ok', startSeconds: 600, endSeconds: 645 }), '10:00–10:45');
+  for (const data of [undefined, {}, { segments: [] }, { segments: [{ startSeconds: 10, endSeconds: 10 }, { startSeconds: -1, endSeconds: 4 }, { startSeconds: 'a', endSeconds: 4 }] }, { startSeconds: null, endSeconds: null }]) assert.equal(clipRange(data), null);
 });
