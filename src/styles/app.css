@@ -600,7 +600,7 @@ svg.generation-feedback-symbol { border: 0; }
 }
 @media (forced-colors: active) { .signin-silk, .signin-aura { display: none; } }
 
-/* Project posters until real thumbnails ship: a fixed tint over the media ground plus a warm studio glow (Figma ProjectGridCard). */
+/* Project poster placeholder and fallback beneath real thumbnails: a fixed tint over the media ground plus a warm studio glow (Figma ProjectGridCard). */
 .poster { --tone: var(--poster-blue); background: radial-gradient(45% 75% at 82% 30%, color-mix(in srgb, var(--story-accent) 18%, transparent), transparent), linear-gradient(137.5deg, color-mix(in srgb, var(--tone) 20%, var(--media)) -4%, color-mix(in srgb, var(--tone) 8%, var(--media)) 70%); color: color-mix(in srgb, color-mix(in srgb, var(--tone) 18%, var(--on-story)) 55%, transparent); }
 .poster[data-tone="copper"] { --tone: var(--poster-copper); }
 .poster[data-tone="navy"] { --tone: var(--poster-navy); }

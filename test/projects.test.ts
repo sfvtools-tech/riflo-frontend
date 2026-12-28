@@ -7,7 +7,7 @@ import { NetworkError, createApi } from '../src/shared/api/client.ts';
 import { pendingImport } from '../src/features/projects/pending-import.ts';
 
 const video = {fileId: 'test_video-123', name: '<script>test fixture</script>', mimeType: 'video/mp4', bytes: 4096, durationSeconds: null};
-const project = {id: 'test_project-123', status: 'queued', source: video, createdAt: '2026-10-18T00:00:00.000Z', sourceExpiresAt: null, attempts: 0, errorCode: null};
+const project = {id: 'test_project-123', status: 'queued', source: video, createdAt: '2026-10-18T00:00:00.000Z', sourceExpiresAt: null, attempts: 0, errorCode: null, thumbnailPath: null};
 
 test('original links remain provider-bound and optional for older project responses', () => {
   assert.equal(readProject(project).sourceUrl, undefined);
@@ -372,4 +372,14 @@ test('draft ages are relative for two days, then dated', () => {
   assert.equal(relativeAge('2026-10-18T11:00:00Z', now), '1h ago');
   assert.equal(relativeAge('2026-10-17T10:00:00Z', now), 'Yesterday');
   assert.equal(relativeAge('2026-10-10T12:00:00Z', now), formatDate('2026-10-10T12:00:00Z'));
+});
+
+test('project thumbnails accept only this project\'s versioned poster path and default to null', () => {
+  const path = `/v1/projects/${project.id}/thumbnail?v=1`;
+  assert.equal(readProject({...project, thumbnailPath: path}).thumbnailPath, path);
+  assert.equal(readProject({...project, thumbnailPath: null}).thumbnailPath, null);
+  assert.equal(readProject(project).thumbnailPath, null);
+  for (const thumbnailPath of ['/v1/projects/other/thumbnail?v=1', `/v1/projects/${project.id}/thumbnail`, `/v1/projects/${project.id}/thumbnail?v=x`, `https://evil.test/v1/projects/${project.id}/thumbnail?v=1`, 7]) {
+    assert.equal(readProject({...project, thumbnailPath}).thumbnailPath, null);
+  }
 });

@@ -494,3 +494,38 @@ test('ApiError parses boolean idempotencyNotCommitted from error JSON and ignore
     });
   }
 });
+
+test('api.blob fetches thumbnails with browser caching, a 4-request cap and strict paths', async () => {
+  let inFlight = 0, peak = 0;
+  const releases: Array<() => void> = [];
+  const seen: Array<[string, RequestInit | undefined]> = [];
+  let hold = true;
+  const api = createApi(session, async (input, init) => {
+    seen.push([String(input), init]);
+    if (String(input).includes('/missing/')) return Response.json({ error: { code: 'thumbnail_not_found' } }, { status: 404 });
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    if (hold) await new Promise<void>(resolve => releases.push(resolve));
+    inFlight--;
+    return new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } });
+  });
+  const calls = Array.from({ length: 6 }, (_, i) => api.blob(`/v1/projects/p${i}/thumbnail?v=${i}`, 'image/jpeg'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(peak, 4);
+  while (releases.length > 0 || inFlight > 0) {
+    releases.shift()?.();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(await (await Promise.all(calls))[5].text(), 'jpeg');
+  assert.equal(peak, 4);
+  hold = false;
+  assert.ok(seen.every(([, init]) => init?.cache === 'default'));
+  await api.blob('/v1/projects/p/thumbnail', 'image/jpeg');
+  await assert.rejects(api.blob('/v1/projects/missing/thumbnail?v=1', 'image/jpeg'), (error: unknown) => error instanceof ApiError && error.status === 404 && error.code === 'thumbnail_not_found');
+  for (const invalid of ['/v1/projects/p/thumbnail?v=', '/v1/projects/p/thumbnail?v=1&x=2', '/v1/projects/../thumbnail?v=1', '/v1/projects/p/thumbnail/../outputs?v=1', '/v1/projects/p/thumbnail?v=1234567890', 'https://evil.test/v1/projects/p/thumbnail?v=1']) {
+    await assert.rejects(api.blob(invalid, 'image/jpeg'), /Invalid download path/);
+  }
+  const downloads: Array<RequestInit | undefined> = [];
+  await createApi(session, async (_input, init) => { downloads.push(init); return new Response('png', { headers: { 'Content-Type': 'image/png' } }); }).blob('/v1/projects/p/outputs/o/download', 'image/png');
+  assert.equal(downloads[0]?.cache, 'no-store');
+});

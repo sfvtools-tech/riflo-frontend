@@ -164,32 +164,39 @@ export function createApi(
   const invalidate = () => { revision++; snapshots.clear(); notify(); };
   const operationKey = (operation: Operation) => `${operation.projectId}/${operation.kind}/${operation.id}`;
   const commands = new Map<string, { listeners: Set<(event: OperationEvent) => void>; latest?: OperationEvent; done: Promise<void>; abort: () => void }>();
-  let activeBlobs = 0;
-  const blobWaiters: Array<() => void> = [];
   const check = (signal?: AbortSignal) => {
     signal?.throwIfAborted();
     if (!session.isCurrent()) {
       throw new DOMException("The signed-in account changed.", "AbortError");
     }
   };
-  const acquireBlobSlot = (signal?: AbortSignal) => {
-    check(signal);
-    if (activeBlobs < 2) { activeBlobs++; return Promise.resolve(); }
-    return new Promise<void>((resolve, reject) => {
-      const wake = () => { signal?.removeEventListener("abort", onAbort); activeBlobs++; resolve(); };
-      const onAbort = () => {
-        const index = blobWaiters.indexOf(wake);
-        if (index !== -1) blobWaiters.splice(index, 1);
-        try { signal!.throwIfAborted(); } catch (cause) { reject(cause); }
-      };
-      blobWaiters.push(wake);
-      signal?.addEventListener("abort", onAbort, { once: true });
-    });
+  // Downloads match the backend's 2-per-account cap; library posters its 4-per-account thumbnail cap.
+  const createSlots = (limit: number) => {
+    let active = 0;
+    const waiters: Array<() => void> = [];
+    return {
+      acquire(signal?: AbortSignal) {
+        check(signal);
+        if (active < limit) { active++; return Promise.resolve(); }
+        return new Promise<void>((resolve, reject) => {
+          const wake = () => { signal?.removeEventListener("abort", onAbort); active++; resolve(); };
+          const onAbort = () => {
+            const index = waiters.indexOf(wake);
+            if (index !== -1) waiters.splice(index, 1);
+            try { signal!.throwIfAborted(); } catch (cause) { reject(cause); }
+          };
+          waiters.push(wake);
+          signal?.addEventListener("abort", onAbort, { once: true });
+        });
+      },
+      release() {
+        active--;
+        waiters.shift()?.();
+      },
+    };
   };
-  const releaseBlobSlot = () => {
-    activeBlobs--;
-    blobWaiters.shift()?.();
-  };
+  const downloadSlots = createSlots(2);
+  const thumbnailSlots = createSlots(4);
   const parseRetryAfter = (response: Response) => {
     const header = response.headers.get("Retry-After");
     const seconds = header && /^\d+$/.test(header) ? Number(header) : null;
@@ -423,14 +430,17 @@ export function createApi(
       }
     },
     async blob(path: string, contentType: string, signal?: AbortSignal) {
+      const thumbnail = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/thumbnail(?:\?v=\d{1,9})?$/.test(path);
       if (
+        !thumbnail &&
         !/^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/outputs\/[A-Za-z0-9_-]{1,128}\/(?:download|assets\/[A-Za-z0-9_-]{1,128}\/download)$/.test(
           path,
         )
       ) {
         throw new Error("Invalid download path.");
       }
-      await acquireBlobSlot(signal);
+      const slots = thumbnail ? thumbnailSlots : downloadSlots;
+      await slots.acquire(signal);
       try {
         check(signal);
         let response!: Response;
@@ -446,7 +456,8 @@ export function createApi(
             response = await fetcher(`${baseUrl}${path}`, {
               headers: { Authorization: `Bearer ${token}` },
               credentials: "same-origin",
-              cache: "no-store",
+              // Versioned posters are immutable on the server, so let the browser cache keep them.
+              cache: thumbnail ? "default" : "no-store",
               redirect: "error",
               signal,
             });
@@ -485,7 +496,7 @@ export function createApi(
         check(signal);
         return blob;
       } finally {
-        releaseBlobSlot();
+        slots.release();
       }
     },
     fontUrl(family: string, weight: 400 | 700) {

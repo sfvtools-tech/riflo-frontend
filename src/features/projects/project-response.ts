@@ -47,6 +47,8 @@ export type Project = {
   /** Saved drafts; optional until the backend reports it. */
   draftCount?: number;
   importRetry?: RetryAvailability & { allowance?: RetryAllowance };
+  /** Authenticated poster path (`/v1/projects/:id/thumbnail?v=N`), or null when there is none. */
+  thumbnailPath: string | null;
 };
 export function parseDriveLink(value: string): DriveFile {
   let url: URL;
@@ -113,6 +115,9 @@ function validateRetryAvailability(value: unknown, reasons: readonly string[], a
 
 export function readProject(value: unknown): Project {
   if (!isRecord(value)) throw new Error("The server returned unexpected project details.");
+  // The poster is optional display data: anything but this project's own versioned path reads as none.
+  const thumbnailPath = typeof value.thumbnailPath === "string" && /^\/v1\/projects\/([A-Za-z0-9_-]{1,128})\/thumbnail\?v=\d{1,9}$/.exec(value.thumbnailPath)?.[1] === value.id ? value.thumbnailPath : null;
+  if (value.thumbnailPath !== thumbnailPath) return readProject({ ...value, thumbnailPath });
   const p = value as Project;
   if (
     !isId(p.id) ||

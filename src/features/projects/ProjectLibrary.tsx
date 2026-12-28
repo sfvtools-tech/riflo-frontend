@@ -10,7 +10,7 @@ import { navigate, takeImportRequest } from "../../app/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../shared/ui/Icon";
 import { Sheets } from "../../shared/ui/Sheets";
-import { errorMessage, isAccessDenied, type StudioApi } from "../../shared/api/client";
+import { ApiError, errorMessage, isAccessDenied, type StudioApi } from "../../shared/api/client";
 import { intakeAvailable, type Capabilities, type Connection } from "../account/account-response";
 import {
   importPending,
@@ -291,7 +291,7 @@ export function ProjectLibrary({
             </div>
           ) : (
             <ul aria-label="All projects" className="project-grid m-0 grid list-none grid-cols-1 gap-2.5 p-0 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-6 xl:in-[.workspace:has(>.sidebar[data-collapsed])]:grid-cols-4">
-              {visible.map(project => <li key={project.id} className="min-w-0"><ProjectCard project={project} /></li>)}
+              {visible.map(project => <li key={project.id} className="min-w-0"><ProjectCard api={api} project={project} /></li>)}
             </ul>
           )}
           </div>
@@ -370,7 +370,47 @@ function cardStatus(project: Project): { label: string; tone: StatusTone; poster
   }
 }
 
-function ProjectCard({ project }: { project: Project }) {
+// Object URLs per signed-in api, kept across filter switches and remounts so posters never refetch or flicker.
+// ponytail: FIFO cap of 100 (≤256 KB each); switch to LRU if libraries routinely outgrow it.
+const thumbnails = new WeakMap<StudioApi, Map<string, string | null | Promise<string | null>>>();
+function loadThumbnail(api: StudioApi, path: string) {
+  let cache = thumbnails.get(api);
+  if (!cache) thumbnails.set(api, cache = new Map());
+  const hit = cache.get(path);
+  if (hit !== undefined) return hit;
+  const pending = api.blob(path, "image/jpeg").then(
+    blob => URL.createObjectURL(blob),
+    // A missing poster stays missing for this version; other failures retry on the next mount.
+    cause => { if (!(cause instanceof ApiError && cause.status === 404)) cache.delete(path); return null; },
+  ).then(url => {
+    if (cache.get(path) === pending) cache.set(path, url);
+    return url;
+  });
+  cache.set(path, pending);
+  for (const [key, value] of cache) {
+    if (cache.size <= 100) break;
+    cache.delete(key);
+    if (typeof value === "string") URL.revokeObjectURL(value);
+  }
+  return pending;
+}
+
+function useThumbnail(api: StudioApi, path: string | null) {
+  const cached = path ? thumbnails.get(api)?.get(path) : null;
+  const [url, setUrl] = useState(typeof cached === "string" ? cached : null);
+  useEffect(() => {
+    if (!path) return setUrl(null);
+    let live = true;
+    void Promise.resolve(loadThumbnail(api, path)).then(next => { if (live) setUrl(next); });
+    return () => { live = false; };
+  }, [api, path]);
+  // Already-decoded posters appear at once; fresh ones fade in after they load.
+  return [url, typeof cached === "string"] as const;
+}
+
+function ProjectCard({ api, project }: { api: StudioApi; project: Project }) {
+  const [thumbnail, instant] = useThumbnail(api, project.thumbnailPath);
+  const [thumbnailLoaded, setThumbnailLoaded] = useState(instant);
   const status = cardStatus(project);
   const failed = status?.tone === "danger";
   const percent = project.status === "importing" ? importProgressView(project).percent : null;
@@ -401,6 +441,17 @@ function ProjectCard({ project }: { project: Project }) {
           <span aria-hidden="true" className="flex items-center gap-[0.8em] transition-[scale] duration-[var(--motion-content-t)] ease-[var(--ease-out)] group-hover:scale-[1.03] motion-reduce:transition-none">
             {bars.map((height, index) => <i key={index} className="block w-[0.6em] rounded-full bg-current" style={{ height: `${height}em` }} />)}
           </span>
+        )}
+        {thumbnail && (
+          <img
+            src={thumbnail}
+            alt=""
+            onLoad={() => setThumbnailLoaded(true)}
+            className={cn(
+              "absolute inset-0 size-full object-cover transition-[opacity,scale] duration-[var(--motion-content-t)] ease-[var(--ease-out)] group-hover:scale-[1.03] motion-reduce:transition-none",
+              thumbnailLoaded ? "opacity-100" : "opacity-0",
+            )}
+          />
         )}
         {posterBadge && <span className="absolute top-2.5 left-2.5 flex max-md:hidden">{posterBadge}</span>}
         {project.source.durationSeconds !== null && (
