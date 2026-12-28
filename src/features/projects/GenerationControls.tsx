@@ -10,14 +10,15 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { cn } from '@/lib/utils';
 import { Icon } from '../../shared/ui/Icon';
-import { formatExactTimestamp, formatTimestamp, resolvedFields, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
+import { formatExactTimestamp, formatTimestamp, resolvedFields, withAuto, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
 const labels: Record<string, string> = { length: 'Length', mode: 'X format', maxPosts: 'Maximum posts', numbering: 'Numbering', density: 'Slide density', theme: 'Slide theme', duration: 'Target duration', editing: 'Editing', captions: 'Speech captions' };
 const isThreadField = (key: string) => key === 'maxPosts' || key === 'numbering';
 const savedLabels: Record<string, string> = { ...labels, mode: 'Format', maxPosts: 'Max posts' };
 /** Generation defaults keep option values short: "Up to 5" rather than "Up to 5 posts". */
-export const savedLabel = (value: string | number | boolean, key?: string) =>
+export const savedLabel = (value: ControlValue, key?: string) =>
   key === 'maxPosts' && typeof value === 'number' ? `Up to ${value}` : controlLabel(value, key);
-export function controlLabel(value: string | number | boolean, key?: string): string {
+export function controlLabel(value: ControlValue, key?: string): string {
+  if (value === null) return 'Auto';
   if (key === 'duration' && typeof value === 'number') return `${value}s`;
   if (key === 'maxPosts' && typeof value === 'number') return `Up to ${value} posts`;
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
@@ -49,7 +50,7 @@ export function FormatFields({
       ) {
         return null;
       }
-      const inherited = options.defaults?.[format]?.[key] ?? options.builtins[format]?.[key];
+      const inherited = resolvedFields(format, { builtins: options.builtins, defaults: options.defaults ?? {} })[key];
       const id = `${prefix}-${format}-${key}`;
       const missingThreadPreference = !saved && format === 'x_posts'
         && isThreadField(key)
@@ -69,7 +70,7 @@ export function FormatFields({
             if (!event.target.value) {
               delete next[key];
             } else {
-              next[key] = choices.find(choice => String(choice) === event.target.value)!;
+              next[key] = withAuto(format, key, choices).find(choice => String(choice) === event.target.value)!;
             }
             if (!saved && format === 'x_posts' && key === 'mode') {
               const nextMode = next.mode ?? options.defaults?.x_posts?.mode ?? options.builtins.x_posts?.mode;
@@ -96,7 +97,7 @@ export function FormatFields({
                 ? 'Choose...'
                 : label(inherited, key)}
           </NativeSelectOption>
-          {choices.map(choice => <NativeSelectOption
+          {withAuto(format, key, choices).map(choice => <NativeSelectOption
             key={String(choice)}
             value={String(choice)}
             disabled={key === 'mode' && choice === 'thread' && options.threadAvailable === false}
@@ -198,11 +199,12 @@ export function CreationOptions({format, options, value, onChange, source, onSou
   const rank = (key: string) => ['mode', 'maxPosts', 'numbering'].indexOf(key) >>> 0;
   const fields = Object.entries(options.choices[format]).sort(([a], [b]) => rank(a) - rank(b)).filter(([key, choices]) =>
     choices.length && !(format === 'x_posts' && isThreadField(key) && resolved.mode !== 'thread'));
-  const rows = fields.map(([key, choices]) => {
+  const rows = fields.map(([key, listed]) => {
+    const choices = withAuto(format, key, listed);
     const id = `creation-${format}-${key}`;
     const label = creationLabels[key] ?? key;
     const current = resolved[key];
-    const inherited = options.defaults?.[format]?.[key] ?? options.builtins[format]?.[key];
+    const inherited = resolvedFields(format, options)[key];
     const threadUnavailable = key === 'mode' && options.threadAvailable === false;
     const missing = format === 'x_posts' && isThreadField(key) && current === undefined;
     const hint = threadUnavailable ? 'Threads are unavailable for this account. Choose Single post.' : missing ? 'Choose before creating a thread' : descriptions[key];

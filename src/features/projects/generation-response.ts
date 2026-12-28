@@ -256,6 +256,9 @@ export function pendingBatch(
         )
           return null;
         if (v.brand !== undefined) readBrandRequest(v.brand);
+        // Batches saved before the backend switched to null kept clip duration "auto"; resend it as null.
+        const video = isRecord(v.controls) && isRecord(v.controls.formats) ? v.controls.formats.short_videos : undefined;
+        if (isRecord(video) && video.duration === 'auto') video.duration = null;
         if (v.controls !== undefined) readControls(v.controls, v.selection as Selection, { minVideoWindowSeconds: 0 });
         return v as { key: string; selection: Selection; brand?: BrandRequest; controls?: GenerationControls };
       } catch {

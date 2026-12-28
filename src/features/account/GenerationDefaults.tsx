@@ -11,12 +11,12 @@ import { ApiError, errorMessage, isAbortError, isAccessDenied, isUnauthorized, t
 import { readGenerationSettings, type GenerationSettings } from './account-response';
 import { formatMeta, formats, type Format } from '../projects/generation-response';
 import { FormatFields, savedLabel } from '../projects/GenerationControls';
-import { rebaseDefaults, resolvedFields, type GenerationDefaults } from '../projects/generation-controls';
+import { rebaseDefaults, resolvedFields, type ControlValue, type GenerationDefaults } from '../projects/generation-controls';
 
 // Row summaries name booleans and units: "45s target · Captions on", "Thread · Up to 5 · 1/5".
-function summaryLabel(value: string | number | boolean, key: string) {
+function summaryLabel(value: ControlValue, key: string) {
   if (key === 'numbering') return value === 'include' ? '1/5' : 'No numbering';
-  if (key === 'duration' && typeof value === 'number') return `${value}s target`;
+  if (key === 'duration') return value === null ? 'Auto duration' : `${value}s target`;
   if (typeof value === 'boolean') return `${key === 'captions' ? 'Captions' : key.charAt(0).toUpperCase() + key.slice(1)} ${value ? 'on' : 'off'}`;
   return savedLabel(value, key);
 }
