@@ -3,22 +3,7 @@ import { cn } from "@/lib/utils";
 
 type Kind = "projects" | "usage" | "connections" | "project";
 
-function Line({ size = "body" }: { size?: "title" | "body" | "short" }) {
-  return <span className={`skeleton skeleton-${size}`} />;
-}
-
-export function SavedContentSkeleton() {
-  return <div className="page-skeleton saved-content-skeleton" role="status" aria-label="Loading saved content">
-    <section className="workspace-empty" aria-hidden="true">
-      <div className="section-heading"><Line size="short" /></div>
-      <div className="workspace-empty-paper">
-        <div className="workspace-content-placeholder skeleton-copy"><Line /><Line /><Line size="short" /></div>
-      </div>
-    </section>
-  </div>;
-}
-
-export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; contentOnly?: boolean }) {
+export function PageSkeleton({ kind, contentOnly = false, label }: { kind: Kind; contentOnly?: boolean; label?: string }) {
   if (kind === "projects") {
     // Mirrors the library (Figma 105:3291, 495:1765): toolbar, then 96x60 rows on mobile or 184px-tall cards in 2/3 columns (4 with the desktop rail collapsed).
     return (
@@ -45,7 +30,7 @@ export function PageSkeleton({ kind, contentOnly = false }: { kind: Kind; conten
   }
   if (kind === "project") {
     // Mirrors the loaded workspace (Figma 109:2, 500:3037): underline tabs (desktop: segmented track), draft rail or mobile picker, reader sheet.
-    return <div className="page-skeleton flex flex-1 flex-col" role="status" aria-label="Loading project">
+    return <div className="page-skeleton flex flex-1 flex-col" role="status" aria-label={label ?? "Loading project"}>
       <div aria-hidden="true" className="flex border-0 border-b border-solid border-border-soft px-6 py-3 max-md:px-4 lg:border-b-0 lg:px-7 lg:pt-4 lg:pb-0">
         <div className="flex min-w-0 items-center gap-3 max-md:gap-2 lg:gap-0.5 lg:rounded-md lg:bg-subtle lg:p-1">
           {["w-16", "w-8", "w-14", "w-20", "w-16", "w-10"].map((w, i) => <span key={i} className={cn("contents lg:flex lg:h-[30px] lg:items-center lg:rounded-sm lg:px-3", i === 0 && "lg:bg-surface")}><SkeletonBlock className={cn("h-4 rounded-full max-md:h-6 lg:h-3", w)} /></span>)}

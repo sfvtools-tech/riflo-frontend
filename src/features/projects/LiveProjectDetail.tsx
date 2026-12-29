@@ -23,6 +23,7 @@ import {
   projectLabels,
   readImportProgress,
   readProject,
+  readProjects,
   videoDuration,
   videoSize,
   type Project,
@@ -41,13 +42,13 @@ export function LiveProjectDetail({
   children?: (project: Project, createMount: HTMLElement | null, openDetails: () => void) => ReactNode;
 }) {
   const { user, logout } = useSession();
-  const [project, setProject] = useState<Project | null>(() => api.snapshot(`/v1/projects/${id}`, readProject));
+  const [project, setProject] = useState<Project | null>(() => cachedProject(api, id));
   const [createMount, setCreateMount] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    const initial = api.snapshot(`/v1/projects/${id}`, readProject);
+    const initial = cachedProject(api, id);
     setProject(current => current?.id === id ? initial ?? current : initial);
     setError("");
     return pollProject(api, id, initial, setProject, (cause, retrying) => {
@@ -157,6 +158,11 @@ export function LiveProjectDetail({
       {project && <Sheet open={detailsOpen && !desktop} onClose={closeDetails} label="Project details">{!desktop && details}</Sheet>}
     </div>
   );
+}
+
+/** Detail snapshot first, else the library row, so the header and every panel read start at once; pollProject still reads canonical state. */
+function cachedProject(api: StudioApi, id: string) {
+  return api.snapshot(`/v1/projects/${id}`, readProject) ?? api.snapshot("/v1/projects", readProjects)?.find(item => item.id === id) ?? null;
 }
 
 function useDesktop() {

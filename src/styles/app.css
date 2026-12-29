@@ -337,9 +337,6 @@ button:disabled { border: 1px solid var(--control-border); }
 
 /* Placeholder geometry follows the same rows and responsive grids as loaded pages. */
 .skeleton { max-width: 100%; display: block; position: relative; overflow: hidden; background: var(--skeleton-base); border-radius: 4px; height: 12px; width: min(100%, 380px); flex-shrink: 1; }
-.skeleton-copy { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.skeleton-title { width: min(100%, 320px); height: 32px; }
-.skeleton-short { width: 116px; }
 .skeleton-button { width: 152px; height: 44px; border-radius: 8px; }
 /* Cold project content follows the same rail, tiles and reader as loaded content. */
 
@@ -413,10 +410,11 @@ button:disabled { border: 1px solid var(--control-border); }
 .project-source-summary .source-activity-main .import-transfer-detail { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .project-source-summary .source-activity-ready p.quiet-note { font-size: 12px; line-height: 1.7; margin: 0; }
 .project-workspace { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.project-workspace > :not(.output-workspace) { margin-inline: 24px; }
-.project-workspace > :not(.output-workspace):first-child { margin-top: 16px; }
+/* The page skeleton owns the full workspace geometry, like the loaded .output-workspace. */
+.project-workspace > :not(.output-workspace, .page-skeleton) { margin-inline: 24px; }
+.project-workspace > :not(.output-workspace, .page-skeleton):first-child { margin-top: 16px; }
 .page:has(> .project-workspace-page) { padding: 0; max-width: none; display: flex; flex-direction: column; }
-@media (max-width: 767px) { .project-workspace > :not(.output-workspace) { margin-inline: 12px; } }
+@media (max-width: 767px) { .project-workspace > :not(.output-workspace, .page-skeleton) { margin-inline: 12px; } }
 .project-workspace .results-section { margin: 0; }
 .project-workspace #saved-content-heading { scroll-margin-top: 72px; }
 .project-workspace .section-heading { margin: 0 0 24px; min-height: 28px; display: flex; flex-direction: row; align-items: baseline; }
@@ -489,13 +487,6 @@ svg.generation-feedback-symbol { border: 0; }
 
 /* The first read may be empty, so loading does not assume saved outputs. */
 .project-create-content > .skeleton-button { width: 128px; height: 32px; border-radius: 8px; }
-.workspace-content-placeholder { align-items: center; max-width: var(--state-copy-width, 560px); margin: 0 auto 24px; gap: 12px; }
-.workspace-content-placeholder > .skeleton:first-child { width: min(100%, 300px); height: 32px; margin-bottom: 4px; }
-.workspace-content-placeholder > .skeleton:not(:first-child) { height: 12px; }
-@media (max-width: 700px) {
-  .workspace-content-placeholder { margin-bottom: 24px; }
-  .workspace-content-placeholder > .skeleton:first-child { height: 28px; }
-}
 
 @media (max-width: 600px) {
   .generation-feedback { flex-wrap: wrap; }

@@ -852,14 +852,32 @@ loadingChecks: try {
   await waitFor('Check import status');
   holdReads.add('/v1/projects/test_project');holdReads.add('/v1/projects/test_project/generation');holdReads.add('/v1/projects/test_project/outputs');await evaluate(`Array.from(document.querySelectorAll('#project-import button')).find(button=>!button.disabled&&button.textContent.includes('Check import status')).click()`);
   await waitUntil(`Boolean(document.querySelector('[aria-label="Loading project"]'))`, 'cold detail skeleton');
+  // Measured against the workspace header: the shell rail and page-enter rise animate independently.
+  const stage = `(()=>{const r=document.querySelector('.project-state-skeleton')?.getBoundingClientRect(),h=document.querySelector('.project-workspace-page header').getBoundingClientRect();return r&&[r.left-h.left,r.top-h.bottom,r.right-h.right,r.height].map(Math.round).join()})()`;
+  const coldStage = await evaluate(stage);
   await capture('cold-detail-1440');
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
   await capture('cold-detail-375');
   await releaseReads(['/v1/projects/test_project']);
   await waitUntil(`Boolean(document.querySelector('[aria-label="Loading saved content"]'))`, 'cold generation skeleton');
+  assert.ok(await evaluate(`document.querySelector('.project-state-skeleton').getBoundingClientRect().height>=300`),'pending outputs keep the full workspace skeleton');
   await capture('cold-content-375');
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
   await capture('cold-content-1440');
+  assert.equal(await evaluate(stage),coldStage,'project resolving keeps the cold skeleton geometry');
+  await releaseReads();
+  // Library -> project: the list row renders the title at once and every project read starts in parallel.
+  await navigate('/projects');await waitUntil(`!!document.querySelector('a[href="/projects/test_project"]')`,'library project link');
+  for (const path of ['', '/outputs', '/generation', '/generation/availability']) holdReads.add(`/v1/projects/test_project${path}`);
+  await navClick('/projects/test_project');
+  await waitUntil(`!!document.querySelector('[aria-label="Loading saved content"] .project-state-skeleton')`,'library-seeded workspace skeleton');
+  assert.equal(await evaluate(`document.querySelector('.project-title').textContent`),project.source.name,'library row renders the title immediately');
+  assert.equal(await evaluate(`Boolean(document.querySelector('[aria-label="Loading project"]'))`),false,'no header-less detail skeleton when the list row is known');
+  assert.equal(await evaluate(stage),coldStage,'seeded skeleton matches the cold project skeleton geometry');
+  await sleep(1200);await capture('library-content-1440'); // Let the route transition settle before the screenshot.
+  await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
+  await capture('library-content-375');
+  await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
   await releaseReads();
   // Loaded content: the empty-state "What would you like to create first?" and saved list share the saved-content heading.
   await waitUntil(`Boolean(document.querySelector('#saved-content-heading'))&&!document.querySelector('[aria-label="Loading saved content"]')`,'loaded project content');assert.equal(imports.length,2);

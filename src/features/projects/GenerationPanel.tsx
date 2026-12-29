@@ -14,7 +14,7 @@ import { pendingRetry, readSessionStorage } from "./pending-retry";
 import { createPortal } from "react-dom";
 import { CreateContentChooser, FormatChoiceCard } from "./CreateContentChooser";
 import { useExitPresence, useReadyMotion } from "../../shared/ui/motion";
-import { SavedContentSkeleton } from "../../shared/ui/PageSkeleton";
+import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
@@ -579,6 +579,9 @@ export function GenerationPanel({
         {mobileCost(selectedFormat) && <span className="sm:hidden">· {mobileCost(selectedFormat)}</span>}
       </Button>
     </> : undefined}>{choices}</CreateContentChooser>;
+  const transcriptFeedback = !importPending(project) && (transcriptRecovery || transcriptionConfigFailed || !!transcriptError || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !transcriptError || availability?.transcription?.reason === "transcription_not_retryable");
+  // Import, transcription and first-generation states own the stage; the workspace skeleton never stacks under them.
+  const stageOwned = sourceNeedsAttention || transcriptFeedback || generationFeedback && !pill;
   return (
     <div ref={motion} className={`project-workspace${empty ? " project-generation-empty" : ""}`}>
       {loaded && chooser}
@@ -599,7 +602,7 @@ export function GenerationPanel({
         <p>We could not check which formats are available. Saved results remain available.</p>
         <Button variant="outline" size="sm" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>
       </div>}
-      {!importPending(project) && (transcriptRecovery || transcriptionConfigFailed || !!transcriptError || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !transcriptError || availability?.transcription?.reason === "transcription_not_retryable") && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${(availability?.transcription?.status === "failed" || transcriptionConfigFailed) && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing")}>
+      {transcriptFeedback && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${(availability?.transcription?.status === "failed" || transcriptionConfigFailed) && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing")}>
         {transcriptRequest && !transcriptBusy ? <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" /> : !transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
         <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry..." : "We couldn't confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? outputs.length === 0 ? "Transcribing your video" : "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "Couldn't transcribe this video" : "Transcript ready"}</p>
           <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won't start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "Preparing your transcript · Safe to leave, updates live" : transcriptionConfigFailed ? "Transcription isn't configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Transcription was interrupted before it finished. Retrying uses your imported video, with no extra minutes or credits." : "Choose a format in Create content when you're ready."}</small>
@@ -649,7 +652,7 @@ export function GenerationPanel({
       </div>}
       {request?.controls && <CreationControlsSummary controls={request.controls} selection={request.selection} />}
       {availability && outputs.length === 0 && Object.values(availability.outputs).some(item => item.reason === "requires_reimport") && <p className="quiet-note">New video clips require the original video. <a className="text-link" href="/projects">Import video again</a></p>}
-      {!loaded && outputs.length === 0 && <SavedContentSkeleton />}
+      {!loaded && outputs.length === 0 && !stageOwned && <PageSkeleton kind="project" label="Loading saved content" />}
       <OutputReader
         api={api}
         projectId={project.id}
