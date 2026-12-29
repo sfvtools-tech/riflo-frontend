@@ -59,9 +59,9 @@ export async function checkProjects({command,evaluate,navigate,reloadDocument,wa
   evidence.push('fresh persistence failure sends no command and keeps editable draft without replay lock');
   await fill('https://drive.google.com/file/d/test_video/view?resourcekey=original_key');
   await shots('draft');
-  // Touch viewport keeps 44px targets; desktop pointer controls use the design system's 40px (button.tsx h-11 md:h-10).
-  for(const width of [375,1440]){await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});{const small=await evaluate(`Array.from(document.querySelectorAll('#project-import button,[aria-controls=project-import],#import-form input[type=url]')).filter(el=>el.getClientRects().length).map(el=>{const a=getComputedStyle(el,'::after'),tap=a.content!=='none'&&a.position==='absolute';return {label:el.getAttribute('aria-label')||el.textContent.trim()||el.id,height:Math.max(el.getBoundingClientRect().height,tap?parseFloat(a.height):0)}}).filter(t=>t.height<${width===375?44:38})`);assert.deepEqual(small,[],`import targets under ${width===375?'44px touch':'38px Figma desktop'} at ${width}`);}assert.equal(await evaluate(`getComputedStyle(document.querySelector('#import-form input[type=url]')).fontFamily.includes('Inter')`),true);if(width===375)assert.equal(await evaluate(`getComputedStyle(document.querySelector('#import-form input[type=url]')).fontSize`),'16px');}
-  await evaluate(`document.querySelector('#import-form input[type=url]').focus()`);await key('ArrowRight','ArrowRight',39);await sleep(200);assert.equal(await evaluate(`document.activeElement.matches(':focus-visible')`),true);assert.match(await evaluate(`getComputedStyle(document.activeElement).boxShadow`),/3px/);await shots('focus');
+  // Touch viewport keeps 44px targets; desktop pointer controls are at least the 32px compact card action (h-8).
+  for(const width of [375,1440]){await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});{const small=await evaluate(`Array.from(document.querySelectorAll('#project-import button,[aria-controls=project-import],#import-form input[type=url]')).filter(el=>el.getClientRects().length).map(el=>{const a=getComputedStyle(el,'::after'),tap=a.content!=='none'&&a.position==='absolute';return {label:el.getAttribute('aria-label')||el.textContent.trim()||el.id,height:Math.max(el.getBoundingClientRect().height,tap?parseFloat(a.height):0)}}).filter(t=>t.height<${width===375?44:32})`);assert.deepEqual(small,[],`import targets under ${width===375?'44px touch':'32px desktop'} at ${width}`);}assert.equal(await evaluate(`getComputedStyle(document.querySelector('#import-form input[type=url]')).fontFamily.includes('Inter')`),true);if(width===375)assert.equal(await evaluate(`getComputedStyle(document.querySelector('#import-form input[type=url]')).fontSize`),'16px');}
+  await evaluate(`document.querySelector('#import-form input[type=url]').focus()`);await key('ArrowRight','ArrowRight',39);await waitUntil(`document.activeElement.getAnimations().every(a=>a.playState!=='running')`,'focus ring settled');assert.equal(await evaluate(`document.activeElement.matches(':focus-visible')`),true);assert.match(await evaluate(`getComputedStyle(document.activeElement).boxShadow`),/3px/);await shots('focus');
   await command('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]});assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineStyle`),'solid');await command('Emulation.setEmulatedMedia',{features:[]});
   const beforeClearFailure=regressionCalls.length;
   setRegression({id:'projects_clear_failure',import:true,replies:[[403,'allowance_exceeded']]});
@@ -112,16 +112,19 @@ export async function checkProjects({command,evaluate,navigate,reloadDocument,wa
   })()`);
   await fill('https://drive.google.com/file/d/draft_A/view?resourcekey=key_A');
   const beforePicker=commands.filter(call=>call==='POST /v1/projects').length;
-  await click('Choose from Drive');await waitUntil(`document.querySelector('#drive-link')?.value.includes('picked_B')`,'Picker replaces draft A with B');
-  assert.equal(await evaluate(`document.querySelector('#drive-link').value`),'https://drive.google.com/file/d/picked_B/view?resourcekey=key_B');
+  const removePicked=`document.querySelector('#import-form button[aria-label="Remove selected video"]')`;
+  await dclick('Browse');await waitUntil(`!!${removePicked}`,'Picker replaces draft A with the selected-video card');
+  // The selected-video card replaces the picker card, divider and link field.
+  assert.equal(await evaluate(`!document.querySelector('#drive-link')&&document.querySelector('#import-form').textContent.includes('Google Drive video')`),true,'picked file shows one selected-video card');
   assert.equal(commands.filter(call=>call==='POST /v1/projects').length,beforePicker,'Picker selection only changes draft');
   assert.equal(await evaluate(`${savedCheck}`),false,'Picker does not insert a metadata confirmation gate');
   await shots('picked');await click('Create project');await waitFor('Check usage');
-  assert.deepEqual(JSON.parse(regressionCalls.at(-1).postData),{fileId:'picked_B',resourceKey:'key_B'});
-  await click('Choose from Drive');await waitUntil(`!document.querySelector('#import-form button[type=button]').disabled&&!${submitButton}.disabled`,'Picker finished');
+  assert.deepEqual(JSON.parse(regressionCalls.at(-1).postData),{fileId:'picked_B',resourceKey:'key_B'},'picked file submits B with its resource key');
+  await dclick('Change');await waitUntil(`!document.querySelector('#import-form button[type=button]').disabled&&!${removePicked}.disabled&&!${submitButton}.disabled`,'Picker finished');
+  await evaluate(`${removePicked}.click()`);await waitUntil(`!!document.querySelector('#drive-link')&&document.querySelector('#drive-link').value===''`,'clearing the pick restores an empty link field');
   await fill('https://drive.google.com/file/d/edited_C/view?resourcekey=key_C');await click('Create project');await waitFor('Check usage');
-  assert.deepEqual(JSON.parse(regressionCalls.at(-1).postData),{fileId:'edited_C',resourceKey:'key_C'},'editing picked URL invalidates B and its resource key');
-  evidence.push('Picker B replaces visible draft A without validation/import; B key preserved; editing to C invalidates B');
+  assert.deepEqual(JSON.parse(regressionCalls.at(-1).postData),{fileId:'edited_C',resourceKey:'key_C'},'clearing the pick and pasting C drops B and its resource key');
+  evidence.push('Picker B replaces visible draft A with a selected-video card without validation/import; B key preserved; Change re-picks; Remove restores the link field and C replaces B');
 
   // Raw YouTube URL survives malformed response, reload, and a later definite rejection.
   const rawYoutube='https://youtu.be/abcdefghijk?si=Exact_CASE&t=17';

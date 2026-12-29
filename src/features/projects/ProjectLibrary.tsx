@@ -299,7 +299,7 @@ export function ProjectLibrary({
       )}
       <dialog
         ref={dialog}
-        className="import-dialog fixed inset-0 z-40 m-auto max-h-[calc(100svh-48px)] w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow-dialog)] backdrop:bg-[var(--scrim)] open:flex max-md:mb-0 max-md:max-h-[90svh] max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:border-x-0 max-md:border-b-0"
+        className="import-dialog fixed inset-0 z-40 m-auto max-h-[calc(100svh-48px)] w-[560px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow-dialog)] dark:shadow-none backdrop:bg-[var(--scrim)] open:flex max-md:mb-0 max-md:max-h-[90svh] max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:border-x-0 max-md:border-b-0"
         aria-labelledby="import-title"
         onClose={() => { if (ownCloses.current) ownCloses.current--; else setAdding(false); }}
         onClick={event => {
@@ -311,10 +311,10 @@ export function ProjectLibrary({
         {importShown && (
           <>
             <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border md:hidden" />
-            <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3 md:pt-[18px] md:pb-3.5 md:pl-6">
+            <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3 md:px-6 md:pt-5 md:pb-4">
               <h2 id="import-title" className="text-heading-md font-semibold text-ink">New project</h2>
-              <Button variant="ghost" size="icon-sm" className="md:size-[27px]" aria-label="Close" onClick={() => setAdding(false)}>
-                <Icon name="close" className="size-[18px] md:size-[15px]" />
+              <Button variant="ghost" size="icon-sm" className="size-7" aria-label="Close" onClick={() => setAdding(false)}>
+                <Icon name="close" />
               </Button>
             </div>
             {capabilities ? (

@@ -41,14 +41,15 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
     assert.ok(opened.dialog.left>=0&&opened.dialog.right<=width&&opened.dialog.bottom<=opened.viewport.height+0.5,'dialog stays within the viewport');
     if(sheet){
       assert.ok(Math.abs(opened.dialog.bottom-opened.viewport.height)<1&&Math.abs(opened.dialog.width-width)<1,'mobile import is a full-width bottom sheet');
-      assert.ok(opened.picker.top>=opened.input.bottom,'Picker stacks below the link field');
-      assert.equal(opened.input.left,opened.picker.left);assert.equal(opened.input.right,opened.picker.right);
+      // Browse fills the stacked picker card above the link field.
+      assert.ok(opened.picker.bottom<=opened.input.top,'Picker card sits above the link field');
+      assert.ok(Math.abs((opened.picker.left-opened.input.left)-(opened.input.right-opened.picker.right))<1,'Browse is centered full-width in its card');
       for(const target of ['input','picker','submit'])assert.ok(opened[target].height>=44,`${width}: ${target} keeps a 44px touch target`);
     } else {
-      assert.equal(opened.input.top,opened.picker.top,'Picker shares the link row');assert.ok(opened.picker.left>opened.input.right,'Picker follows the link field');
-      assert.equal(opened.input.height,opened.picker.height,'link row controls align');
-      for(const target of ['input','picker'])assert.ok(opened[target].height>=40,`${width}: ${target} keeps the 40px desktop control height`);
-      assert.ok(opened.submit.height>=38,`${width}: submit keeps the 38px desktop CTA height`);
+      assert.ok(opened.picker.bottom<=opened.input.top,'Picker card sits above the link field');assert.ok(opened.picker.right<opened.input.right&&opened.picker.right>opened.input.right-24,'Browse ends the picker card row');
+      assert.ok(opened.input.height>=40,`${width}: link field keeps the 40px desktop control height`);
+      assert.ok(opened.picker.height>=32,`${width}: Browse keeps the 32px compact card action`);
+      assert.ok(opened.submit.height>=36,`${width}: submit keeps the 36px desktop CTA height`);
     }
     const animations=await evaluate(`window.__motion.filter(r=>/import|dialog/.test(String(r.target)))`);
     assert.ok(animations.every(row=>row.frames.every(f=>Math.abs(f.height-row.frames[0].height)<1)),'opening never animates height');
@@ -57,6 +58,18 @@ export async function checkProjectMotion({command,evaluate,waitUntil,releaseRead
     const invalid=await rects();assert.equal(invalid.overflow,false);assert.ok(invalid.dialog.bottom<=invalid.viewport.height+0.5,'inline error keeps the dialog in view');
     await fill('https://drive.google.com/file/d/test_video/view');await waitUntil(`!${alert}`,'valid draft clears inline feedback');await sleep(360);
     const confirmed=await rects();assert.equal(await evaluate(running),0);
+    // Switching source glides #project-import's height (clipped only mid-glide) while the panel still fades in; it settles with nothing running.
+    const tab=value=>`document.querySelector('input[name=video-source][value=${value}]').click()`;
+    const glide=value=>evaluate(`new Promise(done=>{const s=document.querySelector('#project-import');const from=s.getBoundingClientRect().height;${tab(value)};const seen=[];const t0=performance.now();const tick=()=>{seen.push({h:s.getBoundingClientRect().height,clip:getComputedStyle(s).overflow==='clip',fade:s.querySelector('fieldset + div')?.getAnimations().length>0});performance.now()-t0<120?requestAnimationFrame(tick):done({from,seen})};tick();})`);
+    const toYoutube=await glide('youtube');await waitUntil(`${running}===0`,'source glide settled');
+    const to=await evaluate(`document.querySelector('#project-import').getBoundingClientRect().height`);
+    assert.ok(Math.abs(toYoutube.from-to)>=1,`${width}: Drive and YouTube differ in height`);
+    assert.ok(toYoutube.seen.some(f=>Math.min(toYoutube.from,to)+1<f.h&&f.h<Math.max(toYoutube.from,to)-1&&f.clip),`${width}: Drive → YouTube glides height with clipping`);
+    assert.ok(toYoutube.seen.some(f=>f.fade),`${width}: panel still fades in during the height glide`);
+    assert.notEqual(await evaluate(`getComputedStyle(document.querySelector('#project-import')).overflow`),'clip','settled glide leaves no clipping');
+    await media('reduce');const reduced=await glide('drive');await media('no-preference');
+    assert.equal(await evaluate(running),0,'reduced-motion source switch has nothing running');
+    assert.ok(reduced.seen.every(f=>Math.abs(f.h-reduced.seen[0].h)<1&&!f.clip),'reduced-motion source switch snaps height');
     await close();await open();await close();await open();await close();
     assert.equal(await evaluate(`!!document.querySelector('#project-import')`),false,'rapid open/close settles closed');await sleep(360);assert.equal(await evaluate(running),0,'rapid open/close exit transition settles');
     await open();await media('reduce');await sleep(50);

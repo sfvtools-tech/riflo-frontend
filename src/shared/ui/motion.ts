@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const entrances = new WeakMap<Element, Animation>();
 
@@ -19,7 +19,7 @@ function enter(element: HTMLElement, kind: Entrance) {
   const media = matchMedia("(prefers-reduced-motion: reduce)");
   if (media.matches || typeof element.animate !== "function") return;
   // A loading boundary may resolve while its route/ancestor is still entering. A frame gliding its max-width is a layout change, not an entrance.
-  if (kind !== "route" && [element, ...ancestors(element)].some(node => node.getAnimations().some(animation => animation.playState === "running" && (animation as CSSTransition).transitionProperty !== "max-width"))) return;
+  if (kind !== "route" && [element, ...ancestors(element)].some(node => node.getAnimations().some(animation => animation.playState === "running" && (animation as CSSTransition).transitionProperty !== "max-width" && animation.id !== "height-glide"))) return;
   const duration = motionMs(kind === "swap" ? "content" : kind);
   const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease").trim();
   if (!duration || !easing) return;
@@ -95,6 +95,42 @@ export function useHeightMotion(ready = true) {
     return () => { observer.disconnect(); stop?.(); };
   }, [ready]);
   return ref;
+}
+
+/** Glides an element's height from its last rendered size when `key` changes; first paint and reduced motion snap. */
+export function useHeightGlide(ref: RefObject<HTMLElement | null>, key: string) {
+  const last = useRef(0);
+  const glide = useRef<Animation>(undefined);
+  const previous = useRef(key);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    last.current = element.getBoundingClientRect().height;
+    // Idle resizes (an inline error, the viewport) keep the next glide's start honest.
+    const observer = new ResizeObserver(() => { if (glide.current?.playState !== "running") last.current = element.getBoundingClientRect().height; });
+    observer.observe(element);
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    const changed = () => { if (media.matches) glide.current?.cancel(); };
+    media.addEventListener("change", changed);
+    return () => { observer.disconnect(); media.removeEventListener("change", changed); glide.current?.cancel(); };
+  }, [ref]);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || previous.current === key) return;
+    previous.current = key;
+    // Interrupted mid-glide: start from where it visually is, not where it was headed.
+    const from = glide.current?.playState === "running" ? element.getBoundingClientRect().height : last.current;
+    glide.current?.cancel();
+    const to = last.current = element.getBoundingClientRect().height;
+    const duration = motionMs("content");
+    const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim();
+    if (!duration || !easing || Math.abs(from - to) < 1 || typeof element.animate !== "function") return;
+    // Clip only while moving so focus rings are never cut at rest; flex-basis too, since a flex item ignores height otherwise.
+    glide.current = element.animate([
+      { height: `${from}px`, flexBasis: `${from}px`, overflow: "clip" },
+      { height: `${to}px`, flexBasis: `${to}px`, overflow: "clip" },
+    ], { duration, easing, id: "height-glide" });
+  }, [ref, key]);
 }
 
 /** Keeps closing content mounted until its container's exit transition (a motion token) has played. */

@@ -22,6 +22,7 @@ import {
   Feather,
   FileQuestionMark,
   FileText,
+  Film,
   Folder,
   Globe,
   HardDrive,
@@ -66,8 +67,16 @@ import {
   Columns2,
   Scan,
   PanelRight,
+  createLucideIcon,
   type LucideIcon,
 } from "lucide-react";
+
+// Lucide has no brand glyphs: a monochrome Google Drive outline on the same 24px grid and stroke.
+const Drive = createLucideIcon("drive", [
+  ["path", { d: "M12 10 6 20l-3-5 6-10z", key: "left" }],
+  ["path", { d: "M9 15h12l-3 5H6", key: "bottom" }],
+  ["path", { d: "m15 15-6-10h6l6 10z", key: "right" }],
+]);
 
 // Locked Figma icon set (02 Core Controls) plus the format glyphs.
 const icons = {
@@ -118,6 +127,8 @@ const icons = {
   pause: Pause,
   maximize: Maximize2,
   "hard-drive": HardDrive,
+  drive: Drive,
+  film: Film,
   youtube: TvMinimalPlay,
   sparkles: Sparkles,
   "log-out": LogOut,

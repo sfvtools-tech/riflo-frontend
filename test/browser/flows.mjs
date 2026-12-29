@@ -1080,7 +1080,7 @@ loadingChecks: try {
   driveStatusMode='hang';await navigate('/projects');await waitUntil(`!!document.querySelector('ul[aria-label="All projects"]')`,'project list');
   await click('New project');await waitFor('Checking Google Drive connection...');
   assert.equal(await evaluate(`Boolean(document.querySelector('#drive-link'))`),false);
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Choose from Drive'))`),false);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Browse'))`),false);
   await evaluate(`document.querySelector('input[name="video-source"][value="youtube"]').click()`);
   await waitFor('YouTube link');await fillYouTube();
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
