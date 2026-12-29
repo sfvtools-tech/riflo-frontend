@@ -65,10 +65,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setLoading(false);
         },
       );
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Sign-in is not configured.",
-      );
+    } catch {
+      setError("Sign-in is not configured.");
       setLoading(false);
     }
   }, []);

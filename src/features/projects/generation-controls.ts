@@ -2,7 +2,7 @@ import { isNonNegativeNumber, isOneOf, isPositiveInt, isRecord } from '../../sha
 export { formatExactTimestamp, formatTimestamp } from '../../shared/lib/format.ts';
 import { formats, isFormat, type Format, type Selection } from './generation-response.ts';
 
-export type ControlValue = string | number | boolean;
+export type ControlValue = string | number | boolean | null;
 export type GenerationDefaults = Partial<Record<Format, Record<string, ControlValue>>>;
 export type GenerationControls = {
   focus?: string;
@@ -41,6 +41,10 @@ const controlOrigins = ['explicit', 'saved', 'builtin'] as const;
 
 const isControlValue = (value: unknown): value is ControlValue =>
   typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean';
+// Clip duration is seconds or null (Auto: Riflo picks the length); null is valid but not listed in backend choices.
+const nullable = (format: string, key: string) => format === 'short_videos' && key === 'duration';
+export const withAuto = (format: string, key: string, choices: readonly ControlValue[]) =>
+  nullable(format, key) ? [null, ...choices] : choices;
 
 function invalid(): never {
   throw new Error('Generation settings could not be read.');
@@ -53,8 +57,8 @@ export function readDefaults(v: unknown, choices?: ControlChoices): GenerationDe
     const allowed = choices?.[format];
     if (choices && !isRecord(allowed)) invalid();
     for (const [key, value] of Object.entries(fields)) {
-      if (!key || !isControlValue(value)) invalid();
-      if (allowed && (!Object.hasOwn(allowed, key) || !allowed[key].includes(value))) invalid();
+      if (nullable(format, key) ? value !== null && typeof value !== 'number' : !key || !isControlValue(value)) invalid();
+      if (allowed && (!Object.hasOwn(allowed, key) || !withAuto(format, key, allowed[key]).includes(value as ControlValue))) invalid();
     }
   }
   return v as GenerationDefaults;

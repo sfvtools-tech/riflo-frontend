@@ -1,5 +1,5 @@
 import { isDate, isDriveId, isRecord } from "../../shared/lib/validate.ts";
-import type { DriveFile } from "./project-response.ts";
+import { readVideo, type DriveFile, type VideoDetails } from "./project-response.ts";
 
 export type PickerSession = { accessToken: string; expiresAt: string };
 export function readPickerSession(value: unknown): PickerSession {
@@ -24,7 +24,7 @@ type Builder = {
   setCallback: (
     callback: (value: {
       action: string;
-      docs?: { id?: string; resourceKey?: string }[];
+      docs?: { id?: string; resourceKey?: string; name?: string; mimeType?: string; sizeBytes?: number | string }[];
     }) => void,
   ) => Builder;
   build: () => Picker;
@@ -110,7 +110,7 @@ export const pickerConfigured = () =>
 export async function chooseDriveVideo(
   access: PickerSession,
   signal: AbortSignal,
-): Promise<DriveFile | null> {
+): Promise<(DriveFile & { details: VideoDetails | null }) | null> {
   signal.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
     const onAbort = () =>
@@ -143,7 +143,7 @@ export async function chooseDriveVideo(
   return new Promise((resolve, reject) => {
     let picker: Picker | undefined;
     let settled = false;
-    const finish = (file: DriveFile | null, error?: Error) => {
+    const finish = (file: (DriveFile & { details: VideoDetails | null }) | null, error?: Error) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -195,9 +195,13 @@ export async function chooseDriveVideo(
               );
               return;
             }
+            let details: VideoDetails | null = null;
+            // Picker metadata only labels the saved-import card; anything unexpected falls back to no title.
+            try { details = readVideo({ fileId: doc.id, name: doc.name, mimeType: doc.mimeType, bytes: Number(doc.sizeBytes), durationSeconds: null }); } catch { /* label only */ }
             finish({
               fileId: doc.id,
               ...(doc.resourceKey ? { resourceKey: doc.resourceKey } : {}),
+              details,
             });
           }
         })

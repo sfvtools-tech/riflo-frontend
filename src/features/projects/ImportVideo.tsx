@@ -1,27 +1,34 @@
-import { ChevronRight, FolderOpen } from "lucide-react";
 import { createId } from "../../shared/lib/id";
-import { Button } from "@/components/ui/button";
+import { Button, tapArea } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
-import { useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { InlineNoticeBanner } from "@/components/ui/inline-notice";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Icon } from "../../shared/ui/Icon";
+import { indicatorClass, useActiveIndicator, useContentMotion, useExitPresence, useHeightGlide } from "../../shared/ui/motion";
 import { ApiError, errorMessage, isAbortError, type StudioApi, type RetryAllowance } from "../../shared/api/client";
 import { pluralize } from "../../shared/lib/format";
 import { pendingImport, readSessionStorage, type PendingImport } from "./pending-import";
-import { canReleaseSubmission, confirmDiscardPending, submitProjectCommand } from "./submission-response";
+import { canReleaseSubmission, submitProjectCommand } from "./submission-response";
+import { confirmDiscardPending } from "../../app/navigation";
+import { AccessBanner } from "../../shared/ui/Patterns";
+import { accessMessage } from "../account/access-message";
 import { useSession } from "../../shared/auth/session";
 import {
   sourceAvailability, intakeAvailable,
   type Capabilities,
   type Connection,
 } from "../account/account-response";
-import { sourceAllowanceSummary } from "../account/usage-response";
+import { readUsage } from "../account/usage-response";
 import { chooseDriveVideo, pickerConfigured, readPickerSession } from "./picker";
 import {
   driveFileUrl,
   parseDriveLink,
   youtubeVideoUrl,
   type DriveFile,
+  videoDuration,
+  videoSize,
+  type VideoDetails,
 } from "./project-response";
 
 export function ImportVideo({
@@ -36,14 +43,19 @@ export function ImportVideo({
   connectionError = "",
   containerRef,
   onDriveRecoveryChange,
+  onPicking,
+  onCancel,
 }: {
   api: StudioApi;
   capabilities: Capabilities;
   checkingAccess?: boolean;
   checkingConnection?: boolean;
   connectionError?: string;
-  containerRef?: Ref<HTMLElement>;
+  containerRef?: RefObject<HTMLElement | null>;
   onDriveRecoveryChange: (visible: boolean) => void;
+  /** The Google Picker opens outside this tree; the host dialog must stop being modal meanwhile. */
+  onPicking?: (picking: boolean) => void;
+  onCancel: () => void;
   connection: Connection | null;
   onComplete: (projectId: string) => void;
   onAccessChange: () => void;
@@ -73,16 +85,30 @@ export function ImportVideo({
       : driveFileUrl(restoredIntent.input.fileId, restoredIntent.input.resourceKey))
     : "");
   const [selection, setSelection] = useState<PendingImport | null>(restoredIntent);
-  const [pickedFile, setPickedFile] = useState<DriveFile | null>(null);
+  const [pickedFile, setPickedFile] = useState<(DriveFile & { details: VideoDetails | null }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [invalidLink, setInvalidLink] = useState(false);
   const [quota, setQuota] = useState<RetryAllowance | true | null>(null);
+  // The banner holds its last message while it folds away after the error clears.
+  const errorShown = useExitPresence(!!error, "content");
+  const [lastError, setLastError] = useState(error);
+  if (error && error !== lastError) setLastError(error);
   const [confirming, setConfirming] = useState(false);
   const [uncertain, setUncertain] = useState(Boolean(restored));
   const operation = useRef<AbortController | null>(null);
   const inFlight = useRef(false);
+  // After the Picker returns a file, land focus on Create instead of the host dialog's Close.
+  const createButton = useRef<HTMLButtonElement>(null);
+  const focusCreate = useRef(false);
+  useEffect(() => {
+    if (pickedFile && focusCreate.current) createButton.current?.focus();
+    focusCreate.current = false;
+  }, [pickedFile]);
   useEffect(() => () => operation.current?.abort(), []);
+  // The indicator lives in a plain grid, not the fieldset: Chrome offsets a fieldset's anonymous content box next to its legend.
+  const tabs = useActiveIndicator<HTMLDivElement>(source);
+  const panel = useContentMotion<HTMLDivElement>(`${source}:${pickedFile ? "picked" : "ready"}`);
   const canImport =
     !checkingAccess &&
     intakeAvailable(capabilities) &&
@@ -109,8 +135,15 @@ export function ImportVideo({
       const access = readPickerSession(
         await api("/v1/drive/picker-session", controller.signal),
       );
-      const file = await chooseDriveVideo(access, controller.signal);
+      onPicking?.(true);
+      let file;
+      try {
+        file = await chooseDriveVideo(access, controller.signal);
+      } finally {
+        if (!controller.signal.aborted) onPicking?.(false);
+      }
       if (file) {
+        focusCreate.current = true;
         setPickedFile(file);
         setLink(driveFileUrl(file.fileId, file.resourceKey));
       }
@@ -135,7 +168,8 @@ export function ImportVideo({
     let draft = selection;
     if (!uncertain) {
       try {
-        draft = { input: source === "youtube" ? { source: "youtube", url: link } : pickedFile ?? parseDriveLink(link), details: null, key: createId(), submittedURL: link };
+        const { details, ...input } = source === "youtube" ? { source: "youtube" as const, url: link, details: null } : pickedFile ?? { ...parseDriveLink(link), details: null };
+        draft = { input, details, key: createId(), submittedURL: link };
       } catch (cause) {
         setError(errorMessage(cause));
         setInvalidLink(true);
@@ -229,8 +263,8 @@ export function ImportVideo({
     setInvalidLink(false);
     setQuota(null);
   }
-  function discard() {
-    if (inFlight.current || busy || !selection || !confirmDiscardPending()) return;
+  async function discard() {
+    if (inFlight.current || busy || !selection || !await confirmDiscardPending("import")) return;
     try {
       pending.clear(selection);
     } catch {
@@ -245,190 +279,247 @@ export function ImportVideo({
     setQuota(null);
   }
   const hasPicker = source === "drive" && pickerConfigured();
+  // A request we cannot confirm replaces the form with its own check card (Figma: Saved import check).
+  const savedCheck = Boolean(selection && uncertain && (!busy || confirming));
+  const sourceReady = available[source].configured &&
+    (source === "youtube" || (Boolean(connection?.connected) && !connectionError));
+  const showForm = sourceReady && !savedCheck;
+  // Cached snapshot only: the dialog never fetches usage itself.
+  const usage = api.snapshot("/v1/usage", readUsage);
+  const leftSeconds = quota && typeof quota === "object" ? quota.remainingSeconds : usage?.remaining.sourceSeconds;
+  const ownSection = useRef<HTMLElement>(null);
+  const section = containerRef ?? ownSection;
+  useHeightGlide(section, `${source}:${Boolean(pickedFile)}:${showForm}:${savedCheck}`);
+  const limits = capabilities.operationalLimits;
+  const maxMinutes = limits ? Math.floor(limits.maxSourceSeconds / 60) : 0;
+  const maxLength = limits && `Up to ${maxMinutes % 60 === 0 ? pluralize(maxMinutes / 60, "hour") : pluralize(maxMinutes, "minute")}`;
+  // Drive keeps its access hint for screen readers; YouTube shows one calm line (Figma 600:1667).
+  const helpText = source === "drive"
+    ? hasPicker
+      ? "If Riflo cannot open the link, choose the video with Browse."
+      : "Use a video already shared with Riflo. If access fails, check the file's permissions or choose another source."
+    : `${maxLength ? `${maxLength} · ` : ""}Public or unlisted videos you have permission to use`;
+  const access = !intakeAvailable(capabilities) ? accessMessage(capabilities.subscription, capabilities.lifecycle, capabilities.intake) : null;
+  // Limit rejections mark the link invalid and drop the limits line (Figma 262:7360).
+  const overLimit = Boolean(quota && error);
+  const linkInvalid = invalidLink || overLimit;
+  const limitsLine = limits && `${maxLength} · ${(limits.maxSourceBytes / 1e9).toLocaleString()} GB · MP4, MOV, WebM`;
+  const cardButton = "h-11 md:h-8 md:rounded-sm md:px-3 md:text-ui";
+  const cardAction = "h-11 md:h-9 md:rounded-sm";
+  const card = "rounded-md border border-solid border-border-soft bg-paper";
+  const sources = [
+    ["drive", "Google Drive", "drive"],
+    ["youtube", "YouTube", "youtube"],
+  ] as const;
   return (
-    <section ref={containerRef} id="project-import" className="import-sheet" aria-label="Import a video">
-      <div className="import-fields">
+    <section ref={section} id="project-import" className="flex min-h-0 flex-1 flex-col" aria-label="Import a video">
+      <div className="flex min-h-0 flex-col gap-4 md:gap-5 overflow-y-auto px-5 pt-1 pb-4 md:px-6 md:pb-5">
+        {access && <AccessBanner>{access.banner}</AccessBanner>}
         {invalidPending && (
-          <p className="form-feedback" role="alert">
-            A saved import could not be read. New imports are paused because we cannot safely confirm whether it already started.
-          </p>
+          <InlineNoticeBanner tone="danger">
+            <span className="text-destructive md:font-medium">A saved import could not be read. New imports are paused because we cannot safely confirm whether it already started.</span>
+          </InlineNoticeBanner>
         )}
         {uncertain && !busy && !invalidPending && (
-          <p className="inline-notice" role="status">
-            Your selection is saved while we confirm whether the import started.
-            Check its status before choosing a different video.
-          </p>
+          <InlineNoticeBanner tone="warning" icon="clock">
+            <span className="md:font-medium">Your last import didn't finish confirming. Check its status before starting another.</span>
+          </InlineNoticeBanner>
         )}
-        <fieldset className="source-choice" disabled={busy || uncertain}>
-          <legend>Video source</legend>
-          {(
-            [
-              ["drive", "Google Drive", "A video from your files"],
-              ["youtube", "YouTube", "A link to your original"],
-            ] as const
-          ).map(([key, label, description]) => (
-            <label
-              key={key}
-              data-selected={source === key}
-              data-unavailable={!available[key].configured}
-              className="has-checked:border-primary has-checked:bg-secondary has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:outline-offset-2 has-focus-visible:outline-ring forced-colors:has-focus-visible:outline-[Highlight] motion-reduce:transition-none"
-            >
-              <input
-                className="accent-primary"
-                type="radio"
-                name="video-source"
-                value={key}
-                checked={source === key}
-                disabled={!available[key].configured}
-                onChange={() => choose(key)}
-              />
-              <span>
-                <strong>{label}</strong>
-                <small>
-                  {available[key].configured ? description : "Awaiting setup"}
-                </small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {!available[source].configured ? (
-          <p className="inline-notice">
-            This video source is awaiting setup. Choose another available
-            source.
-          </p>
+        {!savedCheck && (
+          <fieldset className="source-choice m-0 min-w-0 border-0 p-0" disabled={busy || uncertain}>
+            <legend className="sr-only">Video source</legend>
+            <div ref={tabs} className="relative grid min-w-0 grid-cols-2 gap-1.5 rounded-lg bg-subtle p-1.5 dark:bg-paper">
+            <span aria-hidden="true" data-indicator className={cn(indicatorClass, "box-border rounded-md border border-solid border-border-soft bg-surface shadow-[0_1px_2px_rgba(42,34,22,0.06)] dark:border-border dark:bg-subtle dark:shadow-none")} />
+            {sources.map(([key, label, icon]) => (
+              <label
+                key={key}
+                data-selected={source === key}
+                className="relative z-10 flex h-10 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-solid border-transparent px-4 text-body-sm font-medium text-muted-foreground transition-[color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:not-has-[:disabled]:active:scale-[var(--press-scale)] hover:text-ink has-[:checked]:text-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:text-text-disabled has-focus-visible:ring-2 has-focus-visible:ring-ring md:h-10 md:text-body-sm motion-reduce:transition-none"
+              >
+                <input
+                  className="sr-only"
+                  type="radio"
+                  name="video-source"
+                  value={key}
+                  checked={source === key}
+                  disabled={!available[key].configured}
+                  onChange={() => choose(key)}
+                />
+                <Icon name={icon} />
+                {label}
+                {!available[key].configured && <span className="sr-only"> (awaiting setup)</span>}
+              </label>
+            ))}
+            </div>
+          </fieldset>
+        )}
+        {!savedCheck && <div ref={panel}>{!available[source].configured ? (
+          <InlineNoticeBanner>This video source is awaiting setup. Choose another available source.</InlineNoticeBanner>
         ) : source === "drive" && checkingConnection && !connection ? (
-          <div className="inline-notice" role="status">
-            <p>Checking Google Drive connection…</p>
-          </div>
+          <InlineNoticeBanner>Checking Google Drive connection...</InlineNoticeBanner>
         ) : source === "drive" && (connectionError || !connection) ? (
-          <div className="inline-notice">
-            <p>Google Drive status is unavailable. Check it again or choose YouTube.</p>
-            <Button variant="outline" disabled={checkingConnection || checkingAccess} onClick={onConnectionRefresh}>
-              {checkingConnection || checkingAccess ? "Checking connection…" : "Try again"}
-            </Button>
-          </div>
+          <InlineNoticeBanner
+            tone="warning"
+            className="items-center"
+            action={
+              <Button variant="outline" size="sm" disabled={checkingConnection || checkingAccess} onClick={onConnectionRefresh}>
+                {checkingConnection || checkingAccess ? "Checking connection..." : "Try again"}
+              </Button>
+            }
+          >
+            Google Drive status is unavailable. Check it again or choose YouTube.
+          </InlineNoticeBanner>
         ) : source === "drive" && !connection?.connected ? (
-          <div className="inline-notice">
-            <strong>Connect your Google Drive first</strong>
-            <p>A shared link alone does not grant access to a private file</p>
-            <a className="text-link" href="/connections">
-              Go to connections <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
-            </a>
+          <div className={cn("flex flex-col gap-1 p-4", card)}>
+            <strong className="text-body font-medium text-ink">Connect your Google Drive first</strong>
+            <p className="text-ui text-muted-foreground">A shared link alone doesn't grant access to private files.</p>
+            <div className="mt-3 flex gap-2 max-md:flex-col">
+              <Button asChild size="sm" className={cn("max-md:w-full md:px-4", cardAction)}><a href="/connections">Go to connections</a></Button>
+              {available.youtube.configured && (
+                <Button variant="outline" size="sm" className={cn("max-md:w-full md:px-3", cardAction)} onClick={() => choose("youtube")}>Use YouTube instead</Button>
+              )}
+            </div>
           </div>
         ) : (
-          <>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submit();
-              }}
-            >
-              <Field data-invalid={invalidLink || undefined}>
-                <FieldLabel className="mb-0"
-                  htmlFor={source === "drive" ? "drive-link" : "youtube-link"}
-                >
-                  {source === "drive"
-                    ? "Google Drive link"
-                    : "YouTube link"}
-                </FieldLabel>
-                <div className="link-field max-[600px]:grid! max-[600px]:grid-cols-2">
-                  <div className="contents min-[601px]:relative min-[601px]:block min-[601px]:min-w-0 min-[601px]:flex-1">
-                    <Input
-                      className={hasPicker ? "col-span-2 h-11 rounded-lg px-4 shadow-none max-[760px]:text-base min-[601px]:pr-48" : "col-span-2 h-11 rounded-lg px-4 shadow-none max-[760px]:text-base"}
-                      id={source === "drive" ? "drive-link" : "youtube-link"}
-                      type="url"
-                      value={link}
-                      disabled={uncertain || !canImport}
-                      readOnly={busy}
-                      aria-invalid={invalidLink || undefined}
-                      onChange={(event) => {
-                        setLink(event.target.value);
-                        setPickedFile(null);
-                        setSelection(null);
-                        setError("");
-                        setInvalidLink(false);
-                      }}
-                      placeholder={
-                        source === "drive"
-                          ? "https://drive.google.com/file/d/…"
-                          : "https://www.youtube.com/watch?v=…"
-                      }
-                      required
-                      aria-describedby={invalidLink ? "source-link-help source-link-error" : "source-link-help"}
-                    />
-                    {hasPicker && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        className="min-w-0 rounded-lg whitespace-normal px-2 leading-4 min-[601px]:absolute min-[601px]:inset-y-0 min-[601px]:right-0 min-[601px]:w-44 min-[601px]:rounded-l-none min-[601px]:border-input min-[601px]:px-3 min-[601px]:leading-5 min-[601px]:whitespace-nowrap"
-                        aria-label="Choose from Google Drive"
-                        disabled={busy || uncertain || !canImport}
-                        onClick={pick}
-                      >
-                        <FolderOpen aria-hidden="true" strokeWidth={1.5} className="hidden size-4 min-[601px]:block" />
-                        <span>Choose from Drive</span>
-                      </Button>
-                    )}
+          <form
+            id="import-form"
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            {source === "drive" && pickedFile ? (
+              // Desktop: one row. Mobile (Figma 495:2155): file + × on top, Change full-width below.
+              <div className={cn("flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:flex-nowrap md:gap-4", card, overLimit && "border-[1.5px] border-destructive-fill")}>
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <Icon name="film" className="shrink-0 text-muted-foreground" />
+                  <div className="min-w-0">
+                    <strong className="block truncate text-body font-medium text-ink">{pickedFile.details?.name ?? "Google Drive video"}</strong>
+                    <p className="truncate text-label text-text-subtle tabular-nums">
+                      {[pickedFile.details?.durationSeconds ? videoDuration(pickedFile.details.durationSeconds) : null, pickedFile.details?.bytes ? videoSize(pickedFile.details.bytes) : null, "Google Drive"].filter(Boolean).join(" · ")}
+                    </p>
                   </div>
-                  <Button
-                    className={hasPicker ? "min-w-0 rounded-lg min-[601px]:px-5 max-[600px]:whitespace-normal! max-[600px]:px-2 max-[600px]:leading-4" : "col-span-2 rounded-lg min-[601px]:px-5"}
-                    disabled={busy || uncertain || !canImport}
-                    aria-busy={busy || undefined}
-                  >
-                    {busy && !confirming ? "Checking video…" : "Import video"}
+                </div>
+                <div className="flex shrink-0 items-center gap-2 max-md:contents">
+                  <Button type="button" variant="outline" className={cn("max-md:order-last max-md:w-full", cardButton)} disabled={busy || uncertain || !canImport} onClick={pick}>Change</Button>
+                  <Button type="button" variant="ghost" size="icon-sm" className="md:size-7" aria-label="Remove selected video" disabled={busy || uncertain} onClick={() => choose("drive")}>
+                    <Icon name="close" />
                   </Button>
                 </div>
-                <FieldDescription className="m-0 leading-relaxed" id="source-link-help">
-                  {source === "drive"
-                    ? hasPicker
-                      ? "If Riflo cannot open the link, use Choose from Drive"
-                      : "Use a video already shared with Riflo. If access fails, check the file’s permissions or choose another source."
-                    : "Use a video you own or have permission to reuse. Public or unlisted videos only; no sign-in, live or age-restricted videos."}
-                </FieldDescription>
-              </Field>
-            </form>
-          </>
-        )}
-        {selection && uncertain && (!busy || confirming) && (
-          <div className="source-confirm">
-            <span className="round-icon"><Icon name="play" size={16} /></span>
-            <div>
-              <p className="eyebrow">{source === "youtube" ? "YouTube" : "Google Drive"}</p>
-              <strong>{selection.details?.name ?? "Your saved video"}</strong>
-              <p className="saved-source-url">{link}</p>
-              <p>Check this saved import before starting another</p>
+              </div>
+            ) : (
+              <>
+                {hasPicker && (
+                  <>
+                    <div className={cn("flex items-center justify-between gap-4 px-4 py-3 max-md:flex-col max-md:items-stretch max-md:gap-3", card)}>
+                      <div className="min-w-0">
+                        <p className="text-body font-medium text-ink">Choose from Google Drive</p>
+                        {limitsLine && !overLimit && <p className="text-label text-text-subtle tabular-nums">{limitsLine}</p>}
+                      </div>
+                      <Button type="button" variant="outline" className={cn("max-md:w-full", cardButton)} disabled={busy || uncertain || !canImport} onClick={pick}>Browse</Button>
+                    </div>
+                    <div className="flex items-center gap-3 text-label text-text-subtle">
+                      <span aria-hidden="true" className="h-px flex-1 bg-border-soft" />
+                      or paste a link
+                      <span aria-hidden="true" className="h-px flex-1 bg-border-soft" />
+                    </div>
+                  </>
+                )}
+                <label className="sr-only" htmlFor={source === "drive" ? "drive-link" : "youtube-link"}>
+                  {source === "drive" ? "Google Drive link" : "YouTube link"}
+                </label>
+                <div className="group relative min-w-0">
+                  <Icon name="link" className={cn("pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none", linkInvalid ? "text-destructive" : "text-text-subtle group-focus-within:text-ink")} />
+                  <Input
+                    className={cn("h-11 rounded-md border-border bg-surface pl-9 shadow-none placeholder:text-text-subtle aria-invalid:border-[1.5px] aria-invalid:border-destructive-fill max-md:text-base md:text-body-sm dark:bg-paper", busy && "border-[1.5px] border-primary")}
+                    id={source === "drive" ? "drive-link" : "youtube-link"}
+                    type="url"
+                    value={link}
+                    disabled={!busy && (uncertain || !canImport)}
+                    readOnly={busy}
+                    aria-invalid={linkInvalid || undefined}
+                    onChange={(event) => {
+                      setLink(event.target.value);
+                      setPickedFile(null);
+                      setSelection(null);
+                      setError("");
+                      setInvalidLink(false);
+                    }}
+                    placeholder={source === "drive" ? "Paste a Google Drive link" : "Paste a YouTube link"}
+                    required
+                    aria-describedby={linkInvalid ? "source-link-help source-link-error" : "source-link-help"}
+                  />
+                </div>
+                <p id="source-link-help" className={source === "drive" ? "sr-only" : "text-label text-text-subtle tabular-nums"}>{helpText}</p>
+                {source === "drive" && !hasPicker && limitsLine && !overLimit && (
+                  <p className="text-label text-text-subtle tabular-nums">{limitsLine}</p>
+                )}
+              </>
+            )}
+          </form>
+        )}</div>}
+        {savedCheck && selection && (
+          // Web: one card with the actions inside. Mobile (Figma 495:2929): text-only card, full-width actions below.
+          <div className="flex items-center gap-4 rounded-md border border-solid border-border-soft bg-paper px-4 py-3 max-md:flex-col max-md:items-stretch max-md:border-0 max-md:bg-transparent max-md:p-0">
+            <div className="min-w-0 flex-1 max-md:rounded-md max-md:border max-md:border-solid max-md:border-border-soft max-md:bg-paper max-md:px-4 max-md:py-3">
+              <p className="text-caption font-medium text-text-subtle">{source === "youtube" ? "YouTube" : "Google Drive"}</p>
+              <strong className="mt-0.5 block truncate text-body font-medium text-ink">{selection.details?.name ?? "Your saved video"}</strong>
+              <p className="mt-0.5 truncate font-mono text-mono text-muted-foreground">{link.replace(/^https:\/\//, "")}</p>
+            </div>
+            <div className="flex shrink-0 flex-col items-center gap-2 max-md:items-stretch">
+              <Button className={cardAction} disabled={busy} onClick={submit}>
+                {busy ? "Checking import status..." : "Check import status"}
+              </Button>
               {!busy && (
-                <Button type="button" variant="link" size="sm" className="h-auto justify-self-start p-0" onClick={discard}>
-                  Discard saved request
+                <Button type="button" variant="outline" className="text-destructive hover:text-destructive max-md:bg-paper md:h-auto md:border-transparent md:bg-transparent md:p-0 md:text-label md:hover:border-transparent md:hover:bg-transparent md:hover:underline" onClick={discard}>
+                  <span className="md:hidden">Discard saved import</span><span className="max-md:hidden">Discard</span>
                 </Button>
               )}
             </div>
-            <Button disabled={busy} onClick={submit}>
-              {busy ? "Checking import status…" : "Check import status"}
-            </Button>
           </div>
         )}
-        <p role="status" className={busy ? undefined : "sr-only"}>
+        <p role="status" className="sr-only">
           {busy
             ? uncertain
-              ? confirming ? "Checking import status…" : "Checking video…"
-              : "Checking with Google Drive…"
+              ? confirming ? "Checking import status..." : "Checking video..."
+              : "Checking with Google Drive..."
             : ""}
         </p>
-        {error && (
-          <p className="form-feedback" id={invalidLink ? "source-link-error" : undefined} role="alert">
-            {error}
-            {quota && typeof quota === "object" && ` ${sourceAllowanceSummary(quota)}`}
-            {quota && <> <a className="text-link" href="/usage">Check usage</a></>}
-          </p>
-        )}
-        {capabilities.operationalLimits && (
-          <p className="source-limits">
-            Up to {pluralize(Math.floor(capabilities.operationalLimits.maxSourceSeconds / 60), "minute")} ·{" "}
-            {(capabilities.operationalLimits.maxSourceBytes / 1e9).toLocaleString()} GB
-          </p>
+        {errorShown && (
+          // Unfolds in and folds out with its column gap so the footer glides; closing, it is no longer an alert.
+          <InlineNoticeBanner tone="danger" id={linkInvalid ? "source-link-error" : undefined} data-unfold className="[--notice-collapse:-1rem] md:[--notice-collapse:-1.25rem]" {...(!error && { role: undefined, "aria-hidden": true, "data-closing": "true" })}>
+            <span className="text-destructive md:font-medium">
+              {error || lastError}
+              {quota && <> <a className={cn("font-medium", tapArea)} href="/usage">Check usage</a></>}
+            </span>
+          </InlineNoticeBanner>
         )}
       </div>
+      {/* No slab, no divider: the footer sits on the dialog surface. */}
+      {(showForm || leftSeconds !== undefined) && <div className="flex shrink-0 items-center gap-3 px-5 pt-1 pb-[max(24px,env(safe-area-inset-bottom))] md:px-6 md:pb-5 max-md:flex-col-reverse max-md:items-stretch">
+        <p className={leftSeconds === undefined ? "sr-only" : cn("text-label tabular-nums max-md:text-center", quota ? "font-medium text-destructive" : "text-text-subtle")}>
+          {leftSeconds !== undefined && `${Math.floor(leftSeconds / 60)} min remaining`}
+        </p>
+        {showForm && (
+          <div className="flex items-center gap-2 md:ml-auto">
+              <Button type="button" variant="ghost" className="h-9 rounded-sm px-3 text-ui max-md:hidden" disabled={busy} onClick={onCancel}>Cancel</Button>
+              <Button
+                ref={createButton}
+                type="submit"
+                form="import-form"
+                className="h-11 rounded-sm max-md:w-full md:h-9 md:px-4 md:text-ui"
+                // A limit rejection keeps Create off until the link or source changes (both clear the error).
+                disabled={!busy && (uncertain || !canImport || !link || overLimit)}
+                aria-disabled={busy || undefined}
+                aria-busy={busy || undefined}
+              >
+                {busy && !confirming && <Icon name="loader" className="animate-spin motion-reduce:animate-none" />}
+                {busy && !confirming ? "Checking video..." : "Create project"}
+              </Button>
+          </div>
+        )}
+      </div>}
     </section>
   );
 }

@@ -32,7 +32,7 @@ test('eligible facts never bypass the explicit runtime intake gate or start a tr
   assert.equal(intakeAvailable(readCapabilities({...capability, intake: {available: true, reason: 'trial_eligible'}})), true);
   assert.equal(accessMessage(capability.subscription, readLifecycle(eligible))?.label, 'Access needed');
   assert.equal(accessMessage({ ...capability.subscription, reason: 'trial_eligible' }, readLifecycle(eligible))?.label, 'Trial not started');
-  assert.match(accessMessage({ ...capability.subscription, reason: 'trial_eligible' }, readLifecycle(eligible))!.detail, /including an import that fails/);
+  assert.match(accessMessage({ ...capability.subscription, reason: 'trial_eligible' }, readLifecycle(eligible))!.detail, /Starts automatically when you import your first video/);
   assert.equal(accessMessage(capability.subscription, readLifecycle(eligible), readCapabilities(capability).intake)?.label, 'Access needed');
   assert.equal(accessMessage(capability.subscription, readLifecycle(eligible), readCapabilities({...capability, intake: {available: true, reason: 'trial_eligible'}}).intake)?.label, 'Trial not started');
   assert.equal(intakeAvailable({...capability, intake: undefined}), false);

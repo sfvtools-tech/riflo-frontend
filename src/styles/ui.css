@@ -2,15 +2,19 @@
 @layer theme, legacy, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "./app.css" layer(legacy);
+@import "./motion.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "../app";
 @source "../components/ui";
 @source "../features";
 @source "../shared/ui";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* Tablet-and-below or any touch pointer: controls keep a real 44px box. */
+@custom-variant touch (@media (width <= 1024px), (pointer: coarse));
 
 /* Existing Kingfisher semantics remain authoritative. Never redefine --muted,
-   --accent or --radius: their legacy meanings differ from shadcn's defaults. */
+   --accent or --radius: their legacy meanings differ from shadcn's defaults.
+   --ui-radius is kept for compatibility; rounded-md now follows --radius-md. */
 :root {
   --ui-background: var(--surface);
   --ui-foreground: var(--ink);
@@ -21,6 +25,9 @@
   --ui-radius: 8px;
 }
 @theme inline {
+  /* Bare transition-* utilities blend on the scaled control timing and the hover curve. */
+  --default-transition-duration: var(--motion-control-t);
+  --default-transition-timing-function: var(--ease-hover);
   --color-background: var(--ui-background);
   --color-foreground: var(--ui-foreground);
   --color-primary: var(--primary);
@@ -44,7 +51,67 @@
   --color-destructive-subtle-hover: var(--error-surface-hover);
   --color-border: var(--border);
   --color-input: var(--control-border);
-  --color-ring: var(--primary);
-  --radius-md: var(--ui-radius);
+  --color-ring: var(--border-focus);
+  /* Figma surfaces, text, borders and status tints (values live in tokens.css). */
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-rail: var(--rail);
+  --color-rail-hover: var(--rail-hover);
+  --color-rail-selected: var(--rail-selected);
+  --color-rail-border: var(--rail-border);
+  --color-subtle: var(--subtle);
+  --color-subtle-hover: var(--subtle-hover);
+  --color-primary-tint: var(--primary-tint);
+  --color-disabled: var(--bg-disabled);
+  --color-ink: var(--ink);
+  --color-text-subtle: var(--text-subtle);
+  --color-text-disabled: var(--text-disabled);
+  --color-editorial: var(--editorial);
+  --color-media: var(--media);
+  --color-on-story: var(--on-story);
+  --color-border-soft: var(--border-soft);
+  --color-border-hover: var(--border-hover);
+  --color-border-focus: var(--border-focus);
+  --color-success-bg: var(--success-bg);
+  --color-success-border: var(--success-border);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-destructive-bg: var(--error-bg);
+  --color-destructive-border: var(--error-border);
+  /* tokens.css defines --radius-xs…full on :root, so rounded-* already resolve to
+     the Figma scale; only the non-default step needs registering. */
+  --radius-sheet: var(--radius-sheet);
   --font-sans: var(--body);
+  --font-display: var(--display);
+  --font-mono: var(--mono);
+  --text-hero: var(--type-hero-size);
+  --text-hero--line-height: var(--type-hero-line);
+  --text-hero--letter-spacing: var(--type-hero-tracking);
+  --text-page: var(--type-page-size);
+  --text-page--line-height: var(--type-page-line);
+  --text-page--letter-spacing: var(--type-page-tracking);
+  /* Editorial type is text-display: text-editorial is the copper colour. */
+  --text-display: var(--type-editorial-size);
+  --text-display--line-height: var(--type-editorial-line);
+  --text-display--letter-spacing: var(--type-editorial-tracking);
+  --text-heading-lg: var(--type-heading-lg-size);
+  --text-heading-lg--line-height: var(--type-heading-lg-line);
+  --text-heading-lg--letter-spacing: var(--type-heading-lg-tracking);
+  --text-heading-md: var(--type-heading-md-size);
+  --text-heading-md--line-height: var(--type-heading-md-line);
+  --text-heading-md--letter-spacing: var(--type-heading-md-tracking);
+  --text-body: var(--type-body-size);
+  --text-body--line-height: var(--type-body-line);
+  --text-body-sm: var(--type-body-sm-size);
+  --text-body-sm--line-height: var(--type-body-sm-line);
+  --text-ui: var(--type-ui-size);
+  --text-ui--line-height: var(--type-ui-line);
+  --text-label: var(--type-label-size);
+  --text-label--line-height: var(--type-label-line);
+  --text-caption: var(--type-caption-size);
+  --text-caption--line-height: var(--type-caption-line);
+  --text-caption--letter-spacing: var(--type-caption-tracking);
+  --text-mono: var(--type-mono-size);
+  --text-mono--line-height: var(--type-mono-line);
 }

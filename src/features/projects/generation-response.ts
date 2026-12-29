@@ -1,3 +1,4 @@
+import { formatTimestamp } from "../../shared/lib/format.ts";
 import { isDate, isId, isKey, isNonNegativeInt, isNonNegativeNumber, isNullableDate, isOneOf, isPositiveInt, isRecord } from "../../shared/lib/validate.ts";
 import { readControls, readControlsAvailability, readControlsSnapshot, type GenerationControls, type ControlsAvailability, type ControlsSnapshot } from './generation-controls.ts';
 import { readLifecycle, type Lifecycle } from "../account/lifecycle-response.ts";
@@ -15,10 +16,10 @@ export type FormatMeta = {
 export const formatMeta = {
   x_posts: { label: "X posts", singularLabel: "X post", icon: "message" },
   linkedin_posts: { label: "LinkedIn posts", singularLabel: "LinkedIn post", icon: "briefcase" },
-  blogs: { label: "Blog", singularLabel: "Blog", icon: "article" },
+  blogs: { label: "Article", singularLabel: "Article", icon: "article" },
   newsletters: { label: "Newsletter", singularLabel: "Newsletter", icon: "mail" },
   carousels: { label: "Carousel", singularLabel: "Carousel", icon: "slides" },
-  short_videos: { label: "Short video", singularLabel: "Short video", icon: "video" },
+  short_videos: { label: "Clip", singularLabel: "Clip", icon: "video" },
 } as const satisfies Record<string, FormatMeta>;
 
 export type Format = keyof typeof formatMeta;
@@ -64,6 +65,7 @@ export type RetentionMode = (typeof retentionModes)[number];
 const retentionMode = (value: unknown) => value === undefined || isOneOf(value, retentionModes);
 export type ThreadData = { kind: "thread"; status: "ok"; posts: string[]; numbering: "include" | "exclude" };
 export type Output = {
+  focus?: string;
   data?: ThreadData | Record<string, unknown>;
   deliveredPosts?: number;
   credits?: number;
@@ -72,6 +74,7 @@ export type Output = {
   id: string;
   feature: Format;
   text: string;
+  createdAt?: string;
   expiresAt: string;
   assets?: {
     id: string;
@@ -79,6 +82,19 @@ export type Output = {
     downloadPath: string;
   }[];
 };
+type ClipSegment = { startSeconds: number; endSeconds: number };
+/** Valid clip source segments; older outputs carry one top-level range. */
+export function clipSegments(data: Output["data"]): ClipSegment[] {
+  const value = data as { segments?: unknown } | undefined;
+  const ranges: unknown[] = Array.isArray(value?.segments) ? value.segments : value ? [value] : [];
+  return ranges.filter((range): range is ClipSegment => isRecord(range) && isNonNegativeNumber(range.startSeconds) && isNonNegativeNumber(range.endSeconds) && range.endSeconds > range.startSeconds);
+}
+const clipClock = (seconds: number) => formatTimestamp(Math.floor(seconds)).padStart(5, "0");
+/** Source range, first in to last out: `01:12–01:54`. */
+export function clipRange(data: Output["data"]): string | null {
+  const segments = clipSegments(data);
+  return segments.length ? `${clipClock(Math.min(...segments.map(s => s.startSeconds)))}–${clipClock(Math.max(...segments.map(s => s.endSeconds)))}` : null;
+}
 export function outputThread(output: Output): ThreadData | null {
   return output.feature === "x_posts" && output.data?.kind === "thread" ? output.data as ThreadData : null;
 }
@@ -92,16 +108,16 @@ export function generationWasReset(batch: Batch | null): boolean {
 const slotFailureMessages: Record<string, string> = {
   ...generationSourceMessages,
   duplicate_generated_output: "The result repeated existing content. Try another focus.",
-  insufficient_source: "The selected source didn’t have enough spoken content for this format. Try a wider window or another format.",
-  caption_render_failed: "Captions couldn’t be rendered for this clip. Try again or turn off speech captions.",
-  carousel_render_failed: "Carousel slides couldn’t be rendered. Try creating it again.",
-  video_render_failed: "This video clip couldn’t be rendered. Try again or choose another window.",
+  insufficient_source: "The selected source didn't have enough spoken content for this format. Try a wider window or another format.",
+  caption_render_failed: "Captions couldn't be rendered for this clip. Try again or turn off speech captions.",
+  carousel_render_failed: "Carousel slides couldn't be rendered. Try creating it again.",
+  video_render_failed: "This video clip couldn't be rendered. Try again or choose another window.",
   incomplete_generated_output: "The output finished incomplete. Try creating it again.",
   source_expired: "The stored video copy expired before generation finished. Restore or re-import the video to try again.",
   generation_expired: "Generation timed out before it finished. Try creating it again.",
   generation_interrupted: "Generation was interrupted before it finished. Try creating it again.",
   length_correction_interrupted: "Generation was interrupted while adjusting length. Try creating it again.",
-  attempts_exhausted: "Generation couldn’t finish after several attempts. Try again or adjust your options.",
+  attempts_exhausted: "Generation couldn't finish after several attempts. Try again or adjust your options.",
   subscription_required: "Active account access is required to finish this content.",
   allowance_exceeded: "Not enough allowance remained to finish this content.",
 };
@@ -162,7 +178,9 @@ export function readOutputs(v: unknown, projectId: string): Output[] {
         isFormat(o.feature) &&
         typeof o.text === "string" &&
         isDate(o.expiresAt) &&
+        (o.createdAt === undefined || isDate(o.createdAt)) &&
         retentionMode(o.retentionMode) &&
+        (o.focus === undefined || o.focus === null || typeof o.focus === "string") &&
         (o.assets === undefined ||
           (Array.isArray(o.assets) &&
             o.assets.every(
@@ -193,7 +211,7 @@ export function readOutputs(v: unknown, projectId: string): Output[] {
     const parsed = data as ThreadData;
     if (output.text !== parsed.posts.map((_, index) => threadPostText(parsed, index)).join("\n\n")) throw new Error("Unexpected thread text.");
   }
-  return v as Output[];
+  return v.map(({ focus, ...output }) => typeof focus === "string" && focus.trim() ? { ...output, focus: focus.trim() } : output) as Output[];
 }
 
 export type GenerationSnapshot = { batch: Batch | null; outputs: Output[]; known: boolean };
@@ -254,6 +272,9 @@ export function pendingBatch(
         )
           return null;
         if (v.brand !== undefined) readBrandRequest(v.brand);
+        // Batches saved before the backend switched to null kept clip duration "auto"; resend it as null.
+        const video = isRecord(v.controls) && isRecord(v.controls.formats) ? v.controls.formats.short_videos : undefined;
+        if (isRecord(video) && video.duration === 'auto') video.duration = null;
         if (v.controls !== undefined) readControls(v.controls, v.selection as Selection, { minVideoWindowSeconds: 0 });
         return v as { key: string; selection: Selection; brand?: BrandRequest; controls?: GenerationControls };
       } catch {

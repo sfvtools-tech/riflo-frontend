@@ -15,7 +15,8 @@ import {
   type ControlChoices,
   type ControlsAvailability,
 } from '../src/features/projects/generation-controls.ts';
-import { pendingBatch } from '../src/features/projects/generation-response.ts';
+import { pendingBatch, readBatch } from '../src/features/projects/generation-response.ts';
+import { readGenerationSettings } from '../src/features/account/account-response.ts';
 
 const serverChoices: ControlChoices = {
   x_posts: {
@@ -32,7 +33,7 @@ const serverChoices: ControlChoices = {
     theme: ['auto', 'dark', 'light'],
   },
   short_videos: {
-    duration: ['auto', 15, 30, 45, 60, 90],
+    duration: [15, 30, 45, 60, 90],
     editing: ['auto', 'continuous'],
     captions: [true, false],
   },
@@ -104,7 +105,7 @@ test('server-driven choices accept new backend options and reject values absent 
     ...serverChoices,
     short_videos: {
       ...serverChoices.short_videos,
-      duration: ['auto', 15, 30, 45, 60, 90, 120],
+      duration: [15, 30, 45, 60, 90, 120],
       aspectRatio: ['9:16', '16:9'],
     },
   };
@@ -314,4 +315,35 @@ test('rebaseDefaults refreshes untouched fields while preserving local edits and
     blogs: { length: 'long' },
     x_posts: { mode: 'thread', maxPosts: 5 },
   });
+});
+
+test('clip duration null is Auto: read from defaults, availability and batches, overridable both ways, "auto" rejected', () => {
+  // Backend 82a32a3: choices list seconds only; builtin and saved defaults may be null.
+  const builtins = { x_posts: { length: 'auto', mode: 'single' }, linkedin_posts: { length: 'auto' }, blogs: { length: 'auto' }, newsletters: { length: 'auto' }, carousels: { density: 'auto', theme: 'auto' }, short_videos: { duration: null, editing: 'auto', captions: true } };
+  const controls = { version: 1, available: true, choices: serverChoices, builtins };
+  const auto = readControlsAvailability({ ...controls, focusMaxCharacters: 500, defaultsStatus: 'resolved', defaults: { short_videos: { duration: null } } });
+  assert.equal(resolvedFields('short_videos', auto).duration, null);
+  assert.deepEqual(readGenerationSettings({ defaults: { short_videos: { duration: null } }, controls }).defaults, { short_videos: { duration: null } });
+  const saved30 = readControlsAvailability({ ...auto, defaults: { short_videos: { duration: 30 } } });
+  const source = { focus: '', start: '', end: '' };
+  assert.deepEqual(buildControls('short_videos', {}, source, 90, saved30), {});
+  assert.deepEqual(buildControls('short_videos', { short_videos: { duration: null } }, source, 90, saved30), { formats: { short_videos: { duration: null } } });
+  assert.deepEqual(buildControls('short_videos', { short_videos: { duration: 30 } }, source, 90, auto), { formats: { short_videos: { duration: 30 } } });
+  assert.equal(resolvedFields('short_videos', saved30, { short_videos: { duration: null } }).duration, null);
+  assert.equal(JSON.stringify(buildControls('short_videos', { short_videos: { duration: null } }, source, 90, saved30)), '{"formats":{"short_videos":{"duration":null}}}');
+  for (const duration of ['auto', 20, 120]) {
+    assert.throws(() => readDefaults({ short_videos: { duration } }, serverChoices), String(duration));
+    assert.throws(() => readControlsAvailability({ ...auto, defaults: { short_videos: { duration } } }), String(duration));
+  }
+  assert.throws(() => readDefaults({ blogs: { length: null } }, serverChoices));
+  const snapshot = { version: 1, status: 'resolved', formats: { short_videos: { duration: null, editing: 'auto', captions: true } }, origins: { short_videos: { duration: 'builtin', editing: 'builtin', captions: 'builtin' } } };
+  assert.equal(readBatch({ id: 'batch', status: 'completed', slots: [], controls: snapshot }).controls?.formats.short_videos?.duration, null);
+  assert.throws(() => readControlsSnapshot({ ...snapshot, formats: { short_videos: { ...snapshot.formats.short_videos, duration: 'auto' } } }));
+});
+
+test('pending batches saved with legacy clip duration "auto" resend null', () => {
+  const values = new Map<string, string>();
+  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } } as Storage;
+  values.set('riflo:batch:account:project', JSON.stringify({ key: 'request_legacy', selection: { short_videos: 1 }, controls: { formats: { short_videos: { duration: 'auto', captions: false } } } }));
+  assert.deepEqual(pendingBatch(storage, 'account', 'project').read(), { key: 'request_legacy', selection: { short_videos: 1 }, controls: { formats: { short_videos: { duration: null, captions: false } } } });
 });

@@ -1,6 +1,5 @@
-import { formatDuration } from "../../shared/lib/format.ts";
 import { isDate, isKey, isNonNegativeInt, isNonNegativeNumber, isOneOf, isRecord } from "../../shared/lib/validate.ts";
-import type { RetryAllowance } from "../../shared/api/client.ts";
+import type { RetryAllowance, StudioApi } from "../../shared/api/client.ts";
 import { readLifecycle, type Lifecycle } from "./lifecycle-response.ts";
 import { formats } from "../projects/generation-response.ts";
 
@@ -85,7 +84,8 @@ export function readUsage(value: unknown): Usage {
   return value as Usage;
 }
 export function allowanceAmount(key: string, value: number): string {
-  return key === "sourceSeconds" ? formatDuration(value) : value.toLocaleString();
+  // Source video is always whole minutes ("120 min"); floor so remaining time is never overstated.
+  return key === "sourceSeconds" ? `${Math.floor(Math.max(0, value) / 60).toLocaleString()} min` : value.toLocaleString();
 }
 function exactDuration(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
@@ -102,4 +102,15 @@ export function sourceAllowanceSummary(allowance: RetryAllowance): string {
     remaining = exactDuration(Math.floor(allowance.remainingSeconds));
   }
   return `This import needs ${required}; ${remaining} remain.`;
+}
+
+const usagePreloadRoutes = new Set(["projects", "connections", "settings", "brand"]);
+const usagePreloaded = new WeakSet<StudioApi>();
+/** Quiet one-shot GET /v1/usage for the shell credits pill. Never on project routes (single-project read boundary); Usage reads its own. */
+export function preloadUsage(api: StudioApi, route: string, signal: AbortSignal) {
+  if (!usagePreloadRoutes.has(route) || usagePreloaded.has(api) || api.snapshot("/v1/usage", readUsage)) return;
+  api("/v1/usage", signal).then(readUsage).then(
+    () => usagePreloaded.add(api),
+    () => { if (!signal.aborted) usagePreloaded.add(api); },
+  );
 }

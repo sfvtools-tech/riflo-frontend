@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, sourceLabel, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
+import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, projectFilter, sourceLabel, projectCardMeta, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
 import { readPickerSession } from '../src/features/projects/picker.ts';
-import { formatDuration } from '../src/shared/lib/format.ts';
+import { formatDate, formatDuration, relativeAge } from '../src/shared/lib/format.ts';
 import { NetworkError, createApi } from '../src/shared/api/client.ts';
 import { pendingImport } from '../src/features/projects/pending-import.ts';
 
 const video = {fileId: 'test_video-123', name: '<script>test fixture</script>', mimeType: 'video/mp4', bytes: 4096, durationSeconds: null};
-const project = {id: 'test_project-123', status: 'queued', source: video, createdAt: '2026-10-18T00:00:00.000Z', sourceExpiresAt: null, attempts: 0, errorCode: null};
+const project = {id: 'test_project-123', status: 'queued', source: video, createdAt: '2026-10-18T00:00:00.000Z', sourceExpiresAt: null, attempts: 0, errorCode: null, thumbnailPath: null};
 
 test('original links remain provider-bound and optional for older project responses', () => {
   assert.equal(readProject(project).sourceUrl, undefined);
@@ -331,3 +331,55 @@ test('invalid YouTube URLs release only a first rejected request and import fail
   assert.equal(readImportProgress({...progress,totalBytes:100}),null);
   assert.throws(()=>readProject({...project,preparation:'unknown'}));
  });
+
+test('library filters bucket every project status', () => {
+  const at = (extra: object) => projectFilter(readProject({...project, ...extra}));
+  assert.equal(at({status:'source_ready'}), 'ready');
+  assert.equal(at({status:'source_ready', preparation:'ready'}), 'ready');
+  assert.equal(at({status:'source_ready', preparation:'transcribing'}), 'progress');
+  assert.equal(at({status:'queued'}), 'progress');
+  assert.equal(at({status:'importing'}), 'progress');
+  assert.equal(at({status:'source_ready', preparation:'failed'}), 'attention');
+  assert.equal(at({status:'failed'}), 'attention');
+  assert.equal(at({status:'source_expired'}), 'attention');
+  assert.equal(at({status:'deleted'}), null);
+});
+
+test('library card meta shows drafts, restore hints and concise failure reasons without a source prefix', () => {
+  const date = formatDate(project.createdAt);
+  const ready = {...project, status: 'source_ready'};
+  assert.equal(projectCardMeta(readProject(ready)), date);
+  assert.equal(projectCardMeta(readProject({...ready, draftCount: 0})), `0 drafts · ${date}`);
+  assert.equal(projectCardMeta(readProject({...ready, draftCount: 1})), `1 draft · ${date}`);
+  assert.equal(projectCardMeta(readProject({...ready, draftCount: 12})), `12 drafts · ${date}`);
+  for (const draftCount of [-1, 1.5, '3', null, Infinity]) assert.equal(readProject({...ready, draftCount}).draftCount, undefined);
+  const expired = {...project, status: 'source_expired'};
+  assert.equal(projectCardMeta(readProject(expired)), 'Restore video for clips');
+  assert.equal(projectCardMeta(readProject({...expired, draftCount: 3})), '3 drafts saved · Restore video for clips');
+  const failed = {...project, status: 'failed'};
+  assert.equal(projectCardMeta(readProject({...failed, errorCode: 'no_audio'})), 'No speech found · Open to try again');
+  assert.equal(projectCardMeta(readProject({...failed, errorCode: 'drive_reconnect_required'})), 'Drive access denied · Open to try again');
+  assert.equal(projectCardMeta(readProject({...failed, errorCode: 'source_too_long'})), 'Exceeds video limit · Open to try again');
+  assert.equal(projectCardMeta(readProject({...failed, errorCode: 'source_too_large'})), 'File too large · Open to try again');
+  for (const errorCode of [null, 'unknown_code', 'toString']) assert.equal(projectCardMeta(readProject({...failed, errorCode})), 'Open to try again');
+  assert.doesNotMatch(projectCardMeta(readProject({...ready, draftCount: 2})), /Google Drive|YouTube/);
+});
+
+test('draft ages are relative for two days, then dated', () => {
+  const now = Date.parse('2026-10-18T12:00:00Z');
+  assert.equal(relativeAge('2026-10-18T11:59:50Z', now), '1m ago');
+  assert.equal(relativeAge('2026-10-18T11:58:00Z', now), '2m ago');
+  assert.equal(relativeAge('2026-10-18T11:00:00Z', now), '1h ago');
+  assert.equal(relativeAge('2026-10-17T10:00:00Z', now), 'Yesterday');
+  assert.equal(relativeAge('2026-10-10T12:00:00Z', now), formatDate('2026-10-10T12:00:00Z'));
+});
+
+test('project thumbnails accept only this project\'s versioned poster path and default to null', () => {
+  const path = `/v1/projects/${project.id}/thumbnail?v=1`;
+  assert.equal(readProject({...project, thumbnailPath: path}).thumbnailPath, path);
+  assert.equal(readProject({...project, thumbnailPath: null}).thumbnailPath, null);
+  assert.equal(readProject(project).thumbnailPath, null);
+  for (const thumbnailPath of ['/v1/projects/other/thumbnail?v=1', `/v1/projects/${project.id}/thumbnail`, `/v1/projects/${project.id}/thumbnail?v=x`, `https://evil.test/v1/projects/${project.id}/thumbnail?v=1`, 7]) {
+    assert.equal(readProject({...project, thumbnailPath}).thumbnailPath, null);
+  }
+});

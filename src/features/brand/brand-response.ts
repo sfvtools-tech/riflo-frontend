@@ -58,7 +58,7 @@ export function writingBrand(mode: "saved" | "none", edits: WritingOverrides): B
   return Object.keys(overrides).length ? { mode, overrides } : undefined;
 }
 export const hexColourPattern = /^#[0-9a-f]{6}$/i;
-export const paletteFallbacks = ["#111827", "#f9fafb", "#a78bfa"] as const;
+export const paletteFallbacks = ["#10262D", "#F8F6F2", "#E8995F"] as const;
 // Editing the three visible slots keeps any further saved colours.
 export function withPaletteSlot(colours: readonly string[] | undefined, index: number, value: string) {
   const slots = paletteFallbacks.map((fallback, slot) => colours?.[slot] ?? fallback);

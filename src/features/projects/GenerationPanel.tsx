@@ -1,4 +1,6 @@
-import { ChevronRight, CircleAlert, RotateCcw } from "lucide-react";
+import { CircleAlert, RotateCcw } from "lucide-react";
+import { InlineNoticeBanner } from "@/components/ui/inline-notice";
+import { AccessBanner, FloatingStatusPill, StepTracker, systemActionClass } from "../../shared/ui/Patterns";
 import { Icon } from "../../shared/ui/Icon";
 import { Sheets } from "../../shared/ui/Sheets";
 import { CreationOptions, CreationControlsSummary } from './GenerationControls';
@@ -6,12 +8,13 @@ import { buildControls, resolvedFields, threadMaximum, type GenerationDefaults, 
 import { retentionRefreshDelay } from "./retention";
 import { createId } from "../../shared/lib/id";
 import { pluralize } from "../../shared/lib/format";
-import { Button } from "@/components/ui/button";
+import { Button, tapArea } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { pendingRetry, readSessionStorage } from "./pending-retry";
 import { createPortal } from "react-dom";
-import { ContentFormatIcon, CreateContentChooser } from "./CreateContentChooser";
-import { useReadyMotion } from "../../shared/ui/motion";
-import { SavedContentSkeleton } from "../../shared/ui/PageSkeleton";
+import { CreateContentChooser, FormatChoiceCard } from "./CreateContentChooser";
+import { useExitPresence, useReadyMotion } from "../../shared/ui/motion";
+import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
@@ -24,6 +27,7 @@ import { useSession } from "../../shared/auth/session";
 import { importPending, transcriptionStageMessages, type Project } from "./project-response";
 import {
   batchActive,
+  formatMeta,
   formatSingularLabel,
   formats,
   generationHeadline,
@@ -42,10 +46,11 @@ import {
   type Format,
 } from "./generation-response";
 import { observeOperation } from "./observe-operation";
-import { canReleaseSubmission, confirmDiscardPending } from "./submission-response";
-import { OutputReader } from "./OutputReader";
+import { canReleaseSubmission } from "./submission-response";
+import { confirmDiscardPending } from "../../app/navigation";
+import { OutputReader, tabFormats } from "./OutputReader";
 import { WritingPreferences } from "../brand/WritingPreferences";
-import { emptyWritingPreference, writingBrand, type WritingPreferenceDraft } from "../brand/brand-response";
+import { emptyWritingPreference, readBrand, writingBrand, type WritingPreferenceDraft } from "../brand/brand-response";
 import { accessMessage } from "../account/access-message";
 
 const emptyTextControls: SourceDraft = { focus: "", start: "", end: "" };
@@ -53,10 +58,13 @@ export function GenerationPanel({
   api,
   project,
   createMount = null,
+  onOpenDetails,
 }: {
   api: StudioApi;
   project: Project;
   createMount?: HTMLElement | null;
+  /** Opens Project details, where the expired-video Restore callout lives. */
+  onOpenDetails: () => void;
 }) {
   const { user } = useSession();
   const creationFormId = useId();
@@ -67,6 +75,8 @@ export function GenerationPanel({
   useEffect(() => { if (controlError) controlErrorRef.current?.focus(); }, [controlError]);
   const [creationOpen, setCreationOpen] = useState(false);
   const [selectedFormat, setSelectedFormat] = useState<Format | null>(null);
+  // "format:cost" of a dismissed low-credits notice; a new format or cost shows it again.
+  const [lowDismissed, setLowDismissed] = useState<string | null>(null);
   const [writingDrafts, setWritingDrafts] = useState<Partial<Record<Format, WritingPreferenceDraft>>>({});
   const [accessRefresh, setAccessRefresh] = useState(0);
   const [clock, setClock] = useState(Date.now);
@@ -109,7 +119,7 @@ export function GenerationPanel({
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
   const minAcceptedRefresh = useRef(0);
-  const [emptyCreateMount, setEmptyCreateMount] = useState<HTMLDivElement | null>(null);
+  const [dismissedFailure, setDismissedFailure] = useState<string | null>(null);
   const [viewRequest, setViewRequest] = useState<{ feature: Format; sequence: number } | null>(null);
   const operation = useRef<AbortController | null>(null);
   const transcriptOperation = useRef<AbortController | null>(null);
@@ -211,7 +221,8 @@ export function GenerationPanel({
     const timer = setTimeout(() => {
       setClock(Date.now());
       setCheckingAvailability(true);
-      setAccessRefresh(value => value + 1);
+      // A retention boundary can change saved outputs too (while-paid access, expiry).
+      refreshAll();
     }, delay);
     return () => clearTimeout(timer);
   }, [availability, savedOutputs, accessRefresh, checkingAvailability, availabilityError]);
@@ -346,8 +357,8 @@ export function GenerationPanel({
       if (!signal.aborted) { setTranscriptBusy(false); transcriptSubmitting.current = false; }
     }
   }
-  function discardRequest() {
-    if (submitting.current || busy || transcriptBusy || !request || !confirmDiscardPending()) return;
+  async function discardRequest() {
+    if (submitting.current || busy || transcriptBusy || !request || !await confirmDiscardPending()) return;
     try {
       pending.clear(request.key);
     } catch {
@@ -357,8 +368,8 @@ export function GenerationPanel({
     setRequest(null);
     setSubmissionError("");
   }
-  function discardTranscriptRequest() {
-    if (transcriptSubmitting.current || transcriptBusy || busy || !transcriptRequest || !confirmDiscardPending()) return;
+  async function discardTranscriptRequest() {
+    if (transcriptSubmitting.current || transcriptBusy || busy || !transcriptRequest || !await confirmDiscardPending()) return;
     try {
       transcriptPending.clear(transcriptRequest);
     } catch {
@@ -410,9 +421,10 @@ export function GenerationPanel({
   } : exhausted.length ? {
     title: "Allowance limit reached", detail: sharedMessage, href: "/usage", action: "View usage",
   } : sourceBlocked ? {
-    title: "The stored video copy has expired", detail: "Import the original into a new project to create the affected formats. Your saved content is still available.", href: "/projects", action: "Import a video",
+    // No href: the action opens Project details, where the Restore callout lives.
+    title: "Stored video expired. Written formats still work", detail: "", href: null, action: "Restore video",
   } : excluded ? {
-    title: "Some formats aren’t included in your access", detail: "You can create the available formats and open any saved content.", href: "/usage", action: "View access details",
+    title: "Some formats aren't included in your access", detail: "You can create the available formats and open any saved content.", href: "/usage", action: "View access details",
   } : null : null;
   function viewSaved(feature: Format) {
     setViewRequest(current => ({ feature, sequence: (current?.sequence ?? 0) + 1 }));
@@ -427,18 +439,24 @@ export function GenerationPanel({
     motion.current?.querySelector<HTMLElement>(".generation-feedback")?.focus();
   }, [generationFeedback, busy, motion]);
   const empty = (!project.preparation || availability?.transcriptAvailable === true) && loaded && outputsKnown && outputs.length === 0 && !temporary && !transcriptRecovery && !generationFeedback && !transcriptionConfigFailed && availability?.transcription?.reason !== "transcription_not_retryable";
-  // Continue observing saved outputs and pending operations while import owns the page.
-  if (sourceNeedsAttention && outputs.length === 0 && !temporary) {
-    return loaded && !outputsKnown && error ? <div className="inline-notice" role="alert">
-      <p>Saved content could not be checked. Your import status is shown above.</p>
-      <Button variant="outline" size="sm" onClick={() => setRefresh(value => value + 1)}>Refresh results</Button>
-    </div> : null;
-  }
   const descriptions: Record<Format, string> = {
-    x_posts: "One post or a connected thread", linkedin_posts: "A post written for LinkedIn",
-    blogs: "A long-form article", newsletters: "The highlights as an email",
-    carousels: "Slides as images", short_videos: "A clip cut from your video",
+    x_posts: "Single post or thread", linkedin_posts: "A post written for LinkedIn",
+    blogs: "A long-form editorial article", newsletters: "The highlights as an email",
+    carousels: "Slides as square images", short_videos: "A vertical clip cut from video",
   };
+  const lowCredits = (key: Format) => !temporary && !!availability?.credits && costFor(key) > availability.credits.remaining;
+  // Short card copy for H1-C2; the full reason shows in Step 2.
+  function cardRestriction(key: Format): { reason: string; detail: string } | null {
+    if (!formatReason(key)) return null;
+    if (availability?.outputs[key].reason === "requires_reimport") return { reason: "Video expired", detail: "Restore video to cut clips" };
+    if (lowCredits(key)) return { reason: "Low credits", detail: `Needs ${pluralize(costFor(key), "credit")}` };
+    return access && formatReason(key) === access.label ? { reason: access.label, detail: descriptions[key] } : { reason: "Unavailable", detail: formatReason(key) };
+  }
+  // Mobile CTA suffix: "Up to 5 cr" for threads, "2 credits" otherwise.
+  function mobileCost(key: Format) {
+    if (!availability?.credits || maximumFor(key) === null) return null;
+    return (maximumFor(key) ?? 1) > 1 ? `Up to ${costFor(key)} cr` : pluralize(costFor(key), "credit");
+  }
   function formatReason(key: Format) {
     const reason = availability?.outputs[key].reason;
     return availabilityError ? "Availability could not be checked"
@@ -451,74 +469,124 @@ export function GenerationPanel({
   }
   function costLabel(key: Format) {
     if (availabilityError) return "Cost unavailable";
-    if (!availability) return "Loading cost…";
+    if (!availability) return "Loading cost";
     if (!availability.credits) return "Cost unavailable";
     if (maximumFor(key) === null) return "Choose thread options to see cost";
     const cost = costFor(key);
     return `${(maximumFor(key) ?? 1) > 1 ? "Up to " : ""}${pluralize(cost, "credit")}`;
   }
-  const choices = <div className="generation-options">
-    {restriction ? <div className="generation-restriction" role="status">
-      <strong>{restriction.title}</strong><p>{restriction.detail}</p>
-      <a className="text-link" href={restriction.href}>{restriction.action}</a>
-    </div> : sharedMessage && <p className="generation-shared" role="status">{sharedMessage}</p>}
-    {availabilityError && <div className="generation-restriction" role="status">
-      <strong>Availability couldn’t be checked</strong><p>Retry to see the available formats and costs.</p>
-      <Button variant="outline" size="sm" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>
-    </div>}
-    {!selectedFormat ? <div className="generation-format-grid">
-      {formats.map(([key]) => <button type="button" className="generation-format-tile" aria-label={`Choose ${formatSingularLabel(key)}`} data-format={key} key={key}
-        onClick={() => { setSelectedFormat(key); setControlError(""); setSubmissionError(""); }}>
-        <ContentFormatIcon format={key} />
-        <span className="generation-format-tile-copy"><strong>{formatSingularLabel(key)}</strong>
-          <span>{descriptions[key]}</span><small>{costLabel(key)}</small>
-          {formatReason(key) && <small>{formatReason(key)}</small>}
-        </span><ChevronRight size={16} strokeWidth={1.5} className="generation-format-chevron" aria-hidden="true" />
-      </button>)}
+  const lowKey = selectedFormat && `${selectedFormat}:${costFor(selectedFormat)}`;
+  // Dismissing the low-credits notice fades and folds it away so the controls below glide up instead of jumping.
+  const showNotice = !!selectedFormat && !!formatReason(selectedFormat) && !(lowCredits(selectedFormat) && lowDismissed === lowKey);
+  const noticeShown = useExitPresence(showNotice, "content");
+  // Continue observing saved outputs and pending operations while import owns the page (after every hook).
+  if (sourceNeedsAttention && outputs.length === 0 && !temporary) {
+    return loaded && !outputsKnown && error ? <div className="inline-notice" role="alert">
+      <p>Saved content could not be checked. Your import status is shown above.</p>
+      <Button variant="outline" size="sm" onClick={() => setRefresh(value => value + 1)}>Refresh results</Button>
+    </div> : null;
+  }
+  // Cached only: Settings > Brand fills this; a cold project page never reads /v1/brand.
+  const savedBrand = api.snapshot("/v1/brand", readBrand);
+  // Figma notice: px12/py10, 16px icon, one 12px line.
+  const notice = "px-3 py-2.5 [&>div]:text-label [&>span]:h-4 [&>span>svg]:size-4";
+  const choices = <div className="generation-options flex flex-col gap-3">
+    {restriction ? <InlineNoticeBanner tone="warning" className={notice} icon={restriction.href === null ? "triangle-alert" : undefined}
+      action={restriction.href === null
+        ? <button type="button" className={cn("inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-[inherit] text-warning hover:underline", tapArea)} onClick={() => { setCreationOpen(false); onOpenDetails(); }}>{restriction.action}<Icon name="arrow-right" size={12} /></button>
+        : <a className={cn("inline-flex items-center gap-1 text-warning no-underline hover:underline", tapArea)} href={restriction.href}>{restriction.action}<Icon name="arrow-right" size={12} /></a>}>
+      {restriction.detail ? <><strong className="font-medium">{restriction.title}</strong>. {restriction.detail}</> : restriction.title}
+    </InlineNoticeBanner> : sharedMessage && <p className="m-0 rounded-md bg-subtle px-3 py-2 text-label text-muted-foreground" role="status">{sharedMessage}</p>}
+    {availabilityError && <InlineNoticeBanner tone="warning" className={notice} action={<Button variant="link" size="xs" className={cn("h-auto px-0 text-label text-warning", tapArea)} onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>}>
+      <strong className="font-medium">Availability couldn't be checked</strong>. Retry to see the available formats and costs.
+    </InlineNoticeBanner>}
+    {!selectedFormat ? <div className="grid grid-cols-3 gap-3 max-md:grid-cols-2 max-sm:gap-2.5">
+      {formats.map(([key]) => {
+        const limited = cardRestriction(key);
+        return <FormatChoiceCard key={key} format={key} title={formatSingularLabel(key)} cost={key === "x_posts" && availability?.credits && (maximumFor(key) ?? 1) === 1 ? `From ${costLabel(key)}` : costLabel(key)}
+          description={limited?.detail ?? descriptions[key]} reason={limited?.reason}
+          onChoose={() => chooseFormat(key)} />;
+      })}
     </div> : <>
-      <form id={creationFormId} onSubmit={event => { event.preventDefault(); void start(selectedFormat); }}>
-        {availability?.controls?.available && availability.controls.defaultsStatus === "unavailable" && <p role="status" className="state-warning">Saved defaults could not be loaded. Built-in defaults and your explicit choices will be used.</p>}
-        {controlError && <p ref={controlErrorRef} id="generation-control-error" role="alert" tabIndex={-1} className="state-error">{controlError}</p>}
-        {submissionError && !request && <p role="alert" className="state-error">{submissionError}</p>}
-        {formatReason(selectedFormat) && <div className="generation-restriction" role="status"><p>{formatReason(selectedFormat)}</p>
-          {availability?.credits && costFor(selectedFormat) > availability.credits.remaining && <a className="text-link" href="/usage">View usage</a>}
-        </div>}
-        {availability?.controls?.available && <CreationOptions format={selectedFormat} options={availability.controls} value={controlEdits} onChange={value => { setControlEdits(value); setControlError(""); }} source={sourceDrafts[selectedFormat] ?? emptyTextControls} onSourceChange={value => { setSourceDrafts(current => ({...current, [selectedFormat]: value})); setControlError(""); }} moments={selectedFormat === "short_videos" ? availability.moments : undefined} disabled={temporary} />}
-        {outputs.some(output => output.feature === selectedFormat) && <Button type="button" variant="link" className="px-0" onClick={() => { handoffCreationFocus.current = true; viewSaved(selectedFormat); setCreationOpen(false); }}>View saved {formatSingularLabel(selectedFormat)}</Button>}
+      <form id={creationFormId} className="flex flex-col gap-3" onSubmit={event => { event.preventDefault(); void start(selectedFormat); }}>
+        {availability?.controls?.available && availability.controls.defaultsStatus === "unavailable" && <p role="status" className="m-0 text-label text-warning">Saved defaults could not be loaded. Built-in defaults and your explicit choices will be used.</p>}
+        {controlError && <p ref={controlErrorRef} id="generation-control-error" role="alert" tabIndex={-1} className="m-0 text-ui text-destructive">{controlError}</p>}
+        {submissionError && !request && <p role="alert" className="m-0 text-ui text-destructive">{submissionError}</p>}
+        {noticeShown && <InlineNoticeBanner tone="warning" className={cn(notice, "[--notice-collapse:-0.75rem]")} data-unfold {...(!showNotice && { role: undefined, "aria-hidden": true, "data-closing": "true" })}
+          action={lowCredits(selectedFormat) ? <span className="flex items-center gap-3">
+            <a className={cn("inline-flex items-center gap-1 text-warning no-underline hover:underline", tapArea)} href="/usage">View usage<Icon name="arrow-right" size={12} /></a>
+            <Button type="button" variant="ghost" size="icon-xs" className={cn("text-warning hover:bg-warning-border hover:text-warning", tapArea)} aria-label="Dismiss credits notice" onClick={() => setLowDismissed(lowKey)}><Icon name="close" /></Button>
+          </span> : undefined}>
+          {lowCredits(selectedFormat) && availability?.credits
+            ? `Not enough credits${isThread(selectedFormat) ? ` for up to ${maximumFor(selectedFormat)} posts` : ""} (${availability.credits.remaining} left, needs ${costFor(selectedFormat)})`
+            : formatReason(selectedFormat)}
+        </InlineNoticeBanner>}
+        {availability?.controls?.available && <CreationOptions format={selectedFormat} options={availability.controls} value={controlEdits} duration={project.source.durationSeconds} onChange={value => { setControlEdits(value); setControlError(""); }} source={sourceDrafts[selectedFormat] ?? emptyTextControls} onSourceChange={value => { setSourceDrafts(current => ({...current, [selectedFormat]: value})); setControlError(""); }} moments={selectedFormat === "short_videos" ? availability.moments : undefined} disabled={temporary} />}
       </form>
       {selectedFormat !== "short_videos" && (
         <WritingPreferences
           key={selectedFormat}
           prefix={`creation-${selectedFormat}`}
           options={availability?.preferences ?? null}
+          saved={savedBrand}
           disabled={temporary}
           value={writingDrafts[selectedFormat] ?? emptyWritingPreference}
           onChange={value => setWritingDrafts(current => ({ ...current, [selectedFormat]: value }))}
         />
       )}
+      {outputs.some(output => output.feature === selectedFormat) && <Button type="button" variant="link" size="xs" className={cn("h-auto w-fit px-0", tapArea)} onClick={() => { handoffCreationFocus.current = true; viewSaved(selectedFormat); setCreationOpen(false); }}>View saved {formatSingularLabel(selectedFormat)}</Button>}
     </>}
   </div>;
-  const chooser = <CreateContentChooser triggerMount={empty ? emptyCreateMount : createMount} open={creationOpen} onOpenChange={setCreationOpen}
+  const creditsLeft = availability?.credits ? <span className={(selectedFormat ? lowCredits(selectedFormat) : formats.some(([key]) => lowCredits(key))) ? "text-warning" : undefined}>{pluralize(availability.credits.remaining, "credit")} left</span> : undefined;
+  // With saved outputs on screen, simple progress and failure move into the floating pill.
+  const failedFeature = batch?.slots.find(slot => slot.status === "failed")?.feature ?? null;
+  const failureKey = batch?.id ?? "";
+  const failedCount = batch?.slots.filter(slot => slot.status === "failed").length ?? 0;
+  const readyFeature = batch?.slots.find(slot => slot.status === "ready" && outputs.some(output => output.id === slot.id))?.feature;
+  const restoringDrafts = outputs.length > 0 && project.importIntent === "source_restore" && importPending(project);
+  const pill = restoringDrafts ? <FloatingStatusPill status="generating" label="Restoring source video..." detail="Drafts stay available" />
+    : outputs.length > 0 && generationFeedback && request && !busy ? <FloatingStatusPill status="warning" label="Couldn't confirm request" actions={[{ label: "Check status", onClick: () => void start() }, { label: "Discard", onClick: () => void discardRequest() }]} />
+    : outputs.length > 0 && generationFeedback && !(error && observationRetrying)
+    ? temporary
+      ? <FloatingStatusPill status="generating" label={request ? `Starting ${activeFormats || "your content"}...` : active ? generationHeadline(batch!, latestFormats) : "Generating content..."} detail="Updates automatically" />
+      : reset ? <FloatingStatusPill status="failed" label={resetMessage} onDismiss={() => setDismissedFailure(failureKey)} />
+      : batch?.status === "partial" ? <FloatingStatusPill status="warning" label={`${batch.slots.length - failedCount} of ${batch.slots.length} ready · ${failedCount} couldn't finish`}
+          actions={readyFeature ? [{ label: "View", arrow: true, onClick: () => viewSaved(readyFeature) }] : []} onDismiss={() => setDismissedFailure(failureKey)} />
+      : <FloatingStatusPill status="failed" label={`${failedFeature ? formatSingularLabel(failedFeature) : "Content"} couldn't finish · 0 credits`}
+          actions={failedFeature ? [{ label: "Adjust options", onClick: () => openCreate(failedFeature) }] : []} onDismiss={() => setDismissedFailure(failureKey)} />
+    : null;
+  const generatingFormats = active && batch ? [...new Set(batch.slots.filter(slot => slot.status === "pending").map(slot => slot.feature))] : [];
+  function chooseFormat(format: Format | null) {
+    setSelectedFormat(format); setControlError(""); setSubmissionError(""); setLowDismissed(null);
+  }
+  function openCreate(format: Format) {
+    chooseFormat(format); setCreationOpen(true);
+  }
+  // Create content waits for import/transcription and is disabled while a batch runs.
+  const preparing = importPending(project) && project.importIntent !== "source_restore" || project.status === "source_ready" && (project.preparation === "pending" || project.preparation === "transcribing");
+  const chooser = <CreateContentChooser triggerMount={preparing ? null : createMount} triggerDisabled={active || !!availability?.activeBatch || busy} open={creationOpen} onOpenChange={setCreationOpen}
     onCloseAutoFocus={event => { if (handoffCreationFocus.current) { event.preventDefault(); handoffCreationFocus.current = false; } }}
-    onOpen={() => { setSelectedFormat(null); setControlError(""); setSubmissionError(""); }}
+    onOpen={() => chooseFormat(null)}
     title={selectedFormat ? formatSingularLabel(selectedFormat) : "Create content"}
-    onBack={selectedFormat ? () => { setSelectedFormat(null); setControlError(""); setSubmissionError(""); } : undefined}
+    subtitle={selectedFormat ? undefined : "Choose a format for this video"}
+    credits={creditsLeft}
+    onBack={selectedFormat ? () => chooseFormat(null) : undefined}
     footer={selectedFormat ? <>
-      <div className="generation-creation-cost" role="status"><strong>{costLabel(selectedFormat)}</strong>
-        {isThread(selectedFormat) && <small>Reserved up to the maximum. Charged for posts delivered.</small>}
-      </div>
-      <Button type="submit" form={creationFormId} className="min-h-11 shrink-0 rounded-lg px-5 text-sm max-[760px]:px-4" disabled={!canGenerate || temporary || !availableFor(selectedFormat)}>
-        Create {isThread(selectedFormat) ? "thread" : formatSingularLabel(selectedFormat)}
+      {/* Mobile merges the cost into the CTA label instead. */}
+      <p role="status" className="m-0 min-w-0 font-mono text-mono font-medium text-text-subtle max-sm:hidden">{lowCredits(selectedFormat) ? `${pluralize(costFor(selectedFormat), "credit")} required` : costLabel(selectedFormat)}</p>
+      <Button type="submit" form={creationFormId} className="h-11 shrink-0 rounded-sm px-4 text-ui disabled:bg-subtle disabled:text-text-subtle md:h-11 min-[835px]:h-9 max-sm:w-full" disabled={!canGenerate || temporary || !availableFor(selectedFormat)}>
+        Create {isThread(selectedFormat) ? "thread" : formatSingularLabel(selectedFormat).replace(/^(?!LinkedIn|X)./, letter => letter.toLowerCase())}
+        {mobileCost(selectedFormat) && <span className="sm:hidden">· {mobileCost(selectedFormat)}</span>}
       </Button>
     </> : undefined}>{choices}</CreateContentChooser>;
+  const transcriptFeedback = !importPending(project) && (transcriptRecovery || transcriptionConfigFailed || !!transcriptError || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !transcriptError || availability?.transcription?.reason === "transcription_not_retryable");
+  // Import, transcription and first-generation states own the stage; the workspace skeleton never stacks under them.
+  const stageOwned = sourceNeedsAttention || transcriptFeedback || generationFeedback && !pill;
   return (
     <div ref={motion} className={`project-workspace${empty ? " project-generation-empty" : ""}`}>
       {loaded && chooser}
-      {createMount && !loaded && createPortal(<span className="skeleton skeleton-button" aria-hidden="true" />, createMount)}
-      {!temporary && checked && access && <div className="generation-access-notice" role="status">
-        <div><strong>{access.title}</strong><p>{access.detail}</p></div>
-        <Button asChild variant="outline" size="sm"><a href="/usage">View access details</a></Button>
-      </div>}
+      {createMount && !loaded && !preparing && createPortal(<span className="skeleton skeleton-button" aria-hidden="true" />, createMount)}
+      {!temporary && checked && access && <AccessBanner className="mb-6">{access.banner}</AccessBanner>}
       {error && (!temporary || !observationRetrying) && (
         <div className="inline-notice" role="alert">
           <p>{error}</p>
@@ -528,24 +596,29 @@ export function GenerationPanel({
         </div>
       )}
 
-      {batch?.id === acceptedBatchId && batch.brand?.status === "unavailable" && <p className="quiet-note" role="status">Saved brand preferences couldn’t be loaded for this creation. Any changes you supplied for this creation were kept.</p>}
+      {batch?.id === acceptedBatchId && batch.brand?.status === "unavailable" && <p className="quiet-note" role="status">Saved brand preferences couldn't be loaded for this creation. Any changes you supplied for this creation were kept.</p>}
       {submissionError && !request && !creationOpen && <div className="inline-notice" role="alert"><p>{submissionError}</p></div>}
       {availabilityError && <div className="inline-notice" role="alert">
         <p>We could not check which formats are available. Saved results remain available.</p>
         <Button variant="outline" size="sm" onClick={() => setAccessRefresh(value => value + 1)}>Retry availability check</Button>
       </div>}
-      {!importPending(project) && (transcriptRecovery || transcriptionConfigFailed || !!transcriptError || transcriptJob && availability?.transcriptAvailable === true && batch?.status === "completed" && batch.id === acceptedBatchId && !temporary && !transcriptError || availability?.transcription?.reason === "transcription_not_retryable") && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${(availability?.transcription?.status === "failed" || transcriptionConfigFailed) && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing")}>
+      {transcriptFeedback && <div className={`generation-status generation-feedback generation-transcription-feedback${outputs.length === 0 ? " project-first-generation" : ""}${(availability?.transcription?.status === "failed" || transcriptionConfigFailed) && !temporary ? " generation-feedback-warning" : ""}`} role="status" tabIndex={-1} aria-busy={!transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing")}>
         {transcriptRequest && !transcriptBusy ? <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" /> : !transcriptRequest && (transcriptBusy || confirmingTranscript || active || availability?.transcription?.status === "processing") && <span className="generation-spinner" aria-hidden="true" />}
-        <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry…" : "We couldn’t confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "The transcript could not be prepared" : "Transcript ready"}</p>
-          <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won’t start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "This page updates automatically when your transcript is ready." : transcriptionConfigFailed ? "Transcription isn’t configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Retry uses the imported video, with no extra source allowance or content outputs." : "Choose a format in Create content when you’re ready."}</small>
+        <div className="generation-feedback-copy"><p>{transcriptRequest ? transcriptBusy ? "Starting transcript retry..." : "We couldn't confirm whether the transcript retry started" : transcriptBusy || confirmingTranscript || active && transcriptJob || availability?.transcription?.status === "processing" ? outputs.length === 0 ? "Transcribing your video" : "Preparing transcript…" : transcriptionConfigFailed ? "Transcription is awaiting setup" : availability?.transcription?.reason === "transcription_not_retryable" ? "This video could not be transcribed" : availability?.transcription?.status === "failed" ? "Couldn't transcribe this video" : "Transcript ready"}</p>
+          <small>{transcriptRequest && !transcriptBusy ? "Check this request again safely; it won't start a duplicate." : temporary && transcriptJob && batch?.status === "queued" ? "Your transcript is in the queue." : temporary && transcriptJob && batch?.transcriptionStage ? transcriptionStageMessages[batch.transcriptionStage] : temporary ? outputs.length ? "You can keep reading saved content. This page updates automatically." : "Preparing your transcript · Safe to leave, updates live" : transcriptionConfigFailed ? "Transcription isn't configured right now. Your saved content is still available; try again later." : availability?.transcription?.reason === "transcription_not_retryable" ? "Open the original to check the video, or import another source." : availability?.transcription?.reason === "generation_not_configured" ? "Transcription is currently unavailable. Your saved content is still available." : availability?.transcription?.status === "failed" ? "Transcription was interrupted before it finished. Retrying uses your imported video, with no extra minutes or credits." : "Choose a format in Create content when you're ready."}</small>
+          {outputs.length === 0 && (project.preparation === "pending" || project.preparation === "transcribing") && <><StepTracker current={1} /><span className="progress-indeterminate" aria-hidden="true"><span /></span></>}
           {transcriptError && <small className="state-error">{transcriptError}</small>}
+          {availability?.transcription?.status === "failed" && !transcriptionConfigFailed && availability.transcription.reason !== "transcription_not_retryable" && !temporary && <div className="source-recovery-links">
+            {project.sourceUrl && <><a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={12} /></a><span aria-hidden="true" className="text-text-subtle">·</span></>}
+            <details className="source-error-details"><summary>Error details</summary><p>Error reference: {availability.transcription.errorCode ?? "unknown"}</p></details>
+          </div>}
           {!transcriptionConfigFailed && availability?.transcription?.reason === "transcription_not_retryable" && (project.sourceUrl ? <a className="text-link source-recovery-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">Open original video <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={16} /></a> : <a className="text-link source-recovery-link" href={`/projects/${project.id}/settings`}>View source in project settings</a>)}
           {error && observationRetrying && <small className="state-warning">Progress could not be updated. Reconnecting to check progress.</small>}
         </div>
         {(transcriptRequest || (!transcriptionConfigFailed && availability?.transcription?.retryAvailable)) && (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button size="sm" variant="outline" disabled={transcriptBusy || confirmingTranscript || busy || active || checkingAvailability} onClick={() => void retryTranscript()}>
-              {transcriptBusy ? "Starting retry…" : transcriptRequest ? "Check retry status" : "Retry transcription"}
+            <Button size="sm" variant={outputs.length === 0 ? "default" : "outline"} className={outputs.length === 0 ? systemActionClass : undefined} disabled={transcriptBusy || confirmingTranscript || busy || active || checkingAvailability} onClick={() => void retryTranscript()}>
+              {!transcriptBusy && !transcriptRequest && <Icon name="rotate-cw" className="size-3.5" />}{transcriptBusy ? "Starting retry..." : transcriptRequest ? "Check retry status" : "Retry transcription"}
             </Button>
             {transcriptRequest && !transcriptBusy && (
               <Button type="button" size="sm" variant="link" className="h-auto px-1" onClick={discardTranscriptRequest}>
@@ -556,16 +629,17 @@ export function GenerationPanel({
         )}
         {!transcriptionConfigFailed && availability?.transcription?.reason === "transcription_not_retryable" && <Button asChild size="sm" variant="outline"><a href="/projects">Choose another source</a></Button>}
       </div>}
-      {generationFeedback && <div className={`generation-status generation-feedback${outputs.length === 0 ? " project-first-generation" : ""}${request && !busy ? " generation-feedback-warning" : reset ? " generation-feedback-reset" : batch?.status === "failed" && !temporary ? " generation-feedback-error" : ""}`} role="status" tabIndex={-1} aria-live="polite">
+      {generationFeedback && !pill && <div className={`generation-status generation-feedback${outputs.length === 0 ? " project-first-generation" : ""}${request && !busy ? " generation-feedback-warning" : reset ? " generation-feedback-reset" : batch?.status === "failed" && !temporary ? " generation-feedback-error" : ""}`} role="status" tabIndex={-1} aria-live="polite">
         {temporary && !(request && !busy) ? <span className="generation-spinner" aria-hidden="true" />
           : reset ? <RotateCcw className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" />
           : <CircleAlert className="generation-feedback-symbol" size={16} strokeWidth={1.5} aria-hidden="true" />}
-        <div className="generation-feedback-copy"><p>{request ? busy ? `Starting ${activeFormats || "your content"}…` : "We couldn’t confirm whether it started"
+        <div className="generation-feedback-copy"><p>{request ? busy ? `Starting ${activeFormats || "your content"}...` : "We couldn't confirm whether it started"
           : active ? generationHeadline(batch!, latestFormats)
-          : busy || availability?.activeBatch || confirmingGeneration ? "Generating content…" : reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : generationFailureMessage(batch)}</p>
-          <small>{request && !busy ? "Retrying this request won’t create a duplicate"
-            : active ? batch?.status === "queued" ? "Waiting to start" : batch?.status === "transcribing" ? "Preparing transcript" : outputs.length ? "You can keep reading your saved content" : "Your first output will appear here when it is ready. This page updates automatically."
+          : busy || availability?.activeBatch || confirmingGeneration ? "Generating content..." : reset ? resetMessage : batch?.status === "partial" ? "Some content could not finish" : generationFailureMessage(batch)}</p>
+          <small>{request && !busy ? "Retrying this request won't create a duplicate"
+            : active ? batch?.status === "queued" ? "Waiting to start" : batch?.status === "transcribing" ? "Preparing transcript" : outputs.length ? "You can keep reading your saved content" : "Your first draft will appear here automatically. Safe to leave."
             : busy || availability?.activeBatch || confirmingGeneration ? "Checking its progress" : reset ? "Your video and saved content are unchanged" : outputs.length ? "Your saved content is still available. You can choose a format to try a new request." : "Choose a format in Create content to try again"}</small>
+          {outputs.length === 0 && temporary && !(request && !busy) && <><span className="progress-indeterminate" aria-hidden="true"><span /></span><small>Updates live · Usually under 30 seconds</small></>}
           {error && temporary && observationRetrying && <small className="state-warning">Progress or results could not be updated. Reconnecting to check progress.</small>}
           {request && !busy && <small>{selectedSummary}{submissionError ? ` · ${submissionError}` : ""}</small>}
         </div>
@@ -577,14 +651,17 @@ export function GenerationPanel({
         )}
       </div>}
       {request?.controls && <CreationControlsSummary controls={request.controls} selection={request.selection} />}
-      {availability && Object.values(availability.outputs).some(item => item.reason === "requires_reimport") && <p className="quiet-note">New video clips require the original video. <a className="text-link" href="/projects">Import video again</a></p>}
-      {!loaded && outputs.length === 0 && <SavedContentSkeleton />}
+      {availability && outputs.length === 0 && Object.values(availability.outputs).some(item => item.reason === "requires_reimport") && <p className="quiet-note">New video clips require the original video. <a className="text-link" href="/projects">Import video again</a></p>}
+      {!loaded && outputs.length === 0 && !stageOwned && <PageSkeleton kind="project" label="Loading saved content" />}
       <OutputReader
         api={api}
         projectId={project.id}
         outputs={outputs}
         readyBatch={readyBatch}
         viewRequest={viewRequest}
+        generating={generatingFormats}
+        status={!restoringDrafts && !temporary && dismissedFailure === failureKey ? null : pill}
+        onCreate={loaded ? openCreate : undefined}
       />
       {loaded && !outputsKnown && <section className="results-section" aria-labelledby="saved-content-heading">
         <div className="section-heading"><h2 id="saved-content-heading" tabIndex={-1}>Saved content</h2></div>
@@ -593,9 +670,12 @@ export function GenerationPanel({
       {empty && <section className="workspace-empty" aria-labelledby="saved-content-heading">
         <div className="workspace-empty-paper">
           <Sheets compact />
-          <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>No content yet</h2>
-            <p>Turn your video into posts, articles, and more.<br />Choose a format to create your first output.</p></div>
-          <div ref={setEmptyCreateMount} />
+          <div className="workspace-empty-intro"><h2 id="saved-content-heading" tabIndex={-1}>What would you like to create first?</h2>
+            <p>Choose a format to create your first draft</p></div>
+          <div className="flex max-w-[460px] flex-wrap justify-center gap-2">
+            {tabFormats.map(([key]) => <Button key={key} variant="outline" size="sm" className="rounded-full hover:shadow-[var(--elev-1)] md:max-lg:h-11" onClick={() => openCreate(key)}><Icon name={formatMeta[key].icon} />{formatSingularLabel(key)}</Button>)}
+          </div>
+          {availability?.credits && <p className="mt-4 mb-0 font-mono text-mono text-text-subtle">{pluralize(availability.credits.remaining, "credit")} remaining</p>}
         </div>
       </section>}
     </div>

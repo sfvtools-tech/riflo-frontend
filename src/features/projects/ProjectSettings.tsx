@@ -1,69 +1,52 @@
-import { ChevronLeft } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { ApiError, errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../../shared/api/client";
-import { formatDateTime } from "../../shared/lib/format";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { Button, tapArea } from "@/components/ui/button";
+import { errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../../shared/api/client";
+import { formatDate, formatDateTime } from "../../shared/lib/format";
 import { Icon } from "../../shared/ui/Icon";
 import { retentionRefreshDelay } from "./retention";
 import { DeleteProject } from "./DeleteProject";
-import { readProject, sourceLabel, videoDuration, videoSize, type Project } from "./project-response";
+import { sourceLabel, videoDuration, videoSize, type Project } from "./project-response";
 import { readAvailability, type Availability } from "./generation-response";
 
-// Label and value rows shared by the source and storage sections.
-const details = "grid grid-cols-[160px_minmax(0,1fr)] items-center gap-x-6 gap-y-4 text-sm leading-5 tabular-nums";
+// Cards below 1024px; flat sections split by 1px dividers in the desktop inspector.
+const cardClass = "rounded-lg border border-solid border-border-soft bg-paper px-4 py-3.5 lg:rounded-none lg:border-0 lg:border-b lg:bg-transparent lg:px-0 lg:py-5";
+const labelClass = "m-0 font-sans text-body-sm font-medium tracking-normal lg:text-label lg:text-muted-foreground";
 
-export function ProjectSettings({ api, projectId: id }: { api: StudioApi; projectId: string }) {
-  const path = `/v1/projects/${id}`;
-  const [project, setProject] = useState<Project | null>(() => api.snapshot(path, readProject));
-  const [error, setError] = useState("");
-  const [missing, setMissing] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setError("");
-    setMissing(false);
-    api(path, controller.signal).then(readProject).then(value => {
-      if (controller.signal.aborted) return;
-      setProject(value.status === "deleted" ? null : value);
-      setMissing(value.status === "deleted");
-    }).catch(cause => {
-      if (isAbortError(cause, controller.signal)) return;
-      if (isAccessDenied(cause)) setProject(null);
-      if (cause instanceof ApiError && cause.status === 404) setMissing(true);
-      else setError(errorMessage(cause));
-    });
-    return () => controller.abort();
-  }, [api, path, attempt]);
-  return <div className="project-settings-page max-w-3xl">
-    <a className="back-link" href={missing ? "/projects" : `/projects/${id}`}><ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" /><span className="truncate">{missing ? "All projects" : project?.source.name ?? "Project"}</span></a>
-    <header className="mb-6">
-      <h1>Project settings</h1>
-    </header>
-    {missing ? <section role="status"><h2 className="font-sans text-xl font-medium tracking-normal">This project is no longer available</h2><p className="mt-3 text-sm text-muted-foreground">It may have been deleted, or you may not have access to it.</p></section>
-      : error && !project ? <section role="alert"><h2 className="font-sans text-xl font-medium tracking-normal">Could not load project settings</h2><p className="mt-3 mb-4 text-sm text-muted-foreground">{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></section>
-      : !project ? <div role="status" className="py-8 text-sm text-muted-foreground">Loading project settings…</div>
-      : <>
-        {error && <div className="inline-notice mb-6 flex flex-wrap items-center justify-between gap-4" role="alert"><p>{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div>}
-        <section aria-labelledby="project-source-heading">
-          <h2 id="project-source-heading" className="font-sans text-base font-medium tracking-normal">Source video</h2>
-          <dl className={`mt-5 ${details}`}>
-            <dt className="text-muted-foreground">Source</dt><dd className="m-0">{sourceLabel(project.source)}</dd>
-            {project.source.durationSeconds !== null && <><dt className="text-muted-foreground">Duration</dt><dd className="m-0">{videoDuration(project.source.durationSeconds)}</dd></>}
-            {project.source.bytes !== null && <><dt className="text-muted-foreground">File size</dt><dd className="m-0">{videoSize(project.source.bytes)}</dd></>}
-            {project.sourceUrl && <><dt className="text-muted-foreground">Original video</dt><dd className="m-0"><a className="text-link -my-3 inline-flex items-center gap-2 py-3" href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={16} /></a></dd></>}
-          </dl>
-        </section>
-        <section className="mt-8 border-0 border-t border-solid border-border pt-8" aria-labelledby="project-retention-heading">
-          <h2 id="project-retention-heading" className="font-sans text-base font-medium tracking-normal">Storage & availability</h2>
-          <div className="mt-5 space-y-4 text-sm leading-5 text-muted-foreground">
-            <ProjectRetention api={api} id={id} />
-          </div>
-        </section>
-        <section className="mt-8 flex flex-wrap items-center justify-between gap-5 border-0 border-t border-solid border-border pt-8" aria-labelledby="project-delete-heading">
-          <div><h2 id="project-delete-heading" className="font-sans text-base font-medium tracking-normal">Delete project</h2><p className="mt-1 max-w-md text-sm leading-5 text-muted-foreground">Remove this project and its saved content from Riflo. Your original video stays unchanged.</p></div>
-          <DeleteProject api={api} project={project} />
-        </section>
-      </>}
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="flex items-baseline justify-between gap-4 py-1.5 text-label">
+    <dt className="shrink-0 text-text-subtle">{label}</dt>
+    <dd className="m-0 min-w-0 text-right font-medium text-ink tabular-nums [overflow-wrap:anywhere]">{children}</dd>
+  </div>;
+}
+
+/** Source and storage sections of the Details inspector; children (restore callout) sit inside Storage. */
+export function ProjectDetailsCards({ api, project, children }: { api: StudioApi; project: Project; children?: ReactNode }) {
+  const id = useId();
+  return <>
+    <section className={cardClass} aria-labelledby={`${id}-source`}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 id={`${id}-source`} className={labelClass}>Source video</h3>
+        {project.sourceUrl && <a className={`inline-flex items-center gap-1 text-label font-medium text-primary underline decoration-transparent underline-offset-3 transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:decoration-current ${tapArea}`} href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={12} /></a>}
+      </div>
+      <dl className="mt-1.5 mb-0">
+        <Row label="Origin">{sourceLabel(project.source)}</Row>
+        {project.source.durationSeconds !== null && <Row label="Duration"><span className="font-mono text-mono">{videoDuration(project.source.durationSeconds)}</span></Row>}
+        {project.source.bytes !== null && <Row label="File size"><span className="font-mono text-mono">{videoSize(project.source.bytes)}</span></Row>}
+        <Row label="Added">{formatDate(project.createdAt)}</Row>
+      </dl>
+    </section>
+    <section className={cardClass} aria-labelledby={`${id}-retention`}>
+      <h3 id={`${id}-retention`} className={`${labelClass} mb-1`}>Storage & availability</h3>
+      <ProjectRetention api={api} id={project.id} />
+      <div className="mt-2 rounded-md bg-subtle p-3.5 text-label text-muted-foreground empty:hidden [&_.import-retry]:mt-0 [&_.import-retry>div]:justify-self-stretch">{children}</div>
+    </section>
+  </>;
+}
+
+export function DeleteZone({ api, project }: { api: StudioApi; project: Project }) {
+  return <div className="flex flex-col gap-3 border-0 border-t border-solid border-border-soft pt-4">
+    <p className="m-0 text-label text-muted-foreground">Removes this project and its saved drafts from Riflo. Your original video stays untouched in {sourceLabel(project.source)}.</p>
+    <DeleteProject api={api} project={project} className="w-full" />
   </div>;
 }
 
@@ -95,21 +78,17 @@ function ProjectRetention({ api, id }: { api: StudioApi; id: string }) {
     const timer = setTimeout(() => setAttempt(value => value + 1), delay);
     return () => clearTimeout(timer);
   }, [availability, attempt]);
-  if (error && !availability) return <div role="alert"><p>Availability could not be checked. {error}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => setAttempt(value => value + 1)}>Retry availability</Button></div>;
-  if (!availability) return <p role="status">Checking availability…</p>;
+  if (error && !availability) return <div role="alert" className="text-label text-muted-foreground"><p className="m-0">Availability could not be checked. {error}</p><Button variant="outline" size="compact" className="mt-2" onClick={() => setAttempt(value => value + 1)}>Retry availability</Button></div>;
+  if (!availability) return <p role="status" className="m-0 text-label text-muted-foreground">Checking availability</p>;
   const transcriptProcessing = !availability.transcriptAvailable && availability.transcription?.status === "processing";
   const transcriptPending = !availability.transcriptAvailable && availability.sourceAvailable && availability.transcription?.status === "not_started";
-  return <>
-    {error && <div role="alert"><p>Availability could not be checked. {error}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => setAttempt(value => value + 1)}>Retry availability</Button></div>}
-    <dl className={details}>
-      <dt>Stored video</dt>
-      <dd className="m-0 text-foreground">{availability.sourceAvailable ? `Available${availability.sourceExpiresAt ? ` until ${formatDateTime(availability.sourceExpiresAt)}` : ""}` : "Not available"}</dd>
-      <dt>Transcript</dt>
-      <dd className="m-0 text-foreground">{availability.transcriptAvailable
-        ? `Available${availability.transcriptRetentionMode === "while_paid" ? " while your paid access continues" : availability.transcriptExpiresAt ? ` until ${formatDateTime(availability.transcriptExpiresAt)}` : ""}`
-        : transcriptProcessing ? "Preparing…" : transcriptPending ? "Not prepared yet" : "Not available"}</dd>
+  return <div className="flex flex-col gap-2 text-label text-muted-foreground">
+    {error && <div role="alert"><p className="m-0">Availability could not be checked. {error}</p><Button variant="outline" size="compact" className="mt-2" onClick={() => setAttempt(value => value + 1)}>Retry availability</Button></div>}
+    <dl className="m-0">
+      <Row label="Stored video">{availability.sourceAvailable ? availability.sourceExpiresAt ? `Until ${formatDateTime(availability.sourceExpiresAt)}` : "Available" : <span className="text-warning">Expired</span>}</Row>
+      <Row label="Transcript">{availability.transcriptAvailable
+        ? availability.transcriptRetentionMode === "while_paid" ? "While paid" : availability.transcriptExpiresAt ? `Until ${formatDateTime(availability.transcriptExpiresAt)}` : "Available"
+        : transcriptProcessing ? "Preparing" : transcriptPending ? "Not prepared yet" : "Not available"}</Row>
     </dl>
-    {transcriptPending && <p>A transcript is prepared during import for new projects. Older projects prepare it when you first generate eligible content.</p>}
-    {!availability.sourceAvailable && availability.transcriptAvailable && <p>You can still create eligible formats from your transcript. New video clips require importing the original again.</p>}
-  </>;
+  </div>;
 }

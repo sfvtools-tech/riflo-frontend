@@ -1,133 +1,94 @@
-import { Check, ChevronRight, Download, Scan } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { useContentMotion } from "../../shared/ui/motion";
-import { useEffect, useRef, useState } from "react";
-import { errorMessage, isAbortError, type StudioApi } from "../../shared/api/client";
-import { formatDateTime, pluralize } from "../../shared/lib/format";
-import { formatLabel, outputThread, threadPostText, type Batch, type Format, type Output } from "./generation-response";
-import { VideoSafeZones } from "./VideoSafeZones";
+import { Sheet } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import type { StudioApi } from "../../shared/api/client";
+import { formatDate, pluralize, relativeAge } from "../../shared/lib/format";
+import { Icon } from "../../shared/ui/Icon";
+import { DraftCard, FloatingPillExit, FloatingStatusPill, FormatSwitcherTab } from "../../shared/ui/Patterns";
+import { indicatorClass, useActiveIndicator, useContentMotion } from "../../shared/ui/motion";
+import { clipRange, clipSegments, formatSingularLabel, outputThread, type Batch, type Format, type Output } from "./generation-response";
+import { ArticleViewer } from "./viewers/ArticleViewer";
+import { CarouselViewer } from "./viewers/CarouselViewer";
+import { ClipViewer } from "./viewers/ClipViewer";
+import { LinkedInViewer } from "./viewers/LinkedInViewer";
+import { NewsletterViewer } from "./viewers/NewsletterViewer";
+import { XViewer } from "./viewers/XViewer";
+import { firstLine, parseNewsletter, wordCount } from "./viewers/export";
+import { videoDuration } from "./project-response";
+import type { ViewerProps } from "./viewers/shared";
 
-function PrivateAsset({
-  api,
-  asset,
-  index,
-  total,
-  expiresAt,
-}: {
-  api: StudioApi;
-  expiresAt: string;
-  asset: NonNullable<Output["assets"]>[number];
-  index: number;
-  total: number;
-}) {
-  const [url, setUrl] = useState("");
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [showSafeZones, setShowSafeZones] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    let ownedUrl = "";
-    setUrl("");
-    setError("");
-    api
-      .blob(asset.downloadPath, asset.contentType, controller.signal)
-      .then((blob) => {
-        if (controller.signal.aborted) { return; }
-        if (Date.parse(expiresAt) <= Date.now()) {
-          setError("This file has expired and is no longer available.");
-          return;
-        }
-        ownedUrl = URL.createObjectURL(blob);
-        setUrl(ownedUrl);
-      })
-      .catch((cause) => {
-        if (!isAbortError(cause, controller.signal)) setError(errorMessage(cause));
-      });
-    return () => {
-      controller.abort();
-      if (ownedUrl) URL.revokeObjectURL(ownedUrl);
-    };
-  }, [api, asset.downloadPath, asset.contentType, expiresAt, attempt]);
-  const isImage = asset.contentType === "image/png";
-  return (
-    <div className={isImage ? "slide-preview" : "clip-preview"}>
-      {error ? (
-        <div role="alert">
-          <p>{error}</p>
-          <Button variant="outline" size="sm"
-            onClick={() => setAttempt((v) => v + 1)}
-          >
-            Retry
-          </Button>
-        </div>
-      ) : !url ? (
-        <p role="status">Opening private file…</p>
-      ) : (
-        <>
-          {isImage ? (
-            <>
-              <img src={url} alt={`Slide ${index + 1} of ${total}`} />
-              <Button asChild variant="outline" size="sm"><a
-                href={url}
-                download={`${asset.id}.png`}
-              >
-                Download PNG <Download size={16} strokeWidth={1.5} aria-hidden="true" />
-              </a></Button>
-            </>
-          ) : (
-            <>
-              <div className="clip-frame">
-                <video src={url} controls preload="metadata" playsInline aria-label="Short video preview" />
-                {showSafeZones && <VideoSafeZones />}
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button asChild variant="outline" size="sm"><a
-                  href={url}
-                  download={`${asset.id}.mp4`}
-                >
-                  Download MP4 <Download size={16} strokeWidth={1.5} aria-hidden="true" />
-                </a></Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-pressed={showSafeZones}
-                  className={showSafeZones ? "border-primary bg-accent/60 text-foreground" : undefined}
-                  onClick={() => setShowSafeZones(value => !value)}
-                >
-                  <Scan size={16} strokeWidth={1.5} aria-hidden="true" />
-                  {showSafeZones ? "Hide safe zones" : "Show safe zones"}
-                </Button>
-              </div>
-            </>
-          )}
-        </>
-      )}
-    </div>
-  );
+// Figma H1c order and short tab names.
+export const tabFormats: readonly [Format, string][] = [
+  ["linkedin_posts", "LinkedIn"], ["x_posts", "X"], ["blogs", "Article"],
+  ["newsletters", "Newsletter"], ["carousels", "Carousel"], ["short_videos", "Clip"],
+];
+const tabLabel = (format: Format) => tabFormats.find(([key]) => key === format)![1];
+export const newLabel = (format: Format) => ({
+  linkedin_posts: "New LinkedIn post", x_posts: "New X post", blogs: "New article",
+  newsletters: "New newsletter", carousels: "New carousel", short_videos: "New clip",
+})[format];
+const viewers: Record<Format, (props: ViewerProps) => ReactNode> = {
+  linkedin_posts: LinkedInViewer, x_posts: XViewer, blogs: ArticleViewer,
+  newsletters: NewsletterViewer, carousels: CarouselViewer, short_videos: ClipViewer,
+};
+
+const outputLabel = (item: Output) => outputThread(item) ? "X thread" : formatSingularLabel(item.feature);
+function draftTitle(item: Output, index: number) {
+  const text = item.feature === "newsletters" ? parseNewsletter(item.text).subject ?? firstLine(parseNewsletter(item.text).body) : firstLine(item.text);
+  return text || `${outputLabel(item)} ${index + 1}`;
 }
+function clipSeconds(data: Output["data"]) {
+  const total = clipSegments(data).reduce((sum, range) => sum + (range.endSeconds - range.startSeconds), 0);
+  return total > 0 ? total : null;
+}
+function draftKind(item: Output) {
+  const thread = outputThread(item);
+  if (thread) return `Thread · ${pluralize(thread.posts.length, "post")}`;
+  if (item.feature === "x_posts") return "Single post";
+  if (item.feature === "carousels") return pluralize(item.assets?.length ?? 0, "slide");
+  if (item.feature === "short_videos") { const seconds = clipSeconds(item.data); return [clipRange(item.data), seconds && videoDuration(seconds)].filter(Boolean).join(" · ") || "Short clip"; }
+  if (item.feature === "blogs") return `${Math.max(1, Math.round(wordCount(item.text) / 200))} min read`;
+  return pluralize(wordCount(item.text), "word");
+}
+function draftMeta(item: Output) {
+  const meta = [draftKind(item), item.createdAt && relativeAge(item.createdAt)].filter(Boolean).join(" · ");
+  // Focus leads and truncates so kind and age stay visible.
+  return item.focus ? <><span className="min-w-0 truncate" title={item.focus}>{item.focus}</span><span className="shrink-0 tabular-nums">· {meta}</span></> : <span className="truncate tabular-nums">{meta}</span>;
+}
+
 export function OutputReader({
   outputs,
   api,
   projectId,
   readyBatch,
   viewRequest,
+  generating = [],
+  status,
+  onCreate,
 }: {
   outputs: Output[];
   api: StudioApi;
   projectId: string;
   readyBatch?: Batch | null;
   viewRequest?: { feature: Format; sequence: number } | null;
+  /** Formats with a pending slot in the active batch. */
+  generating?: readonly Format[];
+  /** Generation pill owned by the panel; stacked with the ready pill. */
+  status?: ReactNode;
+  onCreate?: (format: Format) => void;
 }) {
   const [viewedReadyIds, setViewedReadyIds] = useState<string[]>([]);
   const [selected, setSelected] = useState(() => outputs[0]?.id ?? "");
+  const [pendingTab, setPendingTab] = useState<Format | null>(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   useEffect(() => {
     setSelected(current => outputs.some(output => output.id === current) ? current : outputs[0]?.id ?? "");
   }, [outputs]);
-  const [notice, setNotice] = useState<{ message: string; tone: "success" | "error" } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const output = outputs.find((o) => o.id === selected) ?? outputs[0];
-  const motion = useContentMotion(selected);
+  const output = outputs.find(o => o.id === selected) ?? outputs[0];
+  const motion = useContentMotion(pendingTab ? `pending-${pendingTab}` : selected);
+  const draftMotion = useContentMotion<HTMLDivElement>(pendingTab ?? output?.feature ?? "");
+  const tabRow = useActiveIndicator<HTMLDivElement>(`${pendingTab ?? output?.feature}:${outputs.length}:${generating.join()}`);
   const focusRequested = useRef(false);
   useEffect(() => {
     if (focusRequested.current) {
@@ -135,8 +96,13 @@ export function OutputReader({
       focusRequested.current = false;
     }
   }, [selected, motion]);
+  function choose(id: string) {
+    setPendingTab(null);
+    setDraftsOpen(false);
+    if (id !== selected) setSelected(id);
+  }
   function focusOutput(id: string) {
-    setNotice(null);
+    setPendingTab(null);
     if (id === selected) motion.current?.focus();
     else { focusRequested.current = true; setSelected(id); }
   }
@@ -150,186 +116,82 @@ export function OutputReader({
   }, [viewRequest]);
   const readyOutputs = readyBatch?.slots.filter(slot => slot.status === "ready")
     .flatMap(slot => outputs.filter(output => output.id === slot.id && !viewedReadyIds.includes(output.id))) ?? [];
-  const downloadOperation = useRef<AbortController | null>(null);
-  const downloadTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const copyVersion = useRef(0);
-  useEffect(
-    () => () => {
-      downloadOperation.current?.abort();
-      downloadOperation.current = null;
-    },
-    [api, output?.id, output?.expiresAt],
-  );
-  useEffect(
-    () => () => {
-      copyVersion.current++;
-      clearTimeout(copyTimer.current);
-      downloadTimers.current.forEach((timer, url) => {
-        clearTimeout(timer);
-        URL.revokeObjectURL(url);
-      });
-      downloadTimers.current.clear();
-    },
-    [],
-  );
-  useEffect(() => { copyVersion.current++; clearTimeout(copyTimer.current); setBusy(false); setNotice(null); }, [api, output?.id, output?.expiresAt]);
   if (!output) return null;
-  const thread = outputThread(output);
-  const outputLabel = (item: Output) => outputThread(item) ? "X thread" : formatLabel(item.feature);
-  async function copy(text: string) {
-    const version = ++copyVersion.current;
-    clearTimeout(copyTimer.current);
-    setNotice(null);
-    try {
-      await navigator.clipboard.writeText(text);
-      if (copyVersion.current !== version) return;
-      setNotice({ message: "Copied", tone: "success" });
-      copyTimer.current = setTimeout(() => {
-        setNotice(current => current?.tone === "success" ? null : current);
-      }, 2000);
-    } catch {
-      if (copyVersion.current !== version) return;
-      setNotice({ message: "Copy was unavailable. Select the text to copy it.", tone: "error" });
-    }
-  }
-  async function download() {
-    if (downloadOperation.current || !output || Date.parse(output.expiresAt) <= Date.now()) { return; }
-    const controller = new AbortController();
-    downloadOperation.current = controller;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const blob = await api.blob(
-        `/v1/projects/${projectId}/outputs/${output.id}/download`,
-        "text/plain",
-        controller.signal,
-      );
-      if (controller.signal.aborted || Date.parse(output.expiresAt) <= Date.now()) { return; }
-      const url = URL.createObjectURL(blob),
-        a = document.createElement("a");
-      a.href = url;
-      a.download = `${output.feature}.txt`;
-      a.click();
-      const timer = setTimeout(() => {
-        URL.revokeObjectURL(url);
-        downloadTimers.current.delete(url);
-      }, 1000);
-      downloadTimers.current.set(url, timer);
-    } catch (cause) {
-      if (!isAbortError(cause, controller.signal)) setNotice({ message: errorMessage(cause), tone: "error" });
-    } finally {
-      if (downloadOperation.current === controller) {
-        downloadOperation.current = null;
-        if (!controller.signal.aborted) setBusy(false);
-      }
-    }
-  }
+  const activeFormat = pendingTab ?? output.feature;
+  const tabs = tabFormats.filter(([key]) => outputs.some(item => item.feature === key) || generating.includes(key));
+  const drafts = outputs.filter(item => item.feature === activeFormat);
+  const draftIndex = drafts.findIndex(item => item.id === output.id);
+  const isGenerating = generating.includes(activeFormat);
+  const shown = pendingTab ? null : output;
+  const Viewer = shown ? viewers[shown.feature] : null;
+  const firstReady = readyOutputs[0];
+  const partial = readyBatch?.status === "partial" ? { total: readyBatch.slots.length, ready: readyBatch.slots.filter(slot => slot.status === "ready").length } : null;
+  const draftList = <>
+    {isGenerating && <DraftCard state="generating" title={newLabel(activeFormat)} meta="Generating" />}
+    {drafts.map((item, index) => (
+      <DraftCard key={item.id} state={!pendingTab && item.id === output.id ? "selected" : "default"} title={draftTitle(item, index)} meta={draftMeta(item)} onClick={() => choose(item.id)} />
+    ))}
+    {onCreate && <Button variant="outline" size="compact" className="mt-2 h-10 w-full border-dashed bg-transparent text-muted-foreground max-lg:border-solid max-lg:bg-surface max-lg:text-ink max-md:h-11 md:max-lg:h-9" onClick={() => { setDraftsOpen(false); onCreate(activeFormat); }}>
+      <Icon name="plus" />{newLabel(activeFormat)}
+    </Button>}
+  </>;
   return (
-    <section className="results-section" aria-label="Generated content">
-      {readyOutputs.length > 0 && <div className="generation-status generation-ready" role="status" aria-live="polite">
-        <p className="flex items-center gap-2"><Check className="generation-ready-check shrink-0" size={16} strokeWidth={1.5} aria-hidden="true" />{readyBatch?.status === "partial" ? "Some new content is ready. Some outputs could not finish." : "New content ready"}</p>
-        <div className="generation-ready-actions">{readyOutputs.map((item, index) => {
-          const label = outputLabel(item);
-          const labelCount = readyOutputs.filter(other => outputLabel(other) === label).length;
-          const labelIndex = readyOutputs.slice(0, index + 1).filter(other => outputLabel(other) === label).length;
-          return <Button variant="outline" size="sm" key={item.id} onClick={() => {
-            setViewedReadyIds(current => [...current, item.id]);
-            focusOutput(item.id);
-          }}>View new {label}{labelCount > 1 ? ` ${labelIndex}` : ""}<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></Button>;
-        })}</div>
-      </div>}
-      <div className="section-heading">
-        <div>
-          <h2 id="saved-content-heading" tabIndex={-1}>Saved content</h2>
-        </div>
-
-      </div>
-      <div className="reading-room">
-        <nav className="output-index" aria-label="Choose generated output">
-          <span className="sr-only">Choose output</span>
-          {outputs.map((item, i) => (
-            <Button variant="ghost" size="sm"
-              key={item.id}
-              className="shrink-0 py-0 text-muted-foreground shadow-none aria-pressed:border-border aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:hover:bg-background"
-              aria-pressed={output.id === item.id}
+    <section className="output-workspace flex min-w-0 flex-1 flex-col" aria-label="Generated content">
+      <h2 id="saved-content-heading" tabIndex={-1} className="sr-only">Saved content</h2>
+      <div className="flex items-center gap-4 border-0 border-b border-solid border-border-soft px-6 max-md:px-3 lg:border-b-0 lg:px-7 lg:pt-4">
+        <div ref={tabRow} role="tablist" aria-label="Formats" className="relative -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] lg:mb-0 lg:flex-none lg:gap-0.5 lg:rounded-md lg:bg-subtle lg:p-1">
+          <span aria-hidden="true" data-indicator className={cn(indicatorClass, "max-lg:after:absolute max-lg:after:inset-x-3.5 max-lg:after:bottom-0 max-lg:after:h-0.5 max-lg:after:rounded-full max-lg:after:bg-ink max-lg:after:content-[''] lg:rounded-sm lg:bg-surface lg:shadow-[var(--elev-1)]")} />
+          {tabs.map(([key, label]) => (
+            <FormatSwitcherTab key={key} label={label} count={outputs.filter(item => item.feature === key).length} active={key === activeFormat}
               onClick={() => {
-                if (item.id !== output.id) setSelected(item.id);
-                setNotice(null);
-              }}
-            >
-              {outputLabel(item)}
-              <span className="tabular-nums">{outputs.slice(0, i + 1).filter(other => outputLabel(other) === outputLabel(item)).length}</span>
-            </Button>
+                const first = outputs.find(item => item.feature === key);
+                if (first) choose(first.id);
+                else setPendingTab(key);
+              }} />
           ))}
+        </div>
+        <span className="hidden shrink-0 text-label text-text-subtle md:max-lg:inline">
+          {output.retentionMode === "while_paid" ? "Saved while paid" : `Saved until ${formatDate(output.expiresAt)}`}
+        </span>
+      </div>
+      <div className="flex min-h-0 flex-1 gap-4 p-4 max-md:flex-col max-md:gap-3 md:max-lg:gap-0 md:max-lg:p-0 lg:gap-6 lg:px-7 lg:py-5">
+        <nav aria-label={`${tabLabel(activeFormat)} drafts`} className="flex w-[240px] shrink-0 flex-col gap-1 max-md:hidden md:max-lg:border-0 md:max-lg:border-r md:max-lg:border-solid md:max-lg:border-border-soft md:max-lg:bg-rail md:max-lg:p-3.5 lg:w-[272px]">
+          <p className="m-0 flex items-baseline justify-between px-1 pb-1.5 text-label text-muted-foreground">
+            <span>{tabLabel(activeFormat)} drafts · {drafts.length}</span>
+            <span className="text-text-subtle lg:hidden">Newest</span>
+          </p>
+          <div ref={draftMotion} className="flex flex-col gap-1">{draftList}</div>
         </nav>
-        <article ref={motion} className={`output-paper ${output.assets?.length ? "output-paper-media" : "output-paper-text"}`} key={output.id} tabIndex={-1} aria-label={`${outputLabel(output)} output`}>
-          <header className="output-toolbar">
-            <p className="eyebrow output-format-label min-w-0 truncate">{outputLabel(output)}</p>
-            <p className={notice?.tone === "success" ? "state-success m-0 shrink-0 text-xs" : "sr-only"} role="status">{notice?.tone === "success" ? notice.message : ""}</p>
-            {!output.assets?.length && (
-              <div className="output-actions">
-                <Button variant="ghost" size="sm"
-                  className="text-muted-foreground"
-                  onClick={() => void copy(output.text)}
-                >
-                  {thread ? "Copy thread" : "Copy text"}
-                </Button>
-                <Button variant="ghost" size="sm"
-                  disabled={busy}
-                  className="text-muted-foreground"
-                  onClick={() => void download()}
-                >
-                  {busy ? "Downloading…" : "Download TXT"}
-                </Button>
-              </div>
-            )}
-          </header>
-          {!output.assets?.length ? (
-            thread ? <div className="output-copy">
-              <ol className="m-0 grid list-none gap-6 p-0" aria-label="Thread posts">
-                {thread.posts.map((_, index) => {
-                  const text = threadPostText(thread, index);
-                  return <li key={index} className="border-b border-border pb-6 last:border-0 last:pb-0">
-                    <div className="mb-3 flex items-center justify-between gap-3 whitespace-normal">
-                      <span className="text-xs tabular-nums text-muted-foreground">Post {index + 1} of {thread.posts.length}</span>
-                      <Button variant="ghost" size="sm" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text)}>
-                        Copy post
-                      </Button>
-                    </div>
-                    <p className="whitespace-pre-wrap">{text}</p>
-                  </li>;
-                })}
-              </ol>
-            </div> : <div className="output-copy">{output.text}</div>
-          ) : (
-            <div
-              className={
-                output.feature === "carousels" ? "slide-strip" : "clip-stage"
-              }
-            >
-              {output.assets.map((asset, index) => (
-                <PrivateAsset
-                  key={asset.id}
-                  api={api}
-                  asset={asset}
-                  index={index}
-                  total={output.assets!.length}
-                  expiresAt={output.expiresAt}
-                />
-              ))}
+        <div className="flex gap-2 md:hidden">
+          <Button variant="outline" className="h-11 min-w-0 flex-1 justify-between gap-2 px-3 text-ui" aria-haspopup="dialog" onClick={() => setDraftsOpen(true)}>
+            <span className="truncate">{pendingTab ? `Generating ${tabLabel(activeFormat)}` : draftTitle(output, draftIndex)}</span>
+            <span className="flex shrink-0 items-center gap-1 font-mono text-mono text-text-subtle">{Math.max(1, draftIndex + 1)} of {Math.max(1, drafts.length)}<Icon name="chevron-down" size={14} className={cn("transition-transform duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none", draftsOpen && "rotate-180")} /></span>
+          </Button>
+          {onCreate && <Button variant="outline" size="icon" className="size-11" aria-label={newLabel(activeFormat)} onClick={() => onCreate(activeFormat)}><Icon name="plus" /></Button>}
+        </div>
+        <article ref={motion} tabIndex={-1} aria-label={shown ? `${outputLabel(shown)} output` : `${tabLabel(activeFormat)} generating`}
+          className={cn("min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring md:rounded-xl md:border md:border-solid md:border-border-soft md:bg-paper", "md:min-h-[560px] md:max-lg:rounded-none md:max-lg:border-0 md:max-lg:bg-transparent")}>
+          {shown && Viewer ? <Viewer key={shown.id} api={api} projectId={projectId} output={shown} /> : (
+            <div className="grid min-h-[320px] place-content-center gap-2 text-center text-ui text-muted-foreground" role="status">
+              <Icon name="loader" size={20} className="mx-auto animate-spin text-primary motion-reduce:animate-none" />
+              Generating {tabLabel(activeFormat)}. It appears here when ready.
             </div>
           )}
-          {notice?.tone === "error" && <p className="state-error" role="alert">{notice.message}</p>}
-          <p className="retention-note">
-            {thread && <span className="block tabular-nums">
-              {pluralize(output.deliveredPosts ?? 0, "post")} · {pluralize(output.credits ?? 0, "credit")}
-              {(output.deliveredPosts ?? 0) < (output.requestedMaxPosts ?? 0) && ` · up to ${output.requestedMaxPosts} requested`}
-            </span>}
-            {output.retentionMode === "while_paid" ? "Available while your paid access continues." : `Available until ${formatDateTime(output.expiresAt)}.`}{" "}
-            Review the content before sharing it.
-          </p>
         </article>
+      </div>
+      <Sheet variant="bottom" open={draftsOpen} onClose={() => setDraftsOpen(false)} label={`${tabLabel(activeFormat)} drafts`}>
+        <div className="flex items-baseline justify-between px-5 pt-3 pb-2">
+          <h3 className="m-0 font-sans text-heading-md font-semibold tracking-normal">{tabLabel(activeFormat)} drafts</h3>
+          <span className="font-mono text-mono text-text-subtle">{pluralize(drafts.length, "draft")}</span>
+        </div>
+        <div className="flex flex-col gap-1 overflow-y-auto px-4 pb-6">{draftList}</div>
+      </Sheet>
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-4 [&>*]:pointer-events-auto">
+        <FloatingPillExit>{status}</FloatingPillExit>
+        <FloatingPillExit>{firstReady && <FloatingStatusPill status={partial ? "warning" : "ready"}
+          label={partial ? `${partial.ready} of ${partial.total} ready · ${partial.total - partial.ready} couldn't finish` : `New ${outputLabel(firstReady).replace(/^(?!LinkedIn|X)./, letter => letter.toLowerCase())} ready`}
+          actions={[{ label: "View", arrow: true, onClick: () => { setViewedReadyIds(current => [...current, firstReady.id]); focusOutput(firstReady.id); } }]}
+          onDismiss={() => setViewedReadyIds(current => [...current, ...readyOutputs.map(item => item.id)])} />}</FloatingPillExit>
       </div>
     </section>
   );

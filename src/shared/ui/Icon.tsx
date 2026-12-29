@@ -1,55 +1,159 @@
 import {
-  BarChart3,
+  ArrowLeft,
+  ArrowRight,
   Briefcase,
+  ChartNoAxesColumn,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  CircleAlert,
+  CloudAlert,
+  CloudOff,
+  Clapperboard,
+  CircleCheck,
+  Clock,
+  Copy,
+  Download,
+  Ellipsis,
   ExternalLink,
+  Eye,
+  Feather,
+  FileQuestionMark,
   FileText,
+  Film,
   Folder,
+  Globe,
+  HardDrive,
   Layers,
   Link2,
+  LoaderCircle,
+  LogOut,
   Mail,
+  Maximize2,
+  Menu,
   MessageSquare,
+  Monitor,
+  Moon,
+  Palette,
+  PanelLeft,
+  Pause,
   Play,
   Plus,
+  RotateCw,
+  Search,
+  SearchX,
+  FolderCheck,
+  Settings,
   SlidersHorizontal,
+  Sparkles,
+  Sun,
+  Trash2,
+  TriangleAlert,
+  TvMinimalPlay,
+  UserX,
   Video,
   X,
+  ThumbsUp,
+  Repeat2,
+  Send,
+  Heart,
+  MessageCircle,
+  Share,
+  Volume2,
+  Minimize2,
+  Grid2x2,
+  Columns2,
+  Scan,
+  PanelRight,
+  createLucideIcon,
   type LucideIcon,
 } from "lucide-react";
 
-export type IconName =
-  | "message"
-  | "briefcase"
-  | "article"
-  | "mail"
-  | "slides"
-  | "video"
-  | "external"
-  | "settings"
-  | "projects"
-  | "usage"
-  | "link"
-  | "play"
-  | "plus"
-  | "close";
+// Lucide has no brand glyphs: a monochrome Google Drive outline on the same 24px grid and stroke.
+const Drive = createLucideIcon("drive", [
+  ["path", { d: "M12 10 6 20l-3-5 6-10z", key: "left" }],
+  ["path", { d: "M9 15h12l-3 5H6", key: "bottom" }],
+  ["path", { d: "m15 15-6-10h6l6 10z", key: "right" }],
+]);
 
-const icons: Record<IconName, LucideIcon> = {
+// Locked Figma icon set (02 Core Controls) plus the format glyphs.
+const icons = {
   message: MessageSquare,
   briefcase: Briefcase,
   article: FileText,
   mail: Mail,
   slides: Layers,
   video: Video,
-  external: ExternalLink,
-  settings: SlidersHorizontal,
-  projects: Folder,
-  usage: BarChart3,
-  link: Link2,
-  play: Play,
+  feather: Feather,
   plus: Plus,
   close: X,
-};
+  menu: Menu,
+  projects: Folder,
+  globe: Globe,
+  usage: ChartNoAxesColumn,
+  link: Link2,
+  palette: Palette,
+  settings: Settings,
+  "chevron-left": ChevronLeft,
+  "chevron-right": ChevronRight,
+  "chevron-down": ChevronDown,
+  "chevron-up": ChevronUp,
+  "arrow-left": ArrowLeft,
+  "arrow-right": ArrowRight,
+  check: Check,
+  "circle-check": CircleCheck,
+  "circle-alert": CircleAlert,
+  "cloud-alert": CloudAlert,
+  "cloud-off": CloudOff,
+  "file-question": FileQuestionMark,
+  "user-x": UserX,
+  clapperboard: Clapperboard,
+  "triangle-alert": TriangleAlert,
+  clock: Clock,
+  copy: Copy,
+  download: Download,
+  trash: Trash2,
+  "rotate-cw": RotateCw,
+  "panel-left": PanelLeft,
+  search: Search,
+  "search-x": SearchX,
+  "folder-check": FolderCheck,
+  sliders: SlidersHorizontal,
+  ellipsis: Ellipsis,
+  eye: Eye,
+  play: Play,
+  pause: Pause,
+  maximize: Maximize2,
+  "hard-drive": HardDrive,
+  drive: Drive,
+  film: Film,
+  youtube: TvMinimalPlay,
+  sparkles: Sparkles,
+  "log-out": LogOut,
+  external: ExternalLink,
+  sun: Sun,
+  moon: Moon,
+  monitor: Monitor,
+  loader: LoaderCircle,
+  "thumbs-up": ThumbsUp,
+  repeat: Repeat2,
+  send: Send,
+  heart: Heart,
+  "message-circle": MessageCircle,
+  share: Share,
+  volume: Volume2,
+  minimize: Minimize2,
+  grid: Grid2x2,
+  columns: Columns2,
+  scan: Scan,
+  "panel-right": PanelRight,
+} satisfies Record<string, LucideIcon>;
 
-export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+export type IconName = keyof typeof icons;
+
+export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   const Glyph = icons[name];
-  return <Glyph size={size} strokeWidth={1.5} aria-hidden="true" />;
+  return <Glyph size={size} strokeWidth={1.5} className={className} aria-hidden="true" />;
 }

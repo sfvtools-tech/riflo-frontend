@@ -1,6 +1,10 @@
-import { Button } from "@/components/ui/button";
+import { Button, tapArea } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Icon } from "../shared/ui/Icon";
 import { useReadyMotion } from "../shared/ui/motion";
 import { PageSkeleton } from "../shared/ui/PageSkeleton";
+import { AccessBanner, LoadErrorState, PageHeader } from "../shared/ui/Patterns";
+import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { useEffect, useState } from "react";
 import { errorMessage, isAbortError, isAccessDenied, type StudioApi } from "../shared/api/client";
 import {
@@ -16,21 +20,10 @@ import { retentionRefreshDelay } from "../features/projects/retention";
 import { UsagePage } from "../features/account/UsagePage";
 import { accessMessage } from "../features/account/access-message";
 
-export type WorkspaceRoute = "projects" | "usage" | "connections" | "missing";
+export type WorkspaceRoute = "projects" | "usage" | "connections";
 
-export function Workspace({ route, api }: { route: WorkspaceRoute; api: StudioApi }) {
-  if (route === "missing") {
-    return (
-      <section className="empty-panel">
-        <h1>Page not found</h1>
-        <Button asChild><a href="/projects">Back to projects</a></Button>
-      </section>
-    );
-  }
-  return <AccountWorkspace route={route} api={api} />;
-}
-
-function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "missing">; api: StudioApi }) {
+/** Account-backed pages. A failed account read hands off to the standalone error page via onAccountError. */
+export function Workspace({ route, api, onAccountError }: { route: WorkspaceRoute; api: StudioApi; onAccountError: () => void }) {
   const usesDrive = route === "projects" || route === "connections";
   const [capabilities, setCapabilities] = useState<Capabilities | null>(() => api.snapshot("/v1/capabilities", readCapabilities));
   const [connection, setConnection] = useState<Connection | null>(() => api.snapshot("/v1/drive/connection", readConnection));
@@ -106,33 +99,20 @@ function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "miss
   const motion = useReadyMotion(route === "projects" || capabilities !== null);
   const connectionMotion = useReadyMotion(connection !== null);
   const access = capabilities && accessMessage(capabilities.subscription, capabilities.lifecycle, capabilities.intake);
-  if (error && !capabilities && route !== "projects") {
-    return (
-      <section className="empty-panel" role="alert">
-        <h1>Riflo could not load your account</h1>
-        <p>{error}</p>
-        <Button onClick={() => setRefresh(value => value + 1)}>Try again</Button>
-      </section>
-    );
-  }
+  const accountFailed = !!error && !capabilities && route !== "projects";
+  useEffect(() => { if (accountFailed) onAccountError(); }, [accountFailed]);
   if (!capabilities && route !== "projects") {
     return <PageSkeleton kind={route} />;
   }
   return (
     <div ref={motion}>
-      {error && <div className="inline-notice mb-6 flex flex-wrap items-center justify-between gap-4" role="alert"><p>{error} New work is paused until account access can be checked.</p><Button variant="outline" onClick={() => setRefresh(value => value + 1)}>Try again</Button></div>}
-      {usesDrive && connectionError && !(route === "projects" && driveRecoveryVisible) && (
-        <div className="drive-status-notice" role="alert">
-          <p>We could not check Google Drive. Drive actions are paused; your other work is available.</p>
-          <Button variant="outline" onClick={() => setConnectionRefresh(value => value + 1)}>Try again</Button>
-        </div>
+      {error && <InlineNoticeBanner tone="danger" className="mb-6" action={<Button variant="outline" size="compact" onClick={() => setRefresh(value => value + 1)}>Try again</Button>}>{error} New work is paused until account access can be checked.</InlineNoticeBanner>}
+      {usesDrive && connectionError && !(route === "projects" && driveRecoveryVisible) && !(route === "connections" && !connection) && (
+        <InlineNoticeBanner tone="danger" className="mb-6" action={<Button variant="outline" size="compact" onClick={() => setConnectionRefresh(value => value + 1)}>Try again</Button>}>
+          We could not check Google Drive. Drive actions are paused; your other work is available.
+        </InlineNoticeBanner>
       )}
-      {access && route !== "usage" && (
-        <div className="generation-access-notice" role="status">
-          <div><strong>{access.title}</strong><p>{access.detail}</p></div>
-          <Button variant="outline" asChild><a href="/usage">View access details</a></Button>
-        </div>
-      )}
+      {access && route !== "usage" && <AccessBanner className="mb-6">{access.banner}</AccessBanner>}
       <div ref={route === "connections" ? connectionMotion : undefined}>
       {route === "connections" && capabilities ? (
         connection ? (
@@ -142,11 +122,11 @@ function AccountWorkspace({ route, api }: { route: Exclude<WorkspaceRoute, "miss
             active={intakeAvailable(capabilities)}
             checking={(checkingAccess && !error) || (checkingConnection && !connectionError)}
             unverified={!!error || !!connectionError}
-            statusFailed={!!connectionError}
             onChange={() => setConnectionRefresh((value) => value + 1)}
           />
         ) : connectionError ? (
-          <><div className="page-heading"><div><h1>Connections</h1><p>Where Riflo imports your videos from</p></div></div><section className="border-0 border-t border-solid border-border py-8"><h2>Google Drive</h2><p className="mt-2 text-sm">Connection status unavailable</p><p className="mt-4 text-sm text-muted-foreground">Try again above to manage Google Drive.</p></section></>
+          <div className="connections-page w-full max-w-[760px]"><PageHeader title="Connections" titleClassName="max-md:text-heading-lg" className="max-md:mb-4 md:mb-7" /><LoadErrorState inline icon="cloud-off" title="Couldn't load your connections" detail="Your projects and accounts are safe. Try again in a moment."
+            actions={<Button variant="outline" className={cn("h-11 w-auto px-[18px] md:h-9 md:px-4 md:text-ui", tapArea)} onClick={() => setConnectionRefresh(value => value + 1)}><Icon name="rotate-cw" className="size-3.5" />Try again</Button>} /></div>
         ) : (
           <PageSkeleton kind="connections" />
         )

@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
+import { tapArea } from "@/components/ui/button";
+import { Icon } from "./Icon";
+import { settingsPanelClass } from "./Patterns";
+import { indicatorClass, useActiveIndicator } from "./motion";
 
 const storageKey = "riflo:appearance";
 const preferences = ["system", "light", "dark"] as const;
@@ -51,19 +56,31 @@ export function useAppearanceTheme() {
   }, []);
 }
 
+const icons = { system: "monitor", light: "sun", dark: "moon" } as const;
+
+// Native radios keep arrow-key selection; the labels wear the SegmentedControl look.
 export function Appearance() {
   const [preference, setPreference] = useState<Preference>(() => (document.documentElement.dataset.appearance as Preference) || "system");
+  const track = useActiveIndicator<HTMLDivElement>(preference);
   const choose = (value: Preference) => {
     try { localStorage.setItem(storageKey, value); } catch { /* Keep working without storage. */ }
     document.documentElement.dataset.appearance = value;
     window.dispatchEvent(new Event(storageKey));
     setPreference(value);
   };
-  return <fieldset className="appearance-options m-0 min-w-0 border-0 p-0" aria-describedby="appearance-description">
-    <legend className="p-0 text-base font-medium">Appearance</legend>
-    <p id="appearance-description" className="mt-1 mb-5 text-sm leading-5 text-muted-foreground">Choose how Riflo looks on this device</p>
-    <div className="appearance-segments box-border flex max-w-90 gap-1 rounded-[10px] border border-solid border-border bg-[var(--rail)] p-1">{preferences.map(value =>
-      <label key={value} className="relative min-w-0 flex-1 cursor-pointer"><input className="peer sr-only" type="radio" name="appearance" value={value} checked={preference === value} onChange={() => choose(value)} /><span className="grid min-h-11 place-items-center rounded-[6px] text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground peer-checked:bg-background peer-checked:font-medium peer-checked:text-foreground peer-checked:shadow-[0_1px_3px_var(--shadow-color)] peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring motion-reduce:transition-none forced-colors:peer-focus-visible:outline-[Highlight]">{value[0].toUpperCase() + value.slice(1)}</span></label>
+  // Mobile: "Appearance" with a right-aligned "This device", full-width control below. Desktop: stacked copy, control right.
+  return <section className={cn(settingsPanelClass, "flex flex-wrap items-center justify-between gap-4 max-md:gap-3 md:rounded-md")} aria-labelledby="appearance-heading">
+    <div className="min-w-0 max-md:flex max-md:w-full max-md:items-center max-md:justify-between max-md:gap-3">
+      <h2 id="appearance-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">Appearance</h2>
+      <p id="appearance-description" className="mt-0.5 mb-0 text-ui text-muted-foreground max-md:mt-0 max-md:text-caption max-md:font-medium max-md:text-text-subtle"><span className="md:hidden">This device</span><span className="max-md:hidden">Applies to this device</span></p>
+    </div>
+    <div ref={track} role="radiogroup" aria-labelledby="appearance-heading" aria-describedby="appearance-description" className="relative inline-flex h-[42px] items-stretch gap-1 rounded-md bg-subtle p-1 max-md:w-full">
+      <span aria-hidden="true" data-indicator className={cn(indicatorClass, "box-border rounded-sm border border-solid border-border-soft bg-surface")} />
+      {preferences.map(value =>
+      <label key={value} className={cn(tapArea, "group min-w-0 cursor-pointer max-md:flex-1")}>
+        <input className="peer sr-only" type="radio" name="appearance" value={value} checked={preference === value} onChange={() => choose(value)} />
+        <span className="flex h-full items-center justify-center gap-1.5 rounded-sm border border-solid border-transparent px-3 text-ui font-medium whitespace-nowrap text-muted-foreground transition-[color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:group-active:scale-[0.98] max-md:font-normal max-md:peer-checked:font-medium md:pr-3.5 md:pl-[13px] group-hover:text-ink peer-checked:text-ink peer-focus-visible:ring-2 peer-focus-visible:ring-ring forced-colors:peer-focus-visible:outline-2 forced-colors:peer-focus-visible:outline-solid forced-colors:peer-focus-visible:outline-[Highlight]"><Icon name={icons[value]} size={14} />{value[0].toUpperCase() + value.slice(1)}</span>
+      </label>
     )}</div>
-  </fieldset>;
+  </section>;
 }

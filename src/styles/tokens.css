@@ -2,30 +2,46 @@
   /* Warm paper neutrals: low chroma, so blue and copper stay the only colours. */
   --paper: #f8f6f2;
   --surface: #ffffff;
+  --surface-hover: #faf8f5;
   --rail: #f1eee8;
+  --rail-hover: #eae5dc;
   --rail-selected: #e8e4dc;
-  --rail-border: #e3ded5;
+  --rail-border: #e8e4dc;
   --subtle: #efebe4;
+  --subtle-hover: #e8e4dc;
+  --primary-tint: #edf5f7;
+  --bg-disabled: #efebe4;
   --selected: #e4dfd6;
   --ink: #1f1c18;
   --muted: #5f5a52;
+  --text-subtle: #857f76;
+  --text-disabled: #bdb7ad;
   --border: #ddd8cf;
+  --border-soft: #eae5dc;
+  --border-hover: #cec8be;
+  --border-focus: var(--kingfisher-blue);
   --control-border: #8a8378;
   --media: #1c1a17;
+  /* Poster tints are media, not actions: they keep the light-theme hues in both themes. */
+  --poster-blue: #076b88;
+  --poster-copper: #a34817;
+  --poster-navy: #2b4a6f;
+  --poster-green: #23653f;
   /* The sign-in story is a deep kingfisher night in both themes. */
   --story: #10262d;
   --on-story: #f8f6f2;
   --story-muted: #b4c2c5;
   --story-accent: #e8995f;
-  --scrim: #1f1c1899;
+  --scrim: #0a0a0a6b;
   --kingfisher-blue: #076b88;
   --kingfisher-blue-hover: #065a73;
   --kingfisher-blue-pressed: #054a60;
   --kingfisher-copper: #a34817;
   --red-700: #b91c1c;
-  --status-red: var(--red-700);
+  --status-red: #b42a24;
   --red-600: #dc2626;
   --red-800: #991b1b;
+  --red-900: #7f1d1d;
   --status-green: #23653f;
   --status-orange: #995000;
   /* Blue invites action; copper identifies editorial content. Status colors describe outcomes. */
@@ -36,60 +52,183 @@
   --on-selected: var(--ink);
   --editorial: var(--kingfisher-copper);
   --error: var(--status-red);
-  --error-surface: color-mix(in srgb, var(--error) 7%, var(--surface));
+  --error-bg: #fdf2f1;
+  --error-border: #ecc2bf;
+  --error-surface: var(--error-bg);
   --error-surface-hover: color-mix(in srgb, var(--error) 12%, var(--surface));
   /* Filled destructive actions need their own white-text contrast in both themes. */
-  --destructive: var(--red-600);
-  --destructive-hover: var(--red-700);
-  --destructive-pressed: var(--red-800);
+  --destructive: #b42a24;
+  --destructive-hover: var(--red-800);
+  --destructive-pressed: var(--red-900);
   --on-destructive: #ffffff;
   --success: var(--status-green);
+  --success-bg: #eaf5ee;
+  --success-border: #b8dfc6;
   --warning: var(--status-orange);
+  --warning-bg: #fdf5ec;
+  --warning-border: #e8cca8;
   --shadow-color: #2a221633;
   --orbit-soft: #2a22160f;
   --sheen: #ffffff33;
   /* Shared editorial marks stay small; large reading surfaces remain neutral. */
   --brand-mark: var(--editorial);
+  /* Sign-in atmosphere (Figma 5:3 desktop, 5:164 mobile). The Google badge stays white in both themes. */
+  --google-badge-bg: #ffffff;
+  --signin-bg-desktop: linear-gradient(90deg, #f8f6f2 0%, #f5f1e9 42%, #ebe3d5 100%);
+  --signin-bg-mobile: linear-gradient(180deg, #f8f6f2 0%, #f5f1e8 52%, #eae1d2 100%);
+  --signin-error-text: var(--error);
+  --signin-button-shadow: 0 1px 2px #00000014, 0 8px 20px -4px #076b883d;
+  --signin-button-shadow-mobile: 0 6px 16px -4px #076b8838;
+  --signin-aura: radial-gradient(closest-side, rgba(248,246,242,0.94) 0%, rgba(248,246,242,0.72) 62%, rgba(248,246,242,0) 100%);
   --display: "Calistoga", Georgia, serif;
-  --body: "Inter Variable", Arial, sans-serif;
+  --body: "Inter Variable", "Inter", Arial, sans-serif;
+  --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Type scale: desktop values here, mobile overrides below 768px at the end of this file. */
+  --type-hero-size: 48px;
+  --type-hero-line: 54px;
+  --type-hero-tracking: -0.015em;
+  --type-page-size: 28px;
+  --type-page-line: 34px;
+  --type-page-tracking: -0.015em;
+  --type-editorial-size: 28px;
+  --type-editorial-line: 36px;
+  --type-editorial-tracking: -0.01em;
+  --type-heading-lg-size: 20px;
+  --type-heading-lg-line: 26px;
+  --type-heading-lg-tracking: -0.01em;
+  --type-heading-md-size: 16px;
+  --type-heading-md-line: 22px;
+  --type-heading-md-tracking: -0.005em;
+  --type-body-size: 14px;
+  --type-body-line: 22px;
+  --type-body-sm-size: 13.5px;
+  --type-body-sm-line: 20px;
+  --type-ui-size: 13px;
+  --type-ui-line: 18px;
+  --type-label-size: 12px;
+  --type-label-line: 16px;
+  --type-caption-size: 11px;
+  --type-caption-line: 14px;
+  --type-caption-tracking: 0.005em;
+  --type-mono-size: 11.5px;
+  --type-mono-line: 16px;
+  /* 4px grid with 2px half-steps for dense controls. */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-2-5: 10px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
   --shadow: 0 24px 64px -16px var(--shadow-color), 0 2px 6px var(--orbit-soft);
+  /* Figma New project dialog lift. */
+  --shadow-dialog: 0 18px 44px -8px #14120d24;
   /* Resting sheets lift one step off the paper; hovered ones lift two. */
   --elev-1: 0 1px 2px var(--orbit-soft), 0 1px 1px var(--orbit-soft);
   --elev-2: 0 6px 20px -8px var(--shadow-color), 0 1px 2px var(--orbit-soft);
   --radius: 16px;
+  /* Warm Editorial concentric radii; these also drive Tailwind's rounded-* utilities. */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-sheet: 24px;
+  --radius-full: 9999px;
   --skeleton-base: var(--subtle);
   /* Motion roles: controls, one cold handoff, routes, and safe theme accents. */
-  --motion-control: 140ms;
-  --motion-content: 180ms;
-  --motion-route: 200ms;
-  --motion-theme: 220ms;
-  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --motion-control: 220ms;
+  --motion-content: 260ms;
+  --motion-route: 280ms;
+  --motion-theme: 300ms;
+  /* Motion control panel: tune feel here; --motion-scale stretches every duration (2 = half speed). */
+  --motion-scale: 1;
+  --motion-overlay: 320ms;
+  --motion-overlay-exit: 220ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Colour/hover blends: ease-out front-loads ~85% of a colour shift into 50ms, which reads as a snap. */
+  --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease: var(--ease-out);
+  --press-scale: 0.97;
+  --modal-enter-scale: 0.96;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
   --kingfisher-blue: #78bccf;
   --kingfisher-blue-hover: #95ccd9;
   --kingfisher-blue-pressed: #64a9bc;
-  --kingfisher-copper: #d98a54;
-  --status-red: #ff7070;
+  --kingfisher-copper: #e8995f;
+  /* Figma's #e05a52 reads 4.40:1 on the dark surface; this nudge clears 4.5:1. */
+  --status-red: #e8665e;
   --status-green: #93d8ae;
   --status-orange: #ffb36b;
   --paper: #171614;
   --surface: #23211e;
+  --surface-hover: #292723;
   --rail: #1c1b18;
+  --rail-hover: #23211e;
   --rail-selected: #2e2b27;
   --rail-border: #2e2b27;
   --subtle: #2e2b27;
+  --subtle-hover: #3c3833;
+  --primary-tint: #1c2b30;
+  --bg-disabled: #23211e;
   --selected: #3a3631;
   --ink: #f5f2ec;
   --muted: #bdb7ad;
-  --border: #45413b;
+  --text-subtle: #8a847b;
+  --text-disabled: #5f5a52;
+  --border: #3c3833;
+  --border-soft: #2f2c27;
+  --border-hover: #4d4842;
   --control-border: #8a8479;
   --media: #121110;
   --story: #0d1f25;
-  --scrim: #000000a6;
+  --scrim: #0a0a0a94;
   --on-primary: #171614;
+  --error-bg: #311e1c;
+  --error-border: #5a302c;
+  --success-bg: #1b2d23;
+  --success-border: #2d543e;
+  --warning-bg: #2b2118;
+  --warning-border: #5a3e28;
+  --destructive: #c43830;
+  --destructive-hover: var(--red-600);
+  --destructive-pressed: var(--red-800);
   --shadow-color: #00000066;
   --orbit-soft: #00000040;
+  --shadow-dialog: 0 18px 44px -8px var(--shadow-color);
+  /* Sign-in kingfisher night (Figma 5:57 desktop, 243:7734 mobile). Mobile glow centres are Figma's flipped transform read top-down. */
+  --signin-bg-desktop: radial-gradient(96% 104% at 15% 54%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.09) 50%, rgba(163,72,23,0) 100%), radial-gradient(53% 56% at 17% 42%, rgba(19,69,85,0.78) 0%, rgba(11,42,52,0.45) 50%, rgba(6,17,22,0) 100%), #071419;
+  --signin-bg-mobile: radial-gradient(67% 111% at 50% 9%, rgba(217,116,56,0.26) 0%, rgba(163,72,23,0.08) 55%, rgba(163,72,23,0) 100%), radial-gradient(45% 71% at 50% 31%, rgba(19,69,85,0.76) 0%, rgba(11,42,52,0.44) 55%, rgba(6,17,22,0) 100%), #071419;
+  --signin-error-text: #fca59b;
+  --signin-button-shadow: 0 1px 2px #00000040, 0 8px 20px -4px #7dd4ed33;
+  --signin-button-shadow-mobile: var(--signin-button-shadow);
+  --signin-aura: radial-gradient(closest-side, rgba(11,22,27,0.90) 0%, rgba(11,22,27,0.64) 62%, rgba(11,22,27,0) 100%);
   color-scheme: dark;
+}
+@media (max-width: 767px) {
+  :root {
+    --type-hero-size: 36px;
+    --type-hero-line: 42px;
+    --type-page-size: 22px;
+    --type-page-line: 28px;
+    --type-editorial-size: 22px;
+    --type-editorial-line: 28px;
+    --type-heading-lg-size: 18px;
+    --type-heading-lg-line: 24px;
+    --type-heading-md-size: 15px;
+    --type-heading-md-line: 21px;
+    --type-body-line: 21px;
+    --type-body-sm-line: 19px;
+  }
 }
