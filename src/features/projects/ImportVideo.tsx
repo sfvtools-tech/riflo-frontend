@@ -329,7 +329,7 @@ export function ImportVideo({
           <fieldset className="source-choice m-0 min-w-0 border-0 p-0" disabled={busy || uncertain}>
             <legend className="sr-only">Video source</legend>
             <div ref={tabs} className="relative grid min-w-0 grid-cols-2 gap-1.5 rounded-lg bg-subtle p-1.5 dark:bg-paper">
-            <span aria-hidden="true" data-indicator className={cn(indicatorClass, "box-border rounded-md border border-solid border-border-soft bg-surface shadow-[0_1px_2px_rgba(42,34,22,0.06)] dark:border-border dark:bg-subtle dark:shadow-none")} />
+            <span aria-hidden="true" data-indicator className={cn(indicatorClass, "box-border rounded-md border border-solid border-border-soft bg-surface shadow-[0_1px_2px_var(--orbit-soft)] dark:border-border dark:bg-subtle dark:shadow-none")} />
             {sources.map(([key, label, icon]) => (
               <label
                 key={key}

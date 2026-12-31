@@ -63,7 +63,7 @@ export function CarouselFormatPicker({ value, onChange }: { value: CarouselForma
           {carouselFormats.map(item => (
             <li key={item.value} role="option" aria-selected={item.value === value}>
               <button type="button" onClick={() => { onChange(item.value); setOpen(false); }}
-                className={cn("flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-sm border-0 px-2.5 py-1.5 text-left font-[inherit] outline-none transition-[background-color,color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:bg-subtle motion-safe:active:scale-[0.99] focus-visible:bg-subtle", item.value === value ? "bg-primary-tint" : "bg-transparent")}>
+                className={cn("flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-sm border-0 px-2.5 py-1.5 text-left font-[inherit] outline-none transition-[background-color,color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:bg-subtle motion-safe:active:scale-[0.99] focus-visible:bg-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid", item.value === value ? "bg-primary-tint" : "bg-transparent")}>
                 <span className="flex-1">
                   <span className={cn("block text-ui font-medium", item.value === value ? "text-primary" : "text-ink")}>{item.label}</span>
                   <span className="block text-caption text-muted-foreground">{item.detail}</span>

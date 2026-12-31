@@ -77,7 +77,7 @@
   --signin-bg-desktop: linear-gradient(90deg, #f8f6f2 0%, #f5f1e9 42%, #ebe3d5 100%);
   --signin-bg-mobile: linear-gradient(180deg, #f8f6f2 0%, #f5f1e8 52%, #eae1d2 100%);
   --signin-error-text: var(--error);
-  --signin-button-shadow: 0 1px 2px #00000014, 0 8px 20px -4px #076b883d;
+  --signin-button-shadow: 0 1px 2px #054a6024, 0 8px 20px -4px #076b883d;
   --signin-button-shadow-mobile: 0 6px 16px -4px #076b8838;
   --signin-aura: radial-gradient(closest-side, rgba(248,246,242,0.94) 0%, rgba(248,246,242,0.72) 62%, rgba(248,246,242,0) 100%);
   --display: "Calistoga", Georgia, serif;
