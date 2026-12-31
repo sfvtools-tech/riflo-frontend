@@ -41,6 +41,16 @@ pre,
 .tabular-figures {
   font-variant-numeric: slashed-zero tabular-nums;
 }
+/* Tailwind font-mono: seed TW's numeric vars too, so a stacked tabular-nums utility keeps the slashed zero. */
+.font-mono {
+  --tw-slashed-zero: slashed-zero;
+  --tw-numeric-spacing: tabular-nums;
+  font-variant-numeric: slashed-zero tabular-nums;
+}
+/* Eased (multi-stop) scrim under phone clip controls: no hard fade line over the frame. */
+.clip-scrim {
+  background: linear-gradient(to top, color-mix(in srgb, var(--media) 70%, transparent) 0%, color-mix(in srgb, var(--media) 52%, transparent) 19%, color-mix(in srgb, var(--media) 38%, transparent) 34%, color-mix(in srgb, var(--media) 27%, transparent) 47%, color-mix(in srgb, var(--media) 19%, transparent) 56.5%, color-mix(in srgb, var(--media) 14%, transparent) 65%, color-mix(in srgb, var(--media) 9%, transparent) 73%, color-mix(in srgb, var(--media) 5%, transparent) 80.2%, color-mix(in srgb, var(--media) 3%, transparent) 86.1%, color-mix(in srgb, var(--media) 1.5%, transparent) 91%, color-mix(in srgb, var(--media) 0.5%, transparent) 95.2%, transparent 100%);
+}
 blockquote,
 q {
   hanging-punctuation: first;

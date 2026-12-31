@@ -34,7 +34,7 @@ function MoreMenu({ items }: { items: { label: string; onSelect: () => void }[] 
           className="absolute top-full right-0 z-20 mt-1 flex w-40 origin-top-right flex-col rounded-md border border-solid border-border-soft bg-surface p-1 shadow-[var(--elev-2)]">
           {items.map(item => (
             <button key={item.label} type="button" role="menuitem" onClick={() => { setOpen(false); item.onSelect(); }}
-              className="h-9 cursor-pointer rounded-sm touch:h-11 border-0 bg-transparent px-2.5 text-left font-[inherit] text-ui text-ink outline-none transition-[background-color,color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:bg-subtle focus-visible:bg-subtle motion-safe:active:scale-[0.99]">
+              className="h-9 cursor-pointer rounded-sm touch:h-11 border-0 bg-transparent px-2.5 text-left font-[inherit] text-ui text-ink outline-none transition-[background-color,color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:bg-subtle focus-visible:bg-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid motion-safe:active:scale-[0.99]">
               {item.label}
             </button>
           ))}
@@ -84,7 +84,7 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
           <Avatar size="sm" />
           <div className="min-w-0 flex-1">
             <PostHeader suffix="now" extra={<MoreMenu items={menu} />} />
-            <p className="mt-1 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{output.text}</p>
+            <p className="mt-1 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere] [hanging-punctuation:first]">{output.text}</p>
             <Reactions />
           </div>
         </article>
@@ -111,7 +111,7 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
                     <Button variant="ghost" size="icon-sm" className="touch:size-11 @lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}><Icon name="copy" size={14} /></Button>
                     <MoreMenu items={menu} />
                   </>} />
-                  <p className="mt-1 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{text}</p>
+                  <p className="mt-1 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere] [hanging-punctuation:first]">{text}</p>
                   <Reactions />
                 </div>
                 <Button variant="outline" size="compact" className="absolute top-0 left-[calc(100%+30px)] @max-lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}>

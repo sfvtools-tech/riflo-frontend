@@ -25,7 +25,7 @@ export function LinkedInViewer({ api, projectId, output }: ViewerProps) {
           <span aria-hidden="true" className="grid size-6 place-items-center rounded-xs bg-primary-tint text-caption font-semibold text-primary max-md:hidden">in</span>
           <span aria-hidden="true" className="text-muted-foreground md:hidden"><Icon name="ellipsis" /></span>
         </header>
-        <p className="mt-4 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{output.text}</p>
+        <p className="mt-4 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere] [hanging-punctuation:first]">{output.text}</p>
         <p className="mt-4 mb-2 font-mono text-mono text-text-subtle md:hidden">{words} words · LinkedIn post</p>
         <footer aria-hidden="true" className="mt-4 flex justify-between border-0 border-t border-solid border-border-soft pt-1 text-label text-text-subtle max-md:hidden">
           {reactions.map(([icon, label]) => <span key={label} className="inline-flex items-center gap-1.5 px-2 py-2"><Icon name={icon} size={14} />{label}</span>)}

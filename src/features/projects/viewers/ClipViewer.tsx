@@ -128,7 +128,7 @@ export function ClipViewer({ api, output }: ViewerProps) {
               className="absolute top-1/2 left-1/2 z-10 size-12 -translate-1/2 rounded-full border border-solid border-on-story/20 bg-media/70 text-on-story hover:bg-media/80 md:hidden">
               <Icon name={playing ? "pause" : "play"} />
             </Button>
-            {!room && <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 bg-linear-to-t from-media/70 px-3 pt-6 pb-1.5 text-on-story md:hidden">
+            {!room && <div className="absolute inset-x-0 bottom-0 z-10 clip-scrim flex flex-col gap-1 px-3 pt-6 pb-1.5 text-on-story md:hidden">
               {seek("w-full touch:h-6")}
               <div className="flex items-center justify-between">
                 <span className="font-mono text-mono tabular-nums">{clock(time)} / {clock(duration)}</span>
