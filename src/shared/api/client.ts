@@ -1,4 +1,4 @@
-import { isNonNegativeNumber, isPositiveInt, isRecord } from "../lib/validate.ts";
+import { isDate, isNonNegativeNumber, isPositiveInt, isRecord } from "../lib/validate.ts";
 import { NetworkError, consumeOperation, readOperation, type OperationEvent, type Operation } from "./operation-stream.ts";
 export { NetworkError };
 export const generationSourceMessages: Record<string, string> = {
@@ -43,6 +43,10 @@ const sourceMessages: Record<string, string> = {
     "Video checks are busy right now. Please try again in a moment.",
   asset_download_busy:
     "Downloads are busy right now. Please try again in a moment.",
+  asset_download_unavailable:
+    "This download is temporarily unavailable. Please try again in a moment.",
+  asset_not_found:
+    "This file could not be opened. It may have expired. Try again.",
   retention_unavailable:
     "This content is no longer within its retention window. Refresh the project to check its current status.",
   lifecycle_conflict:
@@ -144,6 +148,20 @@ type TokenSession = {
   getToken: (forceRefresh?: boolean) => Promise<string>;
   isCurrent: () => boolean;
 };
+const thumbnailPath = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/thumbnail(?:\?v=\d{1,9})?$/;
+const outputDownloadPath = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/outputs\/[A-Za-z0-9_-]{1,128}\/download$/;
+const assetDownloadPath = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/outputs\/[A-Za-z0-9_-]{1,128}\/assets\/[A-Za-z0-9_-]{1,128}\/download$/;
+const assetFilePath = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/outputs\/[A-Za-z0-9_-]{1,128}\/assets\/[A-Za-z0-9_-]{1,128}\/file$/;
+
+function isHttpsUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 export function createApi(
   session: TokenSession,
   fetcher: typeof fetch = fetch,
@@ -170,7 +188,7 @@ export function createApi(
       throw new DOMException("The signed-in account changed.", "AbortError");
     }
   };
-  // Downloads match the backend's 2-per-account cap; library posters its 4-per-account thumbnail cap.
+  // Library posters match the backend's 4-per-account thumbnail cap.
   const createSlots = (limit: number) => {
     let active = 0;
     const waiters: Array<() => void> = [];
@@ -195,7 +213,6 @@ export function createApi(
       },
     };
   };
-  const downloadSlots = createSlots(2);
   const thumbnailSlots = createSlots(4);
   const parseRetryAfter = (response: Response) => {
     const header = response.headers.get("Retry-After");
@@ -341,6 +358,19 @@ export function createApi(
       if (isRead && reads.get(path) === read) reads.delete(path);
     }
   }
+  async function assetUrl(path: string, signal?: AbortSignal): Promise<{ url: string; expiresAt: string }> {
+    if (!assetDownloadPath.test(path)) throw new Error("Invalid download path.");
+    const data = await request<unknown>(path, signal, { method: "GET" });
+    if (
+      !isRecord(data) ||
+      typeof data.url !== "string" ||
+      (!isHttpsUrl(data.url) && !assetFilePath.test(data.url)) ||
+      !isDate(data.expiresAt)
+    ) {
+      throw new ApiError(502, "invalid_response", "The server returned an unexpected response.");
+    }
+    return { url: data.url, expiresAt: data.expiresAt };
+  }
   return Object.assign(request, {
     submit(path: string, signal: AbortSignal, command: { body?: unknown; key: string }, accepted: (operation: Operation) => void, keepOpen = false): Promise<Operation> {
       const controller = new AbortController();
@@ -429,18 +459,56 @@ export function createApi(
         return null;
       }
     },
+    assetUrl,
     async blob(path: string, contentType: string, signal?: AbortSignal) {
-      const thumbnail = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/thumbnail(?:\?v=\d{1,9})?$/.test(path);
-      if (
-        !thumbnail &&
-        !/^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/outputs\/[A-Za-z0-9_-]{1,128}\/(?:download|assets\/[A-Za-z0-9_-]{1,128}\/download)$/.test(
-          path,
-        )
-      ) {
+      const readBlob = async (response: Response) => {
+        if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== contentType.toLowerCase()) {
+          await response.body?.cancel().catch(() => {});
+          throw new Error("Unexpected file type.");
+        }
+        let blob: Blob;
+        try {
+          blob = await response.blob();
+        } catch (cause) {
+          throw wrapFetchError(cause, signal);
+        }
+        check(signal);
+        return blob;
+      };
+      let targetPath = path;
+      if (assetDownloadPath.test(path)) {
+        const link = await assetUrl(path, signal);
+        if (!link.url.startsWith("/v1/")) {
+          check(signal);
+          let response: Response;
+          try {
+            response = await fetcher(link.url, {
+              credentials: "omit",
+              cache: "no-store",
+              redirect: "error",
+              signal,
+            });
+          } catch (cause) {
+            throw wrapFetchError(cause, signal);
+          }
+          check(signal);
+          if (!response.ok) {
+            await response.body?.cancel().catch(() => {});
+            throw new ApiError(
+              response.status,
+              "download_failed",
+              "This file could not be opened. It may have expired. Try again.",
+            );
+          }
+          return readBlob(response);
+        }
+        targetPath = link.url;
+      }
+      const thumbnail = thumbnailPath.test(targetPath);
+      if (!thumbnail && !outputDownloadPath.test(targetPath) && !assetFilePath.test(targetPath)) {
         throw new Error("Invalid download path.");
       }
-      const slots = thumbnail ? thumbnailSlots : downloadSlots;
-      await slots.acquire(signal);
+      if (thumbnail) await thumbnailSlots.acquire(signal);
       try {
         check(signal);
         let response!: Response;
@@ -453,7 +521,7 @@ export function createApi(
           }
           check(signal);
           try {
-            response = await fetcher(`${baseUrl}${path}`, {
+            response = await fetcher(`${baseUrl}${targetPath}`, {
               headers: { Authorization: `Bearer ${token}` },
               credentials: "same-origin",
               // Versioned posters are immutable on the server, so let the browser cache keep them.
@@ -485,18 +553,9 @@ export function createApi(
             parseRetryAfter(response),
           );
         }
-        if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== contentType.toLowerCase())
-          throw new Error("Unexpected file type.");
-        let blob: Blob;
-        try {
-          blob = await response.blob();
-        } catch (cause) {
-          throw wrapFetchError(cause, signal);
-        }
-        check(signal);
-        return blob;
+        return await readBlob(response);
       } finally {
-        slots.release();
+        if (thumbnail) thumbnailSlots.release();
       }
     },
     fontUrl(family: string, weight: 400 | 700) {

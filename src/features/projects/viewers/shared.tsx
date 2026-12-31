@@ -68,30 +68,49 @@ export function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Fetches a private asset as a blob and owns its object URL. */
-export function usePrivateAsset(api: StudioApi, path: string, contentType: string, expiresAt: string) {
-  const [state, setState] = useState<{ url: string; blob: Blob | null; error: string }>({ url: "", blob: null, error: "" });
+/** Resolves a private asset URL; fetches bytes into a blob URL unless direct is true (signed https URLs are used directly; local /v1/ paths still fetch with Bearer auth). */
+export function usePrivateAsset(api: StudioApi, path: string, contentType: string, expiresAt: string, direct = false) {
+  const empty = { url: "", blob: null, linkExpiresAt: "", error: "" };
+  const [state, setState] = useState<{ url: string; blob: Blob | null; linkExpiresAt: string; error: string }>(empty);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     let ownedUrl = "";
-    setState({ url: "", blob: null, error: "" });
-    api.blob(path, contentType, controller.signal).then(blob => {
+    const expired = () => Date.parse(expiresAt) <= Date.now();
+    setState(empty);
+    (async () => {
+      let blobPath = path;
+      let linkExpiresAt = "";
+      if (direct) {
+        const link = await api.assetUrl(path, controller.signal);
+        if (controller.signal.aborted) return;
+        if (expired()) {
+          setState({ ...empty, error: "This file has expired and is no longer available." });
+          return;
+        }
+        if (!link.url.startsWith("/v1/")) {
+          setState({ ...empty, url: link.url, linkExpiresAt: link.expiresAt });
+          return;
+        }
+        blobPath = link.url;
+        linkExpiresAt = link.expiresAt;
+      }
+      const blob = await api.blob(blobPath, contentType, controller.signal);
       if (controller.signal.aborted) return;
-      if (Date.parse(expiresAt) <= Date.now()) {
-        setState({ url: "", blob: null, error: "This file has expired and is no longer available." });
+      if (expired()) {
+        setState({ ...empty, error: "This file has expired and is no longer available." });
         return;
       }
       ownedUrl = URL.createObjectURL(blob);
-      setState({ url: ownedUrl, blob, error: "" });
-    }).catch(cause => {
-      if (!isAbortError(cause, controller.signal)) setState({ url: "", blob: null, error: errorMessage(cause) });
+      setState({ url: ownedUrl, blob, linkExpiresAt, error: "" });
+    })().catch(cause => {
+      if (!isAbortError(cause, controller.signal)) setState({ ...empty, error: errorMessage(cause) });
     });
     return () => {
       controller.abort();
       if (ownedUrl) URL.revokeObjectURL(ownedUrl);
     };
-  }, [api, path, contentType, expiresAt, attempt]);
+  }, [api, path, contentType, expiresAt, direct, attempt]);
   return { ...state, retry: () => setAttempt(value => value + 1) };
 }
 

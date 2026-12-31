@@ -426,34 +426,10 @@ test('readCapabilities validates brand options and readGenerationSettings valida
   assert.throws(() => readGenerationSettings({ ...valid, controls: { ...valid.controls, threadAvailable: 'yes' } }), /Generation defaults could not be read/);
 });
 
-test('api.blob limits concurrency to 2, frees aborted queued slots, parses structured errors and invalidates snapshots on 401/403', async () => {
-  let inFlight = 0, peak = 0;
-  const releases: Array<() => void> = [];
-  const queuedApi = createApi(session, async () => {
-    inFlight++;
-    peak = Math.max(peak, inFlight);
-    await new Promise<void>(resolve => releases.push(() => { inFlight--; resolve(); }));
-    return new Response('ok', { headers: { 'Content-Type': ' IMAGE/PNG ; charset=binary' } });
-  });
+test('api.blob normalizes Content-Type, parses structured errors and invalidates snapshots on 401/403', async () => {
   const path = '/v1/projects/p/outputs/o/download';
-  const aborted = new AbortController();
-  const calls = [
-    queuedApi.blob(path, 'image/png'),
-    queuedApi.blob(path, 'image/png'),
-    queuedApi.blob(path, 'image/png', aborted.signal),
-    queuedApi.blob(path, 'image/png'),
-  ];
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(peak, 2);
-  aborted.abort();
-  await assert.rejects(calls[2], abortError);
-  while (releases.length > 0 || inFlight > 0) {
-    releases.shift()?.();
-    await new Promise(resolve => setImmediate(resolve));
-  }
-  const results = await Promise.all([calls[0], calls[1], calls[3]]);
-  assert.equal(peak, 2);
-  assert.equal(await results[2].text(), 'ok');
+  const okApi = createApi(session, async () => new Response('ok', { headers: { 'Content-Type': ' IMAGE/PNG ; charset=binary' } }));
+  assert.equal(await (await okApi.blob(path, 'image/png')).text(), 'ok');
 
   let failBlob = false;
   const errorApi = createApi(session, async input => {
@@ -509,14 +485,17 @@ test('api.blob fetches thumbnails with browser caching, a 4-request cap and stri
     inFlight--;
     return new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } });
   });
-  const calls = Array.from({ length: 6 }, (_, i) => api.blob(`/v1/projects/p${i}/thumbnail?v=${i}`, 'image/jpeg'));
+  const aborted = new AbortController();
+  const calls = Array.from({ length: 6 }, (_, i) => api.blob(`/v1/projects/p${i}/thumbnail?v=${i}`, 'image/jpeg', i === 4 ? aborted.signal : undefined));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(peak, 4);
+  aborted.abort();
+  await assert.rejects(calls[4], abortError);
   while (releases.length > 0 || inFlight > 0) {
     releases.shift()?.();
     await new Promise(resolve => setImmediate(resolve));
   }
-  assert.equal(await (await Promise.all(calls))[5].text(), 'jpeg');
+  assert.equal(await (await Promise.all([calls[0], calls[1], calls[2], calls[3], calls[5]]))[4].text(), 'jpeg');
   assert.equal(peak, 4);
   hold = false;
   assert.ok(seen.every(([, init]) => init?.cache === 'default'));
@@ -528,4 +507,99 @@ test('api.blob fetches thumbnails with browser caching, a 4-request cap and stri
   const downloads: Array<RequestInit | undefined> = [];
   await createApi(session, async (_input, init) => { downloads.push(init); return new Response('png', { headers: { 'Content-Type': 'image/png' } }); }).blob('/v1/projects/p/outputs/o/download', 'image/png');
   assert.equal(downloads[0]?.cache, 'no-store');
+});
+
+test('signed asset downloads validate JSON, omit auth on external URLs, and authenticate local /v1/ file paths', async () => {
+  const assetPath = '/v1/projects/p/outputs/o/assets/a/download';
+  const signedUrl = 'https://storage.googleapis.com/riflo-bucket/slide.png?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Signature=abc';
+  const expiresAt = '2026-12-31T10:05:00Z';
+  const origin = 'https://api.riflo.test';
+
+  // Production signed URL: Bearer only on API origin, no Authorization or cookies on GCS.
+  const prodSeen: Array<[string, RequestInit | undefined]> = [];
+  const prodApi = createApi(session, async (input, init) => {
+    const url = String(input);
+    prodSeen.push([url, init]);
+    if (url === `${origin}${assetPath}`) {
+      return Response.json({ data: { url: signedUrl, expiresAt } });
+    }
+    if (url === signedUrl) {
+      return new Response('png-bytes', { headers: { 'Content-Type': 'image/png' } });
+    }
+    return Response.json({ data: { ok: true } });
+  }, origin);
+  assert.deepEqual(await prodApi.assetUrl(assetPath), { url: signedUrl, expiresAt });
+  assert.equal(prodApi.snapshot(assetPath, v => v), null, 'signed URLs must not enter snapshots');
+  assert.equal(await (await prodApi.blob(assetPath, 'image/png')).text(), 'png-bytes');
+  assert.equal(prodSeen.length, 3);
+  assert.equal(new Headers(prodSeen[0][1]?.headers).get('Authorization'), 'Bearer id-token');
+  assert.equal(new Headers(prodSeen[1][1]?.headers).get('Authorization'), 'Bearer id-token');
+  assert.equal(prodSeen[2][0], signedUrl);
+  assert.equal(new Headers(prodSeen[2][1]?.headers).get('Authorization'), null);
+  assert.equal(prodSeen[2][1]?.credentials, 'omit');
+  assert.equal(prodSeen[2][1]?.cache, 'no-store');
+  assert.equal(prodSeen[2][1]?.redirect, 'error');
+
+  // External 403 does not invalidate Riflo API snapshots, and network errors wrap cleanly.
+  let gcsStatus = 403;
+  const gcsErrApi = createApi(session, async input => {
+    const url = String(input);
+    if (url.endsWith('/generation-defaults')) return Response.json({ data: { seeded: true } });
+    if (url.endsWith('/download')) return Response.json({ data: { url: signedUrl, expiresAt } });
+    if (gcsStatus === 0) throw new TypeError('Failed to fetch');
+    return new Response('<Error><Code>ExpiredToken</Code></Error>', { status: gcsStatus });
+  });
+  await gcsErrApi('/v1/generation-defaults', undefined, { method: 'PUT', body: {} });
+  await assert.rejects(gcsErrApi.blob(assetPath, 'image/png'), (error: unknown) =>
+    error instanceof ApiError && error.status === 403 && error.code === 'download_failed' && !/ExpiredToken/.test(error.message));
+  assert.deepEqual(gcsErrApi.snapshot('/v1/generation-defaults', v => v), { seeded: true });
+  gcsStatus = 0;
+  await assert.rejects(gcsErrApi.blob(assetPath, 'image/png'), (error: unknown) => error instanceof NetworkError);
+
+  // Local dev relative /v1/.../file path resolves against API base and sends Bearer token.
+  const localFilePath = '/v1/projects/p/outputs/o/assets/a/file';
+  const localSeen: Array<[string, RequestInit | undefined]> = [];
+  const localApi = createApi(session, async (input, init) => {
+    const url = String(input);
+    localSeen.push([url, init]);
+    if (url === `${origin}${assetPath}`) return Response.json({ data: { url: localFilePath, expiresAt } });
+    return new Response('local-png', { headers: { 'Content-Type': 'image/png' } });
+  }, origin);
+  assert.equal(await (await localApi.blob(assetPath, 'image/png')).text(), 'local-png');
+  assert.deepEqual(localSeen.map(([u]) => u), [`${origin}${assetPath}`, `${origin}${localFilePath}`]);
+  assert.equal(new Headers(localSeen[1][1]?.headers).get('Authorization'), 'Bearer id-token');
+  assert.equal(localSeen[1][1]?.credentials, 'same-origin');
+
+  // Validation rejects unsafe URLs, bad dates, and invalid paths; error codes map cleanly.
+  for (const invalidPath of ['/v1/projects/p/outputs/o/download', '/v1/projects/p/thumbnail', 'https://evil.test/v1/projects/p/outputs/o/assets/a/download']) {
+    await assert.rejects(prodApi.assetUrl(invalidPath), /Invalid download path/);
+  }
+  const badPayloads = [
+    null,
+    {},
+    { url: 'http://storage.googleapis.com/a', expiresAt },
+    { url: 'javascript:alert(1)', expiresAt },
+    { url: 'data:image/png;base64,AA==', expiresAt },
+    { url: '//storage.googleapis.com/a', expiresAt },
+    { url: 'https://user:pass@storage.googleapis.com/a', expiresAt },
+    { url: '/v1/brand', expiresAt },
+    { url: '/v1/projects/../other/outputs/o/assets/a/file', expiresAt },
+    { url: '/v1/projects/p/outputs/o/assets/a/file?x=1', expiresAt },
+    { url: signedUrl, expiresAt: 'not-a-date' },
+    { url: signedUrl, expiresAt: '2026-02-30T00:00:00Z' },
+    { url: signedUrl },
+  ];
+  for (const data of badPayloads) {
+    const badApi = createApi(session, async () => Response.json({ data }));
+    await assert.rejects(badApi.assetUrl(assetPath), (error: unknown) =>
+      error instanceof ApiError && error.status === 502 && error.code === 'invalid_response');
+  }
+  for (const [status, code, pattern] of [
+    [404, 'asset_not_found', /could not be opened/],
+    [503, 'asset_download_unavailable', /temporarily unavailable/],
+  ] as const) {
+    const errApi = createApi(session, async () => Response.json({ error: { code } }, { status }));
+    await assert.rejects(errApi.assetUrl(assetPath), (error: unknown) =>
+      error instanceof ApiError && error.status === status && error.code === code && pattern.test(error.message));
+  }
 });

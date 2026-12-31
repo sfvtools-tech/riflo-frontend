@@ -160,19 +160,29 @@ test('uncertain generation requests preserve identity per account and project', 
   }
 });
 
-test('binary downloads authenticate and accept only the expected file type', async () => {
+test('binary downloads authenticate for signed links, omit auth on storage, and accept only the expected file type', async () => {
   const controller = new AbortController();
+  const signedUrl = 'https://storage.googleapis.com/riflo/slide_1.png?X-Goog-Signature=test';
+  const linkReply = () => Response.json({data: {url: signedUrl, expiresAt: '2026-10-20T00:05:00Z'}});
   const api = createApi(session, async (requested, init) => {
-    assert.equal(requested, path);
-    assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer private-token');
     assert.equal(init?.cache, 'no-store');
-    assert.equal(init?.credentials, 'same-origin');
-    assert.equal(init?.redirect, 'error');
     assert.equal(init?.signal, controller.signal);
+    if (requested === path) {
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer private-token');
+      assert.equal(init?.credentials, 'same-origin');
+      return linkReply();
+    }
+    assert.equal(requested, signedUrl);
+    assert.equal(new Headers(init?.headers).get('Authorization'), null);
+    assert.equal(init?.credentials, 'omit');
+    assert.equal(init?.redirect, 'error');
     return new Response('png-bytes', {headers: {'Content-Type': 'image/png'}});
   });
   assert.equal(await (await api.blob(path, 'image/png', controller.signal)).text(), 'png-bytes');
-  await assert.rejects(createApi(session, async () => new Response('html', {headers: {'Content-Type': 'text/html'}})).blob(path, 'image/png'), /Unexpected file type/);
+  await assert.rejects(
+    createApi(session, async requested => requested === path ? linkReply() : new Response('html', {headers: {'Content-Type': 'text/html'}})).blob(path, 'image/png'),
+    /Unexpected file type/,
+  );
   await assert.rejects(createApi(session, async () => new Response('private server detail', {status: 403})).blob(path, 'image/png'), (error: unknown) => error instanceof ApiError && error.status === 403 && !error.message.includes('private server detail'));
 });
 
@@ -188,7 +198,11 @@ test('binary downloads discard data after account changes or cancellation', asyn
   const before = createApi({getToken: async () => {current = false; return 'stale';}, isCurrent: () => current}, async () => {assert.fail('stale account reached network');});
   await assert.rejects(before.blob(path, 'image/png'), {name: 'AbortError'});
   current = true;
-  const during = createApi({...session, isCurrent: () => current}, async () => ({ok: true, headers: new Headers({'Content-Type': 'image/png'}), blob: async () => {current = false; return new Blob(['private']);}} as Response));
+  const signedUrl = 'https://storage.googleapis.com/riflo/slide_1.png?X-Goog-Signature=test';
+  const during = createApi({...session, isCurrent: () => current}, async requested =>
+    requested === path
+      ? Response.json({data: {url: signedUrl, expiresAt: '2026-10-20T00:05:00Z'}})
+      : ({ok: true, headers: new Headers({'Content-Type': 'image/png'}), blob: async () => {current = false; return new Blob(['private']);}} as Response));
   await assert.rejects(during.blob(path, 'image/png'), {name: 'AbortError'});
   const controller = new AbortController();
   controller.abort();
@@ -431,10 +445,15 @@ test('source-control failures use safe immediate and terminal messages without c
     'attempts_exhausted',
     'subscription_required',
     'allowance_exceeded',
+    'provider_unavailable',
   ]) {
     const msg = generationFailureMessage({id:'batch_fail',status:'failed',slots:[{id:'slot_fail',feature:'short_videos',status:'failed',errorCode:code}]});
     assert.notEqual(msg, 'Couldn’t create your content.', `${code} should have actionable copy`);
   }
+  assert.equal(
+    generationFailureMessage({id:'batch_fail',status:'failed',slots:[{id:'slot_fail',feature:'x_posts',status:'failed',errorCode:'provider_unavailable'}]}),
+    "Riflo can't make content right now. We're on it, and no credits were used.",
+  );
 });
 
 test('thread outputs validate grouped posts, actual delivery and canonical copy text alongside legacy outputs', async () => {
