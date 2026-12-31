@@ -7,6 +7,7 @@ import { indicatorClass, useActiveIndicator, useExitPresence, useReadyMotion, us
 import { PageSkeleton } from "../../shared/ui/PageSkeleton";
 import { LoadErrorState } from "../../shared/ui/Patterns";
 import { navigate, takeImportRequest } from "../../app/navigation";
+import { backdropDismiss } from "../../shared/ui/backdrop";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../shared/ui/Icon";
 import { Sheets } from "../../shared/ui/Sheets";
@@ -302,11 +303,11 @@ export function ProjectLibrary({
         className="import-dialog fixed inset-0 z-40 m-auto max-h-[calc(100svh-48px)] w-[560px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow-dialog)] dark:shadow-none backdrop:bg-[var(--scrim)] open:flex max-md:mb-0 max-md:max-h-[90svh] max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:border-x-0 max-md:border-b-0"
         aria-labelledby="import-title"
         onClose={() => { if (ownCloses.current) ownCloses.current--; else setAdding(false); }}
-        onClick={event => {
-          // Only a click on the backdrop (outside the panel box) dismisses.
+        {...backdropDismiss(event => {
+          // Only a press on the backdrop (outside the panel box) dismisses.
           const box = event.currentTarget.getBoundingClientRect();
-          if (event.target === event.currentTarget && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) setAdding(false);
-        }}
+          if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) setAdding(false);
+        })}
       >
         {importShown && (
           <>

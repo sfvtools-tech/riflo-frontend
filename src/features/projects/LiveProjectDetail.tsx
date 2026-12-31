@@ -105,7 +105,7 @@ export function LiveProjectDetail({
       <h2 className="m-0 font-sans text-body font-medium tracking-normal max-md:text-heading-md">Project details</h2>
       <Button variant="ghost" size="icon-sm" aria-label="Close project details" onClick={closeDetails}><Icon name="close" /></Button>
     </div>
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-2 pb-5 md:pt-4 lg:gap-0 lg:pt-0">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))] md:pt-4 lg:gap-0 lg:pt-0">
       <ProjectDetailsCards api={api} project={project}>
         {project.status === "source_expired" && <ImportRetry restore api={api} project={project} onRetried={retried} onRefresh={refreshProject} actions={reconnectAction(project, true)} />}
       </ProjectDetailsCards>

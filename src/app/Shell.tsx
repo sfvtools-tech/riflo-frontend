@@ -5,9 +5,15 @@ import { cn } from "@/lib/utils";
 import { BrandLockup } from "../shared/ui/Brand";
 import { Icon, type IconName } from "../shared/ui/Icon";
 import type { StudioApi } from "../shared/api/client";
-import { readProjects } from "../features/projects/project-response";
+import { projectFilter, readProjects, type Project } from "../features/projects/project-response";
+import { pendingImport, readSessionStorage } from "../features/projects/pending-import";
 import { preloadUsage, readUsage } from "../features/account/usage-response";
-import { readCapabilities } from "../features/account/account-response";
+import { intakeAvailable, readCapabilities } from "../features/account/account-response";
+import { accessMessage } from "../features/account/access-message";
+import { planNames } from "../features/account/lifecycle-response";
+import { useSession } from "../shared/auth/session";
+import { initials } from "../shared/lib/format";
+import { backdropDismiss } from "../shared/ui/backdrop";
 import { indicatorClass, useActiveIndicator } from "../shared/ui/motion";
 import { requestImport } from "./navigation";
 import type { Route } from "./routes";
@@ -40,15 +46,29 @@ function useShellData(api: StudioApi, route: Route) {
     ? { remaining: usage.remaining.creationCredits, limit: usage.limits.creationCredits }
     : null;
   const lifecycle = usage?.lifecycle ?? capabilities?.lifecycle;
-  const plan = lifecycle?.paid.state === "active" ? "Paid plan"
+  // The backend access decision wins; trial_eligible reads "Trial not started", never "Trial ended".
+  const access = capabilities && accessMessage(capabilities.subscription, capabilities.lifecycle, capabilities.intake);
+  const paid = lifecycle?.paid;
+  const plan = access ? access.label
+    : paid?.state === "active" ? (paid.plan ? planNames[paid.plan] : "Paid plan")
     : lifecycle?.trial.state === "active" ? "Free trial"
-    : lifecycle?.trial.state === "expired" || capabilities?.subscription.active === false ? "Trial ended"
     : "";
-  return { recents, credits, plan };
+  // Mirrors the library launcher: unknown access stays enabled (the library gates it), a saved import offers recovery.
+  const { user } = useSession();
+  const pending = !!user && pendingImport(readSessionStorage(), user.uid).read() !== null;
+  const canImport = pending || !capabilities || (intakeAvailable(capabilities) && capabilities.services?.intake.configured === true);
+  return { recents, credits, plan, launcher: { pending, disabled: !canImport } };
 }
 
+// Recents dot follows the library card tone.
+const dotTone = (project: Project) => {
+  const filter = projectFilter(project);
+  return filter === "attention" ? (project.status === "source_expired" ? "bg-warning" : "bg-destructive")
+    : filter === "progress" ? "bg-primary" : filter === "ready" ? "bg-success" : "bg-text-subtle";
+};
+
 export function Shell({ api, route, projectId, path, children, ...account }: ShellProps) {
-  const { recents, credits, plan } = useShellData(api, route);
+  const { recents, credits, plan, launcher } = useShellData(api, route);
   const [hubCollapsed, setHubCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
   });
@@ -58,7 +78,14 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
   useEffect(() => { if (!onProject) setProjectPinned(false); }, [onProject]);
   const collapsed = onProject ? !projectPinned : hubCollapsed;
   // Hover/focus on the collapsed rail floats the full panel over the canvas without shifting it.
+  // Mouse peeks after a short intent delay so overshoots from the canvas never flash it open.
   const [peek, setPeek] = useState(false);
+  const peekTimer = useRef(0);
+  const peekLater = (next: boolean) => {
+    clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(() => setPeek(next), next ? 150 : 120);
+  };
+  useEffect(() => () => clearTimeout(peekTimer.current), []);
   const expanded = !collapsed || peek;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -77,13 +104,14 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
   }, []);
   function toggleCollapsed() {
     const next = !collapsed;
+    clearTimeout(peekTimer.current);
     setPeek(false);
     if (onProject) return setProjectPinned(!next);
     setHubCollapsed(next);
     try { localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0"); } catch { /* storage blocked: keep in memory */ }
   }
   const low = !!credits && credits.remaining <= Math.max(1, credits.limit * 0.2);
-  const panel = { route, projectId, recents, credits, plan, account };
+  const panel = { route, projectId, recents, credits, plan, account, launcher };
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
@@ -91,10 +119,12 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
         <aside
           className={cn("sidebar sticky top-0 z-40 hidden h-svh shrink-0 transition-[width,box-shadow] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none lg:block", collapsed ? "w-16" : "w-60")}
           data-collapsed={collapsed || undefined}
-          onMouseEnter={() => setPeek(collapsed)}
-          onMouseLeave={() => setPeek(false)}
-          onFocus={() => setPeek(collapsed)}
-          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPeek(false); }}
+          onPointerEnter={event => { if (collapsed && event.pointerType === "mouse" && matchMedia("(hover: hover) and (pointer: fine)").matches) peekLater(true); }}
+          onPointerLeave={event => { if (event.pointerType === "mouse") peekLater(false); }}
+          onClick={() => clearTimeout(peekTimer.current)}
+          // Keyboard focus peeks at once; a tap's focus does not.
+          onFocus={event => { if (collapsed && event.target.matches(":focus-visible")) { clearTimeout(peekTimer.current); setPeek(true); } }}
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { clearTimeout(peekTimer.current); setPeek(false); } }}
         >
           <div className={cn("absolute inset-y-0 left-0 overflow-x-hidden overflow-y-auto overscroll-contain border-0 border-r border-solid border-rail-border bg-rail transition-[width,box-shadow] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none", expanded ? "w-60" : "w-16", peek && collapsed && "shadow-[var(--elev-2)]")}>
             <NavPanel {...panel} collapsed={!expanded} control={
@@ -102,17 +132,21 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
                 <Icon name="panel-left" />
               </Button>
             } />
+            {/* Touch has no hover peek: the collapsed rail keeps a live expand toggle over the mark. */}
+            {!expanded && <Button variant="ghost" size="icon" className="absolute top-4 left-3 hidden bg-rail pointer-coarse:inline-flex" aria-label="Expand sidebar" onClick={toggleCollapsed}>
+              <Icon name="panel-left" />
+            </Button>}
           </div>
         </aside>
         <div className="workspace-body">
-          {route !== "project" && <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2.5 border-0 border-b border-solid border-border-soft bg-paper pr-4 pl-3 md:h-[60px] lg:hidden">
+          {!onProject && <header className="topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2.5 border-0 border-b border-solid border-border-soft bg-paper pr-4 pl-3 md:h-[60px] lg:hidden">
             <Button variant="ghost" size="icon" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
               <Icon name="menu" />
             </Button>
             <a href="/projects" aria-label="Riflo projects" className={cn("flex min-h-11 items-center", brandLink)}><BrandLockup /></a>
             <div className="ml-auto flex items-center gap-2">
               {credits && <CreditsPill credits={credits.remaining} low={low} className="max-md:hidden" />}
-              <Button size="compact" onClick={requestImport}><Icon name="plus" />New</Button>
+              <Button size="compact" disabled={launcher.disabled} onClick={requestImport}>{launcher.pending ? <><Icon name="clock" />Check import status</> : <><Icon name="plus" />New</>}</Button>
             </div>
           </header>}
           <dialog
@@ -120,9 +154,9 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
             className="nav-drawer"
             aria-label="Navigation"
             onClose={() => setDrawerOpen(false)}
-            onClick={event => { if (event.target === event.currentTarget) setDrawerOpen(false); }}
+            {...backdropDismiss(() => setDrawerOpen(false))}
           >
-            <NavPanel {...panel} collapsed={false} control={
+            <NavPanel {...panel} collapsed={false} onNavigate={() => setDrawerOpen(false)} control={
               <Button variant="ghost" size="icon" ref={(button: HTMLButtonElement | null) => button?.setAttribute("autofocus", "")} aria-label="Close navigation" onClick={() => setDrawerOpen(false)}>
                 <Icon name="close" />
               </Button>
@@ -135,15 +169,18 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
   );
 }
 
-function NavPanel({ route, projectId, recents, credits, plan, account, collapsed, control }: {
+function NavPanel({ route, projectId, recents, credits, plan, account, launcher, collapsed, control, onNavigate }: {
   route: Route;
   projectId?: string;
   recents: ReturnType<typeof useShellData>["recents"];
   credits: ReturnType<typeof useShellData>["credits"];
   plan: string;
   account: Account;
+  launcher: ReturnType<typeof useShellData>["launcher"];
   collapsed: boolean;
   control: ReactNode;
+  /** Drawer only: any tap on a nav link or the launcher closes it, even when the route does not change. */
+  onNavigate?: () => void;
 }) {
   const row = "flex items-center rounded-sm text-ui text-muted-foreground no-underline transition-[color,background-color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] active:scale-[0.99] motion-reduce:active:scale-100 hover:bg-rail-hover hover:text-ink aria-[current=page]:bg-rail-selected aria-[current=page]:font-medium aria-[current=page]:text-ink max-lg:text-body";
   // The panel fills the rail (64 <-> 240px), so the CTA, nav rows and selected pill are w-full and track the rail edge on
@@ -155,20 +192,23 @@ function NavPanel({ route, projectId, recents, credits, plan, account, collapsed
   const fixed = "lg:w-[216px] lg:min-w-[216px]";
   const active = destinations.find(item => item.routes.includes(route))?.path ?? "";
   const nav = useActiveIndicator<HTMLElement>(active);
+  const label = launcher.pending ? "Check import status" : "New project";
   return (
-    <div className="flex min-h-full flex-col px-3 py-4 lg:pr-[11px]">
+    <div className="flex min-h-full flex-col px-3 py-4 lg:pr-[11px]" onClick={event => { if (onNavigate && (event.target as Element).closest("a")) onNavigate(); }}>
       <div className={cn("flex min-h-9 items-center justify-between", fixed)}>
         <a href="/projects" aria-label="Riflo projects" className={cn("flex min-h-9 items-center px-[7px] max-lg:min-h-11", brandLink)}><BrandLockup markOnly={collapsed} /></a>
         <div className={fade} inert={collapsed}>{control}</div>
       </div>
       <Button
-        variant={collapsed ? "outline" : "default"}
+        // /projects carries its own primary New project; the rail copy steps down so only one solid CTA shows.
+        variant={collapsed || route === "projects" ? "outline" : "default"}
         className="mt-4 w-full justify-start overflow-hidden px-[11px] whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] [transition-duration:var(--motion-content-t),var(--motion-content-t),var(--motion-content-t),var(--motion-content-t),var(--motion-control-t)] ease-[var(--ease-in-out)]"
-        aria-label={collapsed ? "New project" : undefined}
-        title={collapsed ? "New project" : undefined}
-        onClick={requestImport}
+        aria-label={collapsed ? label : undefined}
+        title={collapsed ? label : undefined}
+        disabled={launcher.disabled}
+        onClick={() => { onNavigate?.(); requestImport(); }}
       >
-        <Icon name="plus" /><span className={fade}>New project</span>
+        <Icon name={launcher.pending ? "clock" : "plus"} /><span className={fade}>{label}</span>
       </Button>
       <nav ref={nav} aria-label="Main navigation" className="relative mt-4 flex flex-col gap-1">
         <span aria-hidden="true" data-indicator="y" className={cn(indicatorClass, "right-0 rounded-sm bg-rail-selected motion-reduce:transition-none")} />
@@ -194,7 +234,7 @@ function NavPanel({ route, projectId, recents, credits, plan, account, collapsed
               return (
                 <li key={project.id}>
                   <a href={`/projects/${project.id}`} aria-current={current ? "page" : undefined} title={project.source.name} className={cn(row, "group h-[34px] gap-2 px-2.5 max-lg:h-11")}>
-                    <span aria-hidden="true" className="size-1.5 shrink-0 scale-[0.83] rounded-full bg-success opacity-70 transition-[opacity,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] group-hover:scale-100 group-hover:opacity-100 group-aria-[current=page]:scale-100 group-aria-[current=page]:opacity-100 motion-reduce:transition-none" />
+                    <span aria-hidden="true" className={cn("size-1.5 shrink-0 scale-[0.83] rounded-full opacity-70 transition-[opacity,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] group-hover:scale-100 group-hover:opacity-100 group-aria-[current=page]:scale-100 group-aria-[current=page]:opacity-100 motion-reduce:transition-none", dotTone(project))} />
                     <span className="truncate">{project.source.name}</span>
                   </a>
                 </li>
@@ -217,24 +257,22 @@ function NavPanel({ route, projectId, recents, credits, plan, account, collapsed
             </a>
           </div>
         )}
-        <div className="flex items-center gap-2 px-1.5 py-1.5">
+        <a href="/settings" aria-label={collapsed ? "Account settings" : undefined} title={collapsed ? "Account settings" : undefined} className={cn(row, "gap-2 px-1.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring", collapsed ? "w-10" : "w-full")}>
           <Initials identity={account.identity} photoURL={account.photoURL} />
           <div className={cn("min-w-0 flex-1", fade)} inert={collapsed}>
             <strong className="block truncate text-ui font-medium text-ink" title={account.identity}>{account.identity}</strong>
             {plan && <span className="block truncate text-caption font-medium text-text-subtle">{plan}</span>}
           </div>
-        </div>
+        </a>
       </div>
     </div>
   );
 }
 
 function Initials({ identity, photoURL }: { identity?: string; photoURL?: string }) {
-  const words = (identity || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "U").slice(0, 2)).toUpperCase();
   return (
     <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-caption font-medium text-primary">
-      {initials}
+      {initials(identity)}
       {photoURL && <img src={photoURL} alt="" referrerPolicy="no-referrer" ref={img => { if (img?.complete && img.naturalWidth) img.dataset.loaded = ""; }} onLoad={event => { event.currentTarget.dataset.loaded = ""; }} className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-[var(--motion-content-t)] ease-[var(--ease-out)] data-[loaded]:opacity-100 motion-reduce:transition-none" onError={event => { event.currentTarget.style.display = "none"; }} />}
     </span>
   );

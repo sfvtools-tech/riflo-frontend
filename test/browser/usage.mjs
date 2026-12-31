@@ -77,7 +77,7 @@ export async function checkUsage({command,evaluate,navigate,waitFor,waitUntil,ca
   Object.assign(lifecycle,{trial:{state:'expired',startsAt:trial.startsAt,expiresAt:trial.expiresAt}});
   Object.assign(usage,{periods:[trial],startsAt:trial.startsAt,expiresAt:trial.expiresAt,limits:counts,consumed:trial.consumed,reserved:zero,remaining:zero});
   setLifecycleCapabilities({lifecycle,subscription:{active:false,reason:'trial_expired',expiresAt:trial.expiresAt}});
-  await navigate('/usage');await waitFor('Your trial has ended');await waitFor('Your projects and drafts are still here. Choose a plan to keep creating.');await ready();
+  await navigate('/usage');await waitFor('Your trial has ended');await waitFor('Paid plans are coming soon. Your projects and drafts stay available.');await ready();
   assert.match(await text(),/Ended .*2026/);
   assert.equal(await articles(),0,'trial ended shows only the ended card');
   assert.equal((await text()).includes('left'),false,'no dead 0-left meters');

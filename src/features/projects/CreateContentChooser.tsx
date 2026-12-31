@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Icon } from "../../shared/ui/Icon";
 import { useContentMotion, useHeightMotion } from "../../shared/ui/motion";
+import { backdropDismiss } from "../../shared/ui/backdrop";
 import type { Format } from "./generation-response";
 
 // Figma H1-C2 art is drawn on a 200x100 canvas; mobile cards scale it to 144x72.
@@ -125,7 +126,6 @@ export function CreateContentChooser({ children, footer, title, subtitle, credit
   const body = useRef<HTMLDivElement>(null);
   const lastFormat = useRef<string | null>(null);
   const wasOptions = useRef(false);
-  const pointerDownOnBackdrop = useRef(false);
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -157,16 +157,9 @@ export function CreateContentChooser({ children, footer, title, subtitle, credit
       className={cn("create-content-dialog box-border flex-col overflow-hidden border border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow-dialog)] backdrop:bg-[var(--scrim)] open:flex",
         "m-auto w-[720px] max-w-[calc(100vw-32px)] max-h-[85svh] rounded-lg",
         "max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:max-h-[92svh] max-sm:rounded-none max-sm:rounded-t-sheet max-sm:border-x-0 max-sm:border-b-0")}
-      onPointerDown={event => { pointerDownOnBackdrop.current = event.target === event.currentTarget; }}
-      onMouseDown={event => { pointerDownOnBackdrop.current = event.target === event.currentTarget; }}
-      onClick={event => {
-        const fromBackdrop = pointerDownOnBackdrop.current;
-        pointerDownOnBackdrop.current = false;
-        if (fromBackdrop && event.target === event.currentTarget) onOpenChange(false);
-      }}
+      {...backdropDismiss(() => onOpenChange(false))}
       onCancel={event => { event.preventDefault(); onOpenChange(false); }}
       onClose={() => {
-        pointerDownOnBackdrop.current = false;
         const event = new Event("closeAutoFocus", { cancelable: true });
         onCloseAutoFocus?.(event);
         if (!event.defaultPrevented && trigger.current?.isConnected) trigger.current.focus();

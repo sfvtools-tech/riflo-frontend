@@ -1,6 +1,7 @@
 import { Component, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { useRouteMotion } from "../shared/ui/motion";
 import { SignIn } from "../features/signin/SignIn";
 import { Brand } from "../shared/ui/Brand";
@@ -199,9 +200,16 @@ function Studio({
           icon="user-x"
           tone="error"
           title="Couldn't load your account"
-          detail="We couldn't reach your account right now. Your projects and drafts are safe."
+          detail={<>
+            We couldn't reach your account right now. Your projects and drafts are safe.
+            {error && <InlineNoticeBanner tone="danger" className="mt-4 text-left">{error}</InlineNoticeBanner>}
+          </>}
           onRetry={() => setAccountError("")}
-          actions={logout && <Button variant="outline" className={systemActionClass} disabled={busy} onClick={() => void logout()}>Sign out</Button>}
+          actions={<>
+            <Button variant="outline" asChild className={systemActionClass}><a href="/projects">Back to projects</a></Button>
+            {logout && <Button variant="outline" className={systemActionClass} disabled={busy} onClick={() => void logout()}>{busy ? "Signing out..." : "Sign out"}</Button>}
+          </>}
+          caption={email ? `Signed in as ${email}` : undefined}
         />
       </StandalonePage>
     );

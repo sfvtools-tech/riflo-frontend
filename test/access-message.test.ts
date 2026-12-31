@@ -18,4 +18,6 @@ test("access explanations follow the backend decision rather than inferring expi
   assert.doesNotMatch(accessMessage({ ...subscription, expiresAt: null })!.detail, /Access ended/);
   assert.equal(accessMessage({ ...subscription, reason: "trial_expired" })!.banner, "Your trial has ended. Saved projects and drafts stay readable.");
   assert.match(expired.banner, /^Your access has expired\./);
+  assert.doesNotMatch(accessMessage({ ...subscription, reason: "trial_expired" })!.detail, /Choose a plan/, "no plan picker exists yet");
+  assert.equal(accessMessage({ active: false, reason: "trial_eligible" })!.label, "Trial not started");
 });

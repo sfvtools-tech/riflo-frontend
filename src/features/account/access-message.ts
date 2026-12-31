@@ -22,7 +22,7 @@ export function accessMessage(
       return { title: "Your access has expired", detail: `${ended}${saved}`, label: "Access expired", banner: `Your access has expired. ${readable}` };
     }
     case "trial_expired":
-      return { title: "Your trial has ended", detail: "Your projects and drafts are still here. Choose a plan to keep creating.", label: "Trial ended", banner: `Your trial has ended. ${readable}` };
+      return { title: "Your trial has ended", detail: "Paid plans are coming soon. Your projects and drafts stay available.", label: "Trial ended", banner: `Your trial has ended. ${readable}` };
     case "subscription_not_started":
       return { title: "Your access hasn't started yet", detail: `New creation is unavailable until your access starts. ${saved}`, label: "Access not started", banner: `Your access hasn't started yet. ${readable}` };
     case "subscription_required":

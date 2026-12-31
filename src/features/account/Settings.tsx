@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { indicatorClass, useActiveIndicator, useContentMotion, useExitPresence } from "../../shared/ui/motion";
 import { cn } from "@/lib/utils";
+import { initials } from "../../shared/lib/format";
 
 const sections = [
   { key: "general", path: "/settings", label: "Personal" },
@@ -34,7 +35,7 @@ export function SettingsFrame({ section, notice, children }: { section: Settings
         key={item.key}
         href={item.path}
         aria-current={item.key === section ? "page" : undefined}
-        className="relative -mb-px inline-flex h-9 items-center rounded-t-sm px-3 text-ui text-muted-foreground no-underline outline-none transition-[color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:active:scale-[var(--press-scale)] motion-reduce:transition-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:font-medium aria-[current=page]:text-ink max-md:h-11"
+        className="relative -mb-px inline-flex h-9 items-center rounded-t-sm px-3 text-ui text-muted-foreground no-underline outline-none transition-[color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:active:scale-[var(--press-scale)] motion-reduce:transition-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:font-medium aria-[current=page]:text-ink touch:h-11"
       >{item.label}</a>)}
     </nav>
     {notice}
@@ -44,9 +45,8 @@ export function SettingsFrame({ section, notice, children }: { section: Settings
 }
 
 export function Avatar({ identity, photoURL }: { identity?: string; photoURL?: string }) {
-  const initials = (identity || "R").trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join("");
   return <span className="relative grid size-[42px] shrink-0 place-items-center overflow-hidden rounded-full bg-primary-tint text-ui font-medium text-primary max-md:size-10 max-md:bg-primary max-md:text-primary-foreground md:text-body" aria-hidden="true">
-    {initials}
+    {initials(identity)}
     {photoURL && <img className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-[var(--motion-content-t)] ease-[var(--ease-out)] data-[loaded]:opacity-100 motion-reduce:transition-none" src={photoURL} alt="" referrerPolicy="no-referrer" ref={img => { if (img?.complete && img.naturalWidth) img.dataset.loaded = ""; }} onLoad={event => { event.currentTarget.dataset.loaded = ""; }} onError={event => { event.currentTarget.style.display = "none"; }} />}
   </span>;
 }

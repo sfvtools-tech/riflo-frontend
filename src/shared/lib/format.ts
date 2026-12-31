@@ -67,3 +67,9 @@ export function relativeAge(value: string, now = Date.now()) {
   if (minutes < 2880) return "Yesterday";
   return formatDate(value);
 }
+
+/** Avatar initials from a display name or email: "Ada Lovelace" / "ada.lovelace@x.com" -> "AL". */
+export function initials(identity?: string) {
+  const words = (identity || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "U").slice(0, 2)).toUpperCase();
+}

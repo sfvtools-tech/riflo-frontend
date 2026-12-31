@@ -1,5 +1,6 @@
 import * as React from "react"
 import { Button } from "./button"
+import { backdropDismiss } from "../../shared/ui/backdrop"
 
 // Desktop: 420px centred modal. Mobile: bottom sheet with a grabber and stacked full-width actions.
 export function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel = "Keep editing", destructive = false, busy = false, canConfirm = true, onConfirm, onCancel }: {
@@ -43,8 +44,8 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
       tabIndex={-1}
       aria-labelledby={titleId}
       onCancel={event => { event.preventDefault(); if (!busy) onCancel() }}
-      onClick={event => { if (event.target === event.currentTarget && !busy) onCancel() }}
-      className="confirm-dialog outline-none m-auto w-[420px] max-w-[calc(100vw-32px)] rounded-xl border border-solid border-border bg-surface p-[22px] text-ink shadow-[var(--shadow-dialog)] backdrop:bg-[var(--scrim)] max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:px-[22px] max-md:pt-3 max-md:pb-7"
+      {...backdropDismiss(() => { if (!busy) onCancel() })}
+      className="confirm-dialog outline-none m-auto w-[420px] max-w-[calc(100vw-32px)] rounded-xl border border-solid border-border bg-surface p-[22px] text-ink shadow-[var(--shadow-dialog)] backdrop:bg-[var(--scrim)] max-md:mb-0 max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:px-[22px] max-md:pt-3 max-md:pb-[max(28px,env(safe-area-inset-bottom))]"
     >
       <div className="flex flex-col gap-4">
         <span aria-hidden="true" className="mx-auto h-1 w-9 rounded-full bg-border md:hidden" />

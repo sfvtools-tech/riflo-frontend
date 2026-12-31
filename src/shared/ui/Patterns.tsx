@@ -202,7 +202,7 @@ export function AccessBanner({ children, className }: { children: ReactNode; cla
         <Icon name="circle-alert" size={16} className="mt-0.5 shrink-0 text-warning md:mt-0" />
         {children}
       </p>
-      <a href="/usage" className={cn(tapArea, "shrink-0 rounded-sm border border-solid border-warning-border bg-surface px-3 py-1.5 text-label font-medium text-warning no-underline outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-0 md:bg-transparent md:p-0 md:text-body-sm md:hover:underline")}>View plan</a>
+      <a href="/usage" className={cn(tapArea, "shrink-0 rounded-sm border border-solid border-warning-border bg-surface px-3 py-1.5 text-label font-medium text-warning no-underline outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-0 md:bg-transparent md:p-0 md:text-body-sm md:hover:underline")}>View usage</a>
     </div>
   );
 }

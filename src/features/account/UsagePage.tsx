@@ -11,6 +11,7 @@ import { formatDate, formatDateRange, formatShortDate } from "../../shared/lib/f
 import { requestImport } from "../../app/navigation";
 import type { Capabilities } from "./account-response";
 import { accessMessage } from "./access-message";
+import { planNames } from "./lifecycle-response";
 import { formatMeta, isFormat } from "../projects/generation-response";
 import { allowanceAmount, usageLabels, readUsage, type Usage } from "./usage-response";
 
@@ -18,7 +19,6 @@ import { allowanceAmount, usageLabels, readUsage, type Usage } from "./usage-res
 const share = (amount: number, limit: number) => limit > 0 && amount > 0 ? `max(2px, ${Math.min(100, amount / limit * 100)}%)` : "0";
 const unit = (key: string) => key === "sourceSeconds" ? "" : key === "creationCredits" ? " credits" : " outputs";
 const metricIcon = (key: string): IconName => key === "sourceSeconds" ? "clock" : isFormat(key) ? formatMeta[key].icon : "sparkles";
-const planNames = { lower: "Starter plan", higher: "Pro plan" } as const;
 // Figma 273:6841 / 505:1308: plan cards are radius-lg on mobile, radius-md on desktop.
 const cardClass = "flex flex-wrap items-center gap-4 rounded-lg border border-solid p-4 md:rounded-md md:px-6 md:py-5";
 const neutralCard = `${cardClass} border-border-soft bg-surface`;

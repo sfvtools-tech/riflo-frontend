@@ -862,7 +862,7 @@ loadingChecks: try {
   await evaluate(`document.querySelector('#drive-link').focus()`);
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await waitFor('Check import status');
+  await waitUntil(`Array.from(document.querySelectorAll('#project-import button')).some(button=>!button.disabled&&button.textContent.includes('Check import status'))`,'in-dialog import status');
   holdReads.add('/v1/projects/test_project');holdReads.add('/v1/projects/test_project/generation');holdReads.add('/v1/projects/test_project/outputs');await evaluate(`Array.from(document.querySelectorAll('#project-import button')).find(button=>!button.disabled&&button.textContent.includes('Check import status')).click()`);
   await waitUntil(`Boolean(document.querySelector('[aria-label="Loading project"]'))`, 'cold detail skeleton');
   // Measured against the workspace header: the shell rail and page-enter rise animate independently.
