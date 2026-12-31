@@ -120,6 +120,7 @@ const slotFailureMessages: Record<string, string> = {
   attempts_exhausted: "Generation couldn't finish after several attempts. Try again or adjust your options.",
   subscription_required: "Active account access is required to finish this content.",
   allowance_exceeded: "Not enough allowance remained to finish this content.",
+  provider_unavailable: "Riflo can't make content right now. We're on it, and no credits were used.",
 };
 export function generationFailureMessage(batch: Batch | null): string {
   const failure = batch?.slots.find(slot => slot.status === "failed" && slot.errorCode && Object.hasOwn(slotFailureMessages, slot.errorCode));

@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { SkeletonBlock } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { errorMessage, isAbortError } from "../../../shared/api/client";
 import { formatTimestamp } from "../../../shared/lib/format";
 import { Icon } from "../../../shared/ui/Icon";
 import { useExitPresence } from "../../../shared/ui/motion";
 import { VideoSafeZones } from "../VideoSafeZones";
 import { clipRange } from "../generation-response";
-import { firstLine } from "./export";
-import { ViewerFrame, usePrivateAsset, type ViewerProps } from "./shared";
+import { applyClipResume, clipErrorRecovery, firstLine, type ClipRecoveryState } from "./export";
+import { ViewerFrame, usePrivateAsset, type Notice, type ViewerProps } from "./shared";
 
 const speeds = [1, 1.5, 2] as const;
 const clock = (seconds: number) => formatTimestamp(Math.floor(Number.isFinite(seconds) ? seconds : 0));
@@ -16,10 +17,12 @@ const clock = (seconds: number) => formatTimestamp(Math.floor(Number.isFinite(se
 /** CL-A: unobstructed 9:16 frame with a detached control dock and a theater mode. */
 export function ClipViewer({ api, output }: ViewerProps) {
   const asset = output.assets?.find(item => item.contentType === "video/mp4") ?? output.assets?.[0];
-  const { url, error, retry } = usePrivateAsset(api, asset?.downloadPath ?? "", asset?.contentType ?? "video/mp4", output.expiresAt);
+  const { url, linkExpiresAt, error, retry } = usePrivateAsset(api, asset?.downloadPath ?? "", asset?.contentType ?? "video/mp4", output.expiresAt, true);
   const video = useRef<HTMLVideoElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const recovery = useRef<ClipRecoveryState>({ retried: false, resume: null });
+  const downloadOp = useRef<AbortController | null>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -28,12 +31,25 @@ export function ClipViewer({ api, output }: ViewerProps) {
   const [theater, setTheater] = useState(false);
   const [muted, setMuted] = useState(false);
   const [size, setSize] = useState<[number, number] | null>(null);
+  const [mediaError, setMediaError] = useState("");
+  const [downloadNotice, setDownloadNotice] = useState<Notice>(null);
   // Visual state outlives the toggle so the overlay and the theater room can fade out before they unmount/snap back.
   const zonesShown = useExitPresence(safeZones, "content");
   const room = useExitPresence(theater, "overlay-exit");
   const [visited, setVisited] = useState(false);
   if (room && !visited) setVisited(true);
-  useEffect(() => { setPlaying(false); setTime(0); setDuration(0); setSize(null); }, [url]);
+  useEffect(() => {
+    recovery.current = { retried: false, resume: null };
+    setMediaError("");
+    setDownloadNotice(null);
+    return () => { downloadOp.current?.abort(); };
+  }, [api, asset?.downloadPath, output.expiresAt]);
+  useEffect(() => {
+    if (!recovery.current.resume) { setPlaying(false); setTime(0); setDuration(0); setSize(null); }
+  }, [url]);
+  useEffect(() => {
+    if (error) { recovery.current.resume = null; setPlaying(false); }
+  }, [error]);
   useEffect(() => { if (video.current) video.current.playbackRate = speed; }, [speed, url]);
   useEffect(() => { if (video.current) video.current.muted = muted; }, [muted, url]);
   useEffect(() => {
@@ -71,8 +87,53 @@ export function ClipViewer({ api, output }: ViewerProps) {
     if (node.paused) void node.play().catch(() => setPlaying(false));
     else node.pause();
   }
-  const downloadLink = (variant: "default" | "outline", className?: string) => url && asset
-    ? <Button asChild size="compact" variant={variant} className={cn("touch:h-11", className)}><a href={url} download={`${asset.id}.mp4`}><Icon name="download" />Download</a></Button>
+  function handleVideoError(event: SyntheticEvent<HTMLVideoElement>) {
+    if (!clipErrorRecovery(recovery.current, event.currentTarget, time)) {
+      setPlaying(false);
+      setMediaError("This video could not be played. Try again.");
+      return;
+    }
+    retry();
+  }
+  function handleRetry() {
+    recovery.current = { retried: false, resume: null };
+    setMediaError("");
+    retry();
+  }
+  async function handleDownloadClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (!asset) return;
+    if (Date.parse(output.expiresAt) <= Date.now()) {
+      event.preventDefault();
+      setDownloadNotice({ message: "This file has expired and is no longer available.", tone: "error" });
+      return;
+    }
+    if (!linkExpiresAt || url.startsWith("blob:") || Date.parse(linkExpiresAt) > Date.now() + 5000) return;
+    event.preventDefault();
+    if (downloadOp.current) return;
+    const controller = new AbortController();
+    downloadOp.current = controller;
+    setDownloadNotice(null);
+    try {
+      const fresh = await api.assetUrl(asset.downloadPath, controller.signal);
+      if (controller.signal.aborted) return;
+      if (Date.parse(output.expiresAt) <= Date.now()) {
+        setDownloadNotice({ message: "This file has expired and is no longer available.", tone: "error" });
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = fresh.url;
+      a.download = `${asset.id}.mp4`;
+      a.click();
+    } catch (cause) {
+      if (!isAbortError(cause, controller.signal)) setDownloadNotice({ message: errorMessage(cause), tone: "error" });
+    } finally {
+      if (downloadOp.current === controller) downloadOp.current = null;
+    }
+  }
+  const displayError = error || mediaError;
+  const ready = Boolean(url && !displayError);
+  const downloadLink = (variant: "default" | "outline", className?: string) => ready && asset
+    ? <Button asChild size="compact" variant={variant} className={cn("touch:h-11", className)}><a href={url} download={`${asset.id}.mp4`} onClick={event => void handleDownloadClick(event)}><Icon name="download" />Download</a></Button>
     : null;
   const safeToggle = (
     <Button size="compact" variant="outline" aria-pressed={safeZones} onClick={() => setSafeZones(value => !value)} className={cn("touch:h-11 max-md:flex-1", !room && "aria-pressed:bg-subtle")}>
@@ -94,7 +155,7 @@ export function ClipViewer({ api, output }: ViewerProps) {
   const dockButton = cn("touch:size-11", room && "text-on-story/70 hover:bg-on-story/10 hover:text-on-story");
   const dockText = cn("font-mono text-mono tabular-nums", room ? "text-on-story/70" : "text-muted-foreground");
   return (
-    <ViewerFrame label="Short clip" meta={meta} notice={null} actions={<>{safeToggle}{downloadLink("outline", "border-primary/40 bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint max-md:order-first max-md:flex-1 max-md:border-transparent max-md:bg-primary max-md:text-primary-foreground max-md:hover:bg-primary-hover")}</>}>
+    <ViewerFrame label="Short clip" meta={meta} notice={downloadNotice} actions={<>{safeToggle}{downloadLink("outline", "border-primary/40 bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint max-md:order-first max-md:flex-1 max-md:border-transparent max-md:bg-primary max-md:text-primary-foreground max-md:hover:bg-primary-hover")}</>}>
       <div ref={stage} data-theater={room ? (theater ? "open" : "closing") : visited ? "off" : undefined} className={cn("clip-stage flex flex-col items-center gap-3", room && "fixed inset-0 z-50 justify-center gap-4 bg-media p-6 text-on-story max-md:gap-0 max-md:p-0")}
         role={theater ? "dialog" : undefined} aria-modal={theater || undefined} aria-label={theater ? "Short clip theater" : undefined}>
         {room && (
@@ -107,10 +168,10 @@ export function ClipViewer({ api, output }: ViewerProps) {
           </div>
         )}
         <div className={cn("clip-frame relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-media", room ? "h-[calc(100svh-180px)] w-auto max-w-full max-md:h-auto max-md:w-full max-md:rounded-none" : "max-w-[288px] max-md:max-w-[260px]")}>
-          {error ? (
+          {displayError ? (
             <div role="alert" className="grid h-full place-content-center gap-3 p-6 text-center text-ui text-on-story">
-              <p className="m-0">{error}</p>
-              <Button variant="outline" size="compact" className="mx-auto" onClick={retry}>Retry</Button>
+              <p className="m-0">{displayError}</p>
+              <Button variant="outline" size="compact" className="mx-auto" onClick={handleRetry}>Retry</Button>
             </div>
           ) : !url ? (
             <><SkeletonBlock kind="card" className="h-full rounded-none opacity-20" /><span className="sr-only" role="status">Opening private file</span></>
@@ -119,11 +180,21 @@ export function ClipViewer({ api, output }: ViewerProps) {
               onClick={toggle}
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
               onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
-              onLoadedMetadata={event => { setDuration(event.currentTarget.duration); setSize([event.currentTarget.videoWidth, event.currentTarget.videoHeight]); }} />
+              onError={handleVideoError}
+              onLoadedMetadata={event => {
+                const node = event.currentTarget;
+                setDuration(node.duration);
+                setSize([node.videoWidth, node.videoHeight]);
+                const resumed = applyClipResume(recovery.current, node);
+                if (!resumed) return;
+                setTime(resumed.time);
+                if (resumed.play) void node.play().catch(() => setPlaying(false));
+                else setPlaying(false);
+              }} />
           )}
           {zonesShown && <VideoSafeZones closing={!safeZones} />}
           {/* Phones: controls overlay the frame; the detached dock is tablet/desktop (and the phone theater bar). */}
-          {url && <>
+          {ready && <>
             <Button size="icon" aria-label={playing ? "Pause" : "Play"} onClick={toggle}
               className="absolute top-1/2 left-1/2 z-10 size-12 -translate-1/2 rounded-full border border-solid border-on-story/20 bg-media/70 text-on-story hover:bg-media/80 md:hidden">
               <Icon name={playing ? "pause" : "play"} />
@@ -140,7 +211,7 @@ export function ClipViewer({ api, output }: ViewerProps) {
         {!room && range && <p className="m-0 -mt-3 text-center font-mono text-mono tabular-nums text-muted-foreground md:hidden">{range}</p>}
         <div className={cn("flex min-h-12 w-full max-w-[460px] flex-wrap items-center gap-x-3 gap-y-1 rounded-md max-md:gap-x-2 border border-solid border-border-soft bg-surface px-2.5 py-1 text-ink shadow-[var(--elev-1)] md:flex-nowrap",
           room ? "max-w-[560px] border-on-story/15 bg-on-story/5 text-on-story shadow-none max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pb-4" : "max-md:hidden")}>
-          <Button size="icon-sm" className={cn("rounded-full touch:size-11 max-md:hidden", room && "bg-on-story text-media hover:bg-on-story/90")} disabled={!url} aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
+          <Button size="icon-sm" className={cn("rounded-full touch:size-11 max-md:hidden", room && "bg-on-story text-media hover:bg-on-story/90")} disabled={!ready} aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
             <Icon name={playing ? "pause" : "play"} size={14} />
           </Button>
           <span className={dockText}>{clock(time)}</span>

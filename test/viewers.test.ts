@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPdf, firstLine, parseBlocks, parseNewsletter, wordCount } from '../src/features/projects/viewers/export.ts';
+import { applyClipResume, buildPdf, clipErrorRecovery, firstLine, parseBlocks, parseNewsletter, wordCount } from '../src/features/projects/viewers/export.ts';
 
 test('buildPdf writes a parseable xref that points at every object', () => {
   const jpeg = new Uint8Array([0xff, 0xd8, 0x00, 0x01, 0xff, 0xd9]);
@@ -35,4 +35,24 @@ test('parseBlocks groups headings, lists, quotes and paragraphs', () => {
   assert.deepEqual(parseBlocks('Hit reply.\n\n- Jatin').at(-1), { kind: 'p', text: '- Jatin' });
   assert.equal(firstLine('\n## **Hook** here\nmore'), 'Hook here');
   assert.equal(wordCount('  one two\nthree '), 3);
+});
+
+test('clip error recovery refreshes once per load and resumes at the saved time', () => {
+  const state = { retried: false, resume: null };
+  // First error where the browser reset currentTime to 0 keeps savedTime.
+  assert.equal(clipErrorRecovery(state, { currentTime: 0, paused: false, ended: false }, 12.5), true);
+  assert.deepEqual(state.resume, { time: 12.5, play: true });
+  const reloaded = { duration: 30, currentTime: 0 };
+  assert.deepEqual(applyClipResume(state, reloaded), { time: 12.5, play: true });
+  assert.equal(reloaded.currentTime, 12.5);
+  assert.equal(state.resume, null);
+  // A second error on the same load does not loop another refresh.
+  assert.equal(clipErrorRecovery(state, { currentTime: 18, paused: false, ended: false }, 18), false);
+  assert.equal(state.resume, null);
+  // Manual reset allows recovery again and clamps to duration.
+  state.retried = false;
+  assert.equal(clipErrorRecovery(state, { currentTime: 45, paused: true, ended: false }, 12.5), true);
+  const clamped = { duration: 30, currentTime: 0 };
+  assert.deepEqual(applyClipResume(state, clamped), { time: 30, play: false });
+  assert.equal(clamped.currentTime, 30);
 });
