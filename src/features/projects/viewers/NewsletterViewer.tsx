@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Icon } from "../../../shared/ui/Icon";
 import { Blocks } from "./ArticleViewer";
 import { parseBlocks, parseNewsletter, readMinutes, wordCount } from "./export";
@@ -23,7 +24,7 @@ export function NewsletterViewer({ api, projectId, output }: ViewerProps) {
               <div key={label} className="flex min-h-11 items-center gap-4 px-4 py-1.5 md:touch:py-0 max-md:relative max-md:flex-col max-md:items-start max-md:gap-0.5 max-md:px-0 max-md:py-3 max-md:pr-12">
                 <dt className="w-14 shrink-0 max-md:w-auto text-label text-text-subtle max-md:font-mono max-md:text-caption max-md:uppercase max-md:tracking-[0.06em]">{label}{label === "Preview" && <span className="md:hidden"> text</span>}</dt>
                 <dd className={label === "Subject" ? "m-0 min-w-0 flex-1 text-body-sm font-medium text-ink max-md:text-body" : "m-0 min-w-0 flex-1 text-ui text-muted-foreground"}>{value}</dd>
-                <Button variant="outline" size="icon-sm" className="touch:size-11 max-md:absolute max-md:top-1/2 max-md:right-0 max-md:-translate-y-1/2" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(value, `${label} copied`, label)}><Icon name={copiedKey === label ? "check" : "copy"} size={14} /></Button>
+                <Button variant="outline" size="icon-sm" className={cn("touch:size-11 transition-colors motion-reduce:transition-none max-md:absolute max-md:top-1/2 max-md:right-0 max-md:-translate-y-1/2", copiedKey === label && "border-success-border bg-success-bg text-success hover:bg-success-bg hover:text-success")} aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(value, `${label} copied`, label)}><Icon name={copiedKey === label ? "check" : "copy"} size={14} /></Button>
               </div>
             ))}
           </dl>

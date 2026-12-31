@@ -8,7 +8,8 @@ import type { Output } from "../generation-response";
 import { textFileName } from "./export";
 
 export type ViewerProps = { api: StudioApi; projectId: string; output: Output };
-export type Notice = { message: string; tone: "success" | "error" } | null;
+/** inline: the clicked button already shows the success, so ViewerFrame only announces it (sr-only). */
+export type Notice = { message: string; tone: "success" | "error"; inline?: boolean } | null;
 
 /** Copy and TXT download for one output. Aborts on output or api change; a started download survives unmount (api.blob rejects a changed account). */
 export function useTextActions(api: StudioApi, projectId: string, output: Output) {
@@ -26,7 +27,7 @@ export function useTextActions(api: StudioApi, projectId: string, output: Output
     copyVersion.current++; clearTimeout(copyTimer.current); setBusy(false); setNotice(null); setCopiedKey(null);
   }, [api, output.id, output.expiresAt]);
   function succeed(message: string, key: string | null = null) {
-    setNotice({ message, tone: "success" });
+    setNotice({ message, tone: "success", inline: key !== null });
     setCopiedKey(key);
     copyTimer.current = setTimeout(() => { setNotice(current => current?.tone === "success" ? null : current); setCopiedKey(null); }, 2000);
   }
@@ -168,12 +169,13 @@ export function ViewerFrame({ label, meta, actions, notice, children, wide = fal
   center?: boolean;
 }) {
   const success = notice?.tone === "success";
+  const visibleSuccess = success && !notice.inline;
   // The visual label keeps its last message and box while it fades, so nothing reflows on exit; the sr-only region announces.
   const lastSuccess = useRef("");
-  if (success) lastSuccess.current = notice.message;
+  if (visibleSuccess) lastSuccess.current = notice.message;
   const successLabel = (className: string, placeholder = "") => (
     <p aria-hidden="true" className={className}>
-      <span data-motion="float" className="inline-block" {...(!success && { "data-closing": "true" })}>{lastSuccess.current || placeholder}</span>
+      <span data-motion="float" className="inline-block" {...(!visibleSuccess && { "data-closing": "true" })}>{lastSuccess.current || placeholder}</span>
     </p>
   );
   return (

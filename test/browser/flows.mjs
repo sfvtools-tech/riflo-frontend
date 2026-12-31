@@ -969,7 +969,8 @@ loadingChecks: try {
     const pillIcon=`[...document.querySelectorAll('[role=status]')].find(el=>/\\d+ of \\d+ ready · \\d+ couldn't finish/.test(el.textContent)).querySelector('svg')`;
     assert.equal(await evaluate(`${pillIcon}.classList.contains('text-warning')`),true,'partial pill uses the warning tone');
     await evaluate(`navigator.clipboard.writeText=async()=>{}`);await click('Copy post');
-    await waitUntil(`[...${viewer}.querySelectorAll('[role=status].text-success')].some(el=>el.textContent==='Copied')`,'copy success uses the success role');
+    await waitUntil(`[...${viewer}.querySelectorAll('[role=status].sr-only')].some(el=>el.textContent==='Copied')`,'copy success is announced to screen readers');
+    assert.equal(await evaluate(`[...${viewer}.querySelectorAll('*')].some(el=>!el.closest('button')&&!el.classList.contains('sr-only')&&el.checkVisibility()&&[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()==='Copied'))`),false,'copy feedback stays on the clicked button');
     await evaluate(`navigator.clipboard.writeText=async()=>{throw Error('fixture clipboard failure')}`);
     await click('Copy post');await waitFor('Copy was unavailable.');
     assert.equal(await evaluate(`${viewer}.querySelector('[role="alert"]').classList.contains('text-destructive')`),true);
