@@ -7,6 +7,11 @@ import { ApiError, errorMessage, isAbortError, type StudioApi } from "../../shar
 import { isRecord } from "../../shared/lib/validate";
 import { Icon } from "../../shared/ui/Icon";
 import { sourceLabel, type Project } from "./project-response";
+import { readOutputs } from "./generation-response";
+import { pluralize } from "../../shared/lib/format";
+
+/** Read once by the library after a deletion lands there. */
+export const deletedProjectKey = "riflo:project-deleted";
 
 export function DeleteProject({ api, project, className }: { api: StudioApi; project: Project | null; className?: string }) {
   const [selected, setSelected] = useState<Project | null>(null);
@@ -24,6 +29,9 @@ export function DeleteProject({ api, project, className }: { api: StudioApi; pro
     wasOpen.current = !!selected;
   }, [selected]);
 
+  // Cached only: the workspace already read this project's outputs.
+  const drafts = target && api.snapshot(`/v1/projects/${target.id}/outputs`, value => readOutputs(value, target.id))?.length;
+
   async function remove() {
     if (operation.current || !target || setupRequired) return;
     const controller = new AbortController();
@@ -33,6 +41,7 @@ export function DeleteProject({ api, project, className }: { api: StudioApi; pro
     try {
       const result = await api<unknown>(`/v1/projects/${target.id}`, controller.signal, { method: "DELETE" });
       if (!isRecord(result) || result.deleted !== true || result.cleanup !== "pending") throw new Error("Could not confirm deletion. Try again to check and finish deleting this project.");
+      try { sessionStorage.setItem(deletedProjectKey, target.source.name); } catch { /* Feedback only. */ }
       navigate("/projects", true);
     } catch (cause) {
       if (!isAbortError(cause, controller.signal)) {
@@ -61,7 +70,7 @@ export function DeleteProject({ api, project, className }: { api: StudioApi; pro
       canConfirm={!setupRequired}
       title="Delete project?"
       description={<>
-        <p className="m-0">This permanently removes this project and its saved drafts from Riflo. Your original video stays untouched in {target ? sourceLabel(target.source) : "its source"}.</p>
+        <p className="m-0">This permanently removes <strong className="font-medium text-ink [overflow-wrap:anywhere]">{target?.source.name ?? "this project"}</strong> and {drafts ? pluralize(drafts, "saved draft") : "its saved drafts"} from Riflo. Your original video stays untouched in {target ? sourceLabel(target.source) : "its source"}.</p>
         {error && <p className="mt-3 mb-0 text-destructive" role="alert">{error}</p>}
         <span className="sr-only" role="status">{busy ? "Deleting project" : ""}</span>
       </>}

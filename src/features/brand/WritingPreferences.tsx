@@ -66,18 +66,18 @@ export function WritingPreferences({ options, disabled, value, onChange, prefix 
           <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0 [&_[data-slot=field-label]]:text-label [&_[data-slot=field-label]]:text-muted-foreground [&_[data-slot=native-select]]:bg-paper" disabled={disabled || !options}>
             <legend className="sr-only">Change preferences for this creation only</legend>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field><FieldLabel htmlFor={`${prefix}-audience`}>Audience</FieldLabel><Input id={`${prefix}-audience`} className="bg-paper dark:bg-paper" value={edits.audience ?? ""} placeholder="Use saved preference" maxLength={options?.limits.audience} onChange={event => set("audience", event.target.value)} /></Field>
-              <Field><FieldLabel htmlFor={`${prefix}-voice`}>Writing style</FieldLabel><Input id={`${prefix}-voice`} className="bg-paper dark:bg-paper" value={edits.voice ?? ""} placeholder="Use saved preference" maxLength={options?.limits.voice} onChange={event => set("voice", event.target.value)} /></Field>
+              <Field><FieldLabel htmlFor={`${prefix}-audience`}>Audience</FieldLabel><Input id={`${prefix}-audience`} className="bg-paper dark:bg-paper" value={edits.audience ?? ""} placeholder={saved?.audience || "Use saved preference"} maxLength={options?.limits.audience} onChange={event => set("audience", event.target.value)} /></Field>
+              <Field><FieldLabel htmlFor={`${prefix}-voice`}>Writing style</FieldLabel><Input id={`${prefix}-voice`} className="bg-paper dark:bg-paper" value={edits.voice ?? ""} placeholder={saved?.voice || "Use saved preference"} maxLength={options?.limits.voice} onChange={event => set("voice", event.target.value)} /></Field>
             </div>
             <LanguageFields prefix={prefix} saved={saved} compact language={edits.language ?? inherit} spelling={edits.spelling ?? inherit} inheritValue={inherit} options={options} onChange={set} />
             <p className="m-0 flex flex-wrap items-center justify-between gap-2 text-caption font-medium text-text-subtle">
               <span>Applies to this draft only. Switch to Off to write purely from the video (carousel visuals stay on)</span>
-              <a className={cn("inline-flex items-center gap-1 font-medium whitespace-nowrap text-primary transition-[color,opacity] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:text-ink active:opacity-70", tapArea)} href="/settings/brand">Brand</a>
+              <a className={cn("inline-flex items-center gap-1 font-medium whitespace-nowrap text-primary transition-[color,opacity] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:text-ink active:opacity-70", tapArea)} href="/settings/brand" target="_blank" rel="noopener noreferrer">Brand settings<span className="sr-only"> (opens in a new tab)</span><Icon name="external" size={12} /></a>
             </p>
           </fieldset>
         </Reveal>
         <Reveal show={mode === "none"}>
-          <p className="m-0 text-label text-muted-foreground">Turn off to write this draft in a neutral style without your Brand voice or avoid-list.</p>
+          <p className="m-0 text-label text-muted-foreground">This draft is written in a neutral style from the video alone, without your brand voice, audience or avoid-list.</p>
         </Reveal>
         </div>
       </div></Reveal>

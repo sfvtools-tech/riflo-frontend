@@ -110,7 +110,7 @@ export const pickerConfigured = () =>
 export async function chooseDriveVideo(
   access: PickerSession,
   signal: AbortSignal,
-): Promise<(DriveFile & { details: VideoDetails | null }) | null> {
+): Promise<(DriveFile & { details: VideoDetails | null; name?: string }) | null> {
   signal.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
     const onAbort = () =>
@@ -202,6 +202,8 @@ export async function chooseDriveVideo(
               fileId: doc.id,
               ...(doc.resourceKey ? { resourceKey: doc.resourceKey } : {}),
               details,
+              // Picker can omit size or type; its title still labels the selected-video card.
+              ...(typeof doc.name === "string" && doc.name ? { name: doc.name } : {}),
             });
           }
         })

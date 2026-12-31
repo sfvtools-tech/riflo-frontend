@@ -78,13 +78,18 @@ const contrast = (first: string, second: string) => {
 };
 const stronger = (background: string, first: string, second: string) => contrast(first, background) >= contrast(second, background) ? first : second;
 // Mirrors the backend's carousel contrast fallback (4.5:1 ink and accent).
+// Slots map by index with per-slot fallback, so a half-typed Primary never shifts Secondary into the background.
 export function previewPalette(colours: readonly string[] = []) {
-  const [background, secondary, accent] = colours.map(value => value.trim()).filter(value => hexColourPattern.test(value));
-  if (!background) return { background: paletteFallbacks[0], ink: paletteFallbacks[1], accent: paletteFallbacks[2] };
+  const [background, secondary, accent] = paletteFallbacks.map((fallback, index) => {
+    const value = colours[index]?.trim() ?? "";
+    return hexColourPattern.test(value) ? value : fallback;
+  }) as [string, string, string];
   let fallback = stronger(background, "#f9fafb", "#111827");
   if (contrast(fallback, background) < 4.5) fallback = stronger(background, "#ffffff", "#000000");
-  const ink = secondary && contrast(secondary, background) >= 4.5 ? secondary : fallback;
-  return { background, ink, accent: accent && contrast(accent, background) >= 4.5 ? accent : ink };
+  const inkReadable = contrast(secondary, background) >= 4.5;
+  const ink = inkReadable ? secondary : fallback;
+  const accentReadable = contrast(accent, background) >= 4.5;
+  return { background, ink, accent: accentReadable ? accent : ink, adjusted: !inkReadable || !accentReadable };
 }
 const normalizeField = (field: keyof BrandProfile, value: unknown) =>
   field === "fonts" && Array.isArray(value) && (value.length === 0 || (value.length === 1 && value[0] === "Noto Sans"))

@@ -231,11 +231,13 @@ export function DriveConnection({
   if (notice && (notice.text !== lastNotice?.text || notice.warning !== lastNotice.warning || notice.link !== lastNotice.link)) setLastNotice(notice);
   const shownNotice = notice ?? lastNotice;
   const closing = { "aria-hidden": true, inert: true, "data-closing": "true" } as const;
+  // Import sends people here with ?return=import; once Drive connects, offer the way back.
+  const returnToImport = new URLSearchParams(window.location.search).get("return") === "import";
   return (
     <ConnectionsLayout busy={busy || checking}>
       <ConnectionRow
         id="drive-title"
-        icon={retryable ? "circle-alert" : "hard-drive"}
+        icon={retryable ? "circle-alert" : "drive"}
         danger={failed}
         alert={retryable}
         waiting={authorizing}
@@ -251,6 +253,7 @@ export function DriveConnection({
       >
         {!connected && !active && <p className="m-0 text-label text-warning">New connections need active account access. You can still disconnect an existing connection.</p>}
         {!configured && <p className="m-0 text-label text-warning">Google Drive is awaiting setup by the Riflo team. Your sign-in still works.</p>}
+        {connected && returnToImport && <a href="/projects?import=1" className="mt-1 inline-flex w-fit items-center gap-1.5 text-ui font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:rounded-xs focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11">Back to New project <Icon name="arrow-right" size={14} /></a>}
       </ConnectionRow>
       {/* The wrapper's -mt cancels the section gap it adds, so a folding banner (mt -> -2px) takes that gap with it: 0px jump at unmount. */}
       <div role="alert" className={liveRegion}>{errorShown && <InlineNoticeBanner role="none" tone="danger" data-unfold className={noticeFold} {...(!errorText && closing)}>{errorText || lastErrorText}</InlineNoticeBanner>}</div>
@@ -262,6 +265,7 @@ export function DriveConnection({
         {...(!notice && closing)}
         action={shownNotice.link && <a className="inline-flex min-h-11 items-center gap-1.5 text-primary underline! underline-offset-4 decoration-transparent! transition-[color,opacity,text-decoration-color] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:decoration-current! motion-reduce:transition-none md:min-h-0 md:text-ui" href="https://myaccount.google.com/linkedapps?filters=3" target="_blank" rel="noopener noreferrer" aria-label="Open Google access (opens in a new tab)">Open Google access <Icon name="external" size={14} /></a>}
       >{shownNotice.link ? <span className="md:font-medium md:text-warning">{shownNotice.text}</span> : shownNotice.text}</InlineNoticeBanner>}</div>
+      <p className="m-0 text-label text-text-subtle">YouTube links work without connecting an account.</p>
       <ConfirmDialog
         open={confirming}
         title="Disconnect Google Drive?"
@@ -292,15 +296,15 @@ function ConnectionStatus({ tone, busy, children }: { tone: StatusTone; busy?: b
 
 /** Figma ConnectionRow (275:6439, 505:1831): 40px tile (36 mobile), title with status, explanation, trailing actions.
  *  From md the status sits in the trailing cluster; below it stays beside the title. */
-export function ConnectionRow({ id, icon, mark, title, status, description, actions, danger = false, alert = false, waiting = false, muted = false, children }: {
-  /** `mark` is a text monogram used until real brand logos land. `alert` tints only the tile; `danger` adds the border. */
-  id: string; icon?: IconName; mark?: string; title: string; status?: ReactNode; description: ReactNode; actions?: ReactNode; danger?: boolean; alert?: boolean; waiting?: boolean; muted?: boolean; children?: ReactNode;
+export function ConnectionRow({ id, icon, title, status, description, actions, danger = false, alert = false, waiting = false, children }: {
+  /** `alert` tints only the tile; `danger` adds the border. */
+  id: string; icon: IconName; title: string; status?: ReactNode; description: ReactNode; actions?: ReactNode; danger?: boolean; alert?: boolean; waiting?: boolean; children?: ReactNode;
 }) {
   return <article aria-labelledby={id} className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-3 rounded-md transition-[border-color,background-color]", hoverFade, "border border-solid border-border-soft bg-surface p-3.5 md:gap-x-3.5 md:px-5 md:py-4", danger && "border-destructive-border")}>
-    <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-md transition-[background-color,color] md:size-10", hoverFade, danger || alert ? "bg-destructive-bg text-destructive" : waiting ? "bg-primary-tint text-primary" : "bg-subtle text-muted-foreground")}>{mark ? <span className="text-ui font-semibold">{mark}</span> : icon && <Icon name={icon} size={17} className="md:size-[18px]" />}</span>
+    <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-md transition-[background-color,color] md:size-10", hoverFade, danger || alert ? "bg-destructive-bg text-destructive" : waiting ? "bg-primary-tint text-primary" : "bg-subtle text-muted-foreground")}><Icon name={icon} size={17} className="md:size-[18px]" /></span>
     <div className="flex min-w-0 flex-1 basis-32 flex-col gap-0.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <h3 id={id} className={cn("m-0 font-sans text-body font-medium tracking-normal", muted ? "text-muted-foreground md:text-ink" : "text-ink")}>{title}</h3>
+        <h3 id={id} className="m-0 font-sans text-body font-medium tracking-normal text-ink">{title}</h3>
         {status && <span className="contents md:hidden">{status}</span>}
       </div>
       <p className="m-0 text-label text-muted-foreground md:text-ui">{description}</p>
@@ -329,9 +333,18 @@ export function ConnectionsLayout({ busy = false, children }: { busy?: boolean; 
       <h2 id="video-sources-heading" className={groupHeading}>Video sources</h2>
       {children}
     </section>
+    {/* Unshipped, so it recedes into one quiet paper list instead of competing with live rows. */}
     <section aria-labelledby="publishing-heading" className="mt-7 flex flex-col gap-2.5 max-md:mt-4 max-md:gap-2">
-      <h2 id="publishing-heading" className={groupHeading}>Publishing</h2>
-      {publishing.map(row => <ConnectionRow key={row.id} id={`publishing-${row.id}`} mark={row.mark} title={row.title} description={row.description} muted actions={<StatusBadge className="h-6 rounded-full border-0 px-2.5 text-label max-md:h-auto max-md:px-2 max-md:py-1 max-md:text-caption max-md:text-text-subtle">Coming soon</StatusBadge>} />)}
+      <div className="flex items-center gap-2">
+        <h2 id="publishing-heading" className={groupHeading}>Publishing</h2>
+        <StatusBadge className="h-auto rounded-full border-0 px-2 py-0.5 text-caption text-text-subtle">Coming soon</StatusBadge>
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-2.5 rounded-md border border-solid border-border-soft bg-paper p-3.5 md:px-5 md:py-4">
+        {publishing.map(row => <li key={row.id} className="flex items-center gap-2.5 text-label text-muted-foreground md:text-ui">
+          <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-sm bg-subtle text-caption font-semibold">{row.mark}</span>
+          <span className="min-w-0"><span className="font-medium text-ink">{row.title}</span> · {row.description}</span>
+        </li>)}
+      </ul>
     </section>
   </div>;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InlineNoticeBanner } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { SkeletonBlock } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Icon } from '../../shared/ui/Icon';
 import { settingsPanelClass } from '../../shared/ui/Patterns';
@@ -99,12 +100,19 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     };
   }, [api, retry]);
   const dirty = !sameDefaults(draft, saved);
+  // A confirmed save holds a visible "Saved" in the bar for ~2s before it folds.
+  const done = notice === 'Saved';
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setNotice(''), 2000);
+    return () => clearTimeout(timer);
+  }, [done]);
   // The action bar and error notice hold their last frame while they animate out instead of snapping away.
-  const barOpen = dirty || busy;
-  const barShown = useExitPresence(barOpen, 'control');
-  const [lastBar, setLastBar] = useState({ dirty, busy });
-  if (barOpen && (lastBar.dirty !== dirty || lastBar.busy !== busy)) setLastBar({ dirty, busy });
-  const bar = barOpen ? { dirty, busy } : lastBar;
+  const barOpen = dirty || busy || done;
+  const barShown = useExitPresence(barOpen, 'content');
+  const [lastBar, setLastBar] = useState({ dirty, busy, done });
+  if (barOpen && (lastBar.dirty !== dirty || lastBar.busy !== busy || lastBar.done !== done)) setLastBar({ dirty, busy, done });
+  const bar = barOpen ? { dirty, busy, done } : lastBar;
   const errorShown = useExitPresence(!!error, 'content');
   const [lastError, setLastError] = useState(error);
   if (error && error !== lastError) setLastError(error);
@@ -158,9 +166,9 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
     return <details key={format} open={!!body && format === 'x_posts'} className="group border-0 border-t border-solid border-border-soft transition-[background-color,border-color,padding] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none md:first:border-t-0 md:open:bg-surface max-md:open:rounded-md max-md:open:border max-md:open:bg-paper max-md:open:px-3 max-md:open:py-2.5 max-md:[[open]+&]:border-t-0" inert={!body || undefined} aria-hidden={!body || undefined}>
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-4 text-body-sm font-medium text-ink transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none hover:bg-subtle max-md:min-h-[34px] max-md:px-0 max-md:py-[7px] max-md:hover:bg-transparent [&::-webkit-details-marker]:hidden">
         <Icon name={formatMeta[format].icon} className="text-muted-foreground max-md:hidden" />
-        <span className="shrink-0">{name}</span>
+        {body ? <span className="shrink-0">{name}</span> : <SkeletonBlock className="w-20" />}
         <EditedBadge show={edited} />
-        <span className={cn('ml-auto truncate pl-2 text-label transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none', edited ? 'font-medium text-ink' : 'font-normal text-muted-foreground')}>{body ? summary(format) : ''}</span>
+        <span className={cn('ml-auto truncate pl-2 text-label transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-reduce:transition-none', edited ? 'font-medium text-ink' : 'font-normal text-muted-foreground')}>{body ? summary(format) : <SkeletonBlock className="ml-auto w-32 max-md:w-20" />}</span>
         <Icon name="chevron-right" className="shrink-0 text-muted-foreground transition-transform duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] group-open:rotate-90 motion-reduce:transition-none" />
       </summary>
       {body && <div className="px-4 pt-1 pb-4 max-md:px-0 max-md:pt-2 max-md:pb-0.5">{body}</div>}
@@ -182,13 +190,6 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
         <p className="mt-0.5 mb-0 text-ui text-muted-foreground"><span className="max-md:hidden">Starting options for new drafts. You can change them per draft.</span><span className="md:hidden">Starting options for new drafts. Changeable per draft.</span></p>
       </div>
       {!loading && options && <span role="status" className="sr-only">{status}</span>}
-      {/* On mobile the bar wraps to its own row: it folds its height and gap too, so the rows below glide instead of jumping. */}
-      {!loading && options && barShown && <div data-motion="popover" data-closing={!barOpen || undefined} inert={!barOpen || undefined} className="flex items-center gap-2 origin-right [--popover-shift:0px] max-md:mt-3 max-md:h-[38px] max-md:overflow-clip max-md:[overflow-clip-margin:4px] max-md:transition-[opacity,scale,translate,height,margin-top] max-md:duration-[var(--motion-control-t)] max-md:ease-[var(--ease-out)] max-md:starting:mt-0 max-md:starting:h-0 max-md:data-[closing=true]:mt-0 max-md:data-[closing=true]:h-0">
-        {bar.dirty && <Button type="button" variant="ghost" size="compact" className="h-[38px] rounded-sm px-4 text-body-sm text-muted-foreground" disabled={bar.busy} onClick={() => { setDraft(saved); setNotice(''); }}>Discard</Button>}
-        <Button type="submit" size="compact" className="h-[38px] rounded-sm px-4 text-body-sm" disabled={!bar.dirty || bar.busy || !options.available || refreshState !== 'ready'} aria-busy={bar.busy}>
-          {bar.busy ? 'Saving...' : 'Save defaults'}
-        </Button>
-      </div>}
     </div>
     {loading ? (
       <div role="status" aria-label="Loading generation defaults" className={accordion}>
@@ -219,5 +220,16 @@ export function GenerationDefaultsSection({ api }: { api?: StudioApi }) {
         ? <Button type="button" variant="outline" size="compact" onClick={() => { if (!options) setLoading(true); setRetry(v => v + 1); }}>Try again</Button>
         : dirty && <Button type="submit" variant="outline" size="compact" disabled={busy}>Try again</Button>)}
     >{error || lastError}</InlineNoticeBanner>}
+    {/* Sticky like the Brand save bar, so it stays in reach while editing the lower formats. */}
+    {!loading && options && barShown && <div data-motion="float" data-closing={!barOpen || undefined} inert={!barOpen || undefined} aria-hidden={!barOpen || undefined} className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-md border border-solid border-border bg-surface py-[10px] pr-4 pl-5 max-md:bottom-3 max-md:gap-2 max-md:px-3">
+      {bar.done && !bar.dirty && !bar.busy ? <span className="flex min-h-[38px] min-w-0 flex-1 items-center gap-2 text-body-sm font-medium text-success max-md:min-h-[34px] max-md:text-ui"><Icon name="check" size={16} />Saved</span> : <>
+        <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
+        <span className="min-w-0 flex-1 text-body-sm font-medium text-ink max-md:text-ui"><span className="max-md:hidden">You have unsaved changes</span><span className="md:hidden">Unsaved changes</span></span>
+        {bar.dirty && <Button type="button" variant="ghost" size="compact" className="h-[38px] px-3.5 text-body-sm max-md:h-[34px] max-md:px-2 max-md:text-ui" disabled={bar.busy} onClick={() => { setDraft(saved); setNotice(''); }}>Discard</Button>}
+        <Button type="submit" size="compact" className="h-[38px] px-4 text-body-sm max-md:h-[34px] max-md:px-3 max-md:text-ui" disabled={!bar.dirty || bar.busy || !options.available || refreshState !== 'ready'} aria-busy={bar.busy}>
+          {bar.busy ? 'Saving...' : 'Save defaults'}
+        </Button>
+      </>}
+    </div>}
   </form>;
 }

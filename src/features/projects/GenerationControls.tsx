@@ -10,9 +10,12 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { cn } from '@/lib/utils';
 import { Icon } from '../../shared/ui/Icon';
-import { formatExactTimestamp, formatTimestamp, resolvedFields, withAuto, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
+import { defaultMinVideoWindowSeconds, formatExactTimestamp, formatTimestamp, resolvedFields, withAuto, type ControlErrorField, type ControlsAvailability, type ControlsOptions, type ControlValue, type GenerationDefaults, type GenerationControls, type SourceDraft } from './generation-controls';
 const labels: Record<string, string> = { length: 'Length', mode: 'X format', maxPosts: 'Maximum posts', numbering: 'Numbering', density: 'Slide density', theme: 'Slide theme', duration: 'Target duration', editing: 'Editing', captions: 'Speech captions' };
 const isThreadField = (key: string) => key === 'maxPosts' || key === 'numbering';
+/** X Max posts / Numbering only apply to an available thread. */
+const hiddenThreadField = (format: Format, key: string, mode: ControlValue | undefined, threadAvailable?: boolean) =>
+  format === 'x_posts' && isThreadField(key) && (mode !== 'thread' || threadAvailable === false);
 const savedLabels: Record<string, string> = { ...labels, mode: 'Format', maxPosts: 'Max posts' };
 /** Generation defaults keep option values short: "Up to 5" rather than "Up to 5 posts". */
 export const savedLabel = (value: ControlValue, key?: string) =>
@@ -42,12 +45,9 @@ export function FormatFields({
     defaults: options.defaults ?? {},
   }, value);
   const label = saved ? savedLabel : controlLabel;
-  return <div className={saved ? 'grid grid-cols-3 items-start gap-2 md:gap-3' : 'grid items-start gap-4 sm:grid-cols-2'}>
+  return <div className={saved ? 'grid grid-cols-1 items-start gap-2 sm:grid-cols-3 md:gap-3' : 'grid items-start gap-4 sm:grid-cols-2'}>
     {Object.entries(options.choices[format]).map(([key, choices]) => {
-      if (
-        !choices.length ||
-        (!saved && format === 'x_posts' && isThreadField(key) && resolved.mode !== 'thread')
-      ) {
+      if (!choices.length || hiddenThreadField(format, key, resolved.mode, options.threadAvailable)) {
         return null;
       }
       const inherited = resolvedFields(format, { builtins: options.builtins, defaults: options.defaults ?? {} })[key];
@@ -62,7 +62,7 @@ export function FormatFields({
         <NativeSelect
           id={id}
           disabled={disabled}
-          className={cn(saved && 'h-9 border-border bg-surface text-ui shadow-none min-[601px]:text-ui dark:bg-surface max-md:h-[34px] max-md:pr-7 max-md:pl-2.5 md:rounded-sm')}
+          className={cn(saved && 'h-9 border-border bg-surface text-ui shadow-none min-[601px]:text-ui dark:bg-surface max-md:h-11 max-md:pr-7 max-md:pl-2.5 max-md:text-base md:rounded-sm')}
           aria-describedby={missingThreadPreference || threadUnavailable || lengthHint ? `${id}-hint` : undefined}
           value={fields?.[key] === undefined ? '' : String(fields[key])}
           onChange={event => {
@@ -92,7 +92,7 @@ export function FormatFields({
             {saved
               ? (options.builtins[format]?.[key] === undefined
                 ? 'Not set'
-                : 'Use built-in default')
+                : `Default (${label(options.builtins[format]![key] as ControlValue, key)})`)
               : inherited === undefined
                 ? 'Choose...'
                 : label(inherited, key)}
@@ -163,10 +163,14 @@ function DisclosureRow({ label, value, open, onToggle, children }: { label: stri
   </details>;
 }
 
-export function CreationOptions({format, options, value, onChange, source, onSourceChange, moments, disabled, duration = null}: {
+export function CreationOptions({format, options, value, onChange, source, onSourceChange, moments, disabled, duration = null, error = null}: {
   format:Format; options:ControlsAvailability; value:GenerationDefaults; onChange:(v:GenerationDefaults)=>void;
   source:SourceDraft; onSourceChange:(v:SourceDraft)=>void; moments?: readonly SuggestedMoment[]; disabled:boolean; duration?: number | null;
+  /** A field error from buildControls, shown inline under that field. */
+  error?: { message: string; field?: ControlErrorField } | null;
 }) {
+  const focusError = error?.field === 'focus' ? error.message : '';
+  const windowError = error?.field === 'window' ? error.message : '';
   const prefilled = !!(source.start || source.end);
   const prefill = source.exactStart !== undefined && source.exactEnd !== undefined ? `${source.exactStart}-${source.exactEnd}` : '';
   // Explicit state so clearing both times while editing never collapses the panel;
@@ -198,7 +202,7 @@ export function CreationOptions({format, options, value, onChange, source, onSou
   // Figma order: Style, then thread Maximum posts and Numbering; everything else keeps backend order.
   const rank = (key: string) => ['mode', 'maxPosts', 'numbering'].indexOf(key) >>> 0;
   const fields = Object.entries(options.choices[format]).sort(([a], [b]) => rank(a) - rank(b)).filter(([key, choices]) =>
-    choices.length && !(format === 'x_posts' && isThreadField(key) && resolved.mode !== 'thread'));
+    choices.length && !hiddenThreadField(format, key, resolved.mode, options.threadAvailable));
   const rows = fields.map(([key, listed]) => {
     const choices = withAuto(format, key, listed);
     const id = `creation-${format}-${key}`;
@@ -215,10 +219,11 @@ export function CreationOptions({format, options, value, onChange, source, onSou
         <ToggleSwitch id={id} aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} checked={checked} disabled={disabled} onCheckedChange={next => setField(key, next)} />
       </ControlRow>;
     }
-    const segmented = current !== undefined && !threadUnavailable && choices.length <= 4 && choices.every(choice => typeof choice === 'string');
+    // Short string choices are always segmented (none selected until chosen), so the control never morphs on first click.
+    const segmented = !threadUnavailable && choices.length <= 4 && choices.every(choice => typeof choice === 'string');
     return <ControlRow key={key} id={id} label={label} hint={hint}>
       {segmented ? <SegmentedControl label={label} className="h-[34px] shrink-0 max-[834px]:h-11 max-[834px]:p-1 max-[420px]:w-full [&>button]:flex-1 [&>button]:text-label" disabled={disabled}
-          value={String(current)} onChange={next => setField(key, choices.find(choice => String(choice) === next))}
+          value={current === undefined ? '' : String(current)} onChange={next => setField(key, choices.find(choice => String(choice) === next))}
           options={choices.map(choice => ({ value: String(choice), label: controlLabel(choice, key) }))} />
         : <div className="w-auto min-w-36 shrink-0"><NativeSelect id={id} className={cn(compactField, 'font-medium')} aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} disabled={disabled}
           value={value[format]?.[key] === undefined ? '' : String(value[format]![key])}
@@ -235,8 +240,9 @@ export function CreationOptions({format, options, value, onChange, source, onSou
   const focusField = <Field>
     <FieldLabel htmlFor={`focus-${format}`} className="text-ui">Focus <span className="font-normal text-muted-foreground">Optional</span></FieldLabel>
     <Textarea id={`focus-${format}`} value={source.focus} maxLength={options.focusMaxCharacters} disabled={disabled} rows={2} className="min-h-[68px] rounded-sm bg-paper dark:bg-paper min-[601px]:text-ui"
-      placeholder={focusPlaceholders[format]}
+      placeholder={focusPlaceholders[format]} aria-invalid={!!focusError || undefined} aria-describedby={focusError ? `focus-${format}-error` : undefined}
       onChange={e => onSourceChange({ ...source, focus: e.target.value })} />
+    {focusError && <p id={`focus-${format}-error`} role="alert" className="m-0 text-label text-destructive">{focusError}</p>}
   </Field>;
   const windowFields = <fieldset disabled={disabled} className="grid min-w-0 gap-3 border-0 p-0">
     <legend className="sr-only">Source window (optional)</legend>
@@ -244,9 +250,14 @@ export function CreationOptions({format, options, value, onChange, source, onSou
       {(['start', 'end'] as const).map(key => <Field key={key}>
         <FieldLabel htmlFor={`${format}-${key}`} className="text-label font-normal text-muted-foreground">{key === 'start' ? 'Start' : 'End'} time</FieldLabel>
         <Input id={`${format}-${key}`} type="text" placeholder={key === 'start' ? '0:00' : '1:30'} value={source[key]} className={cn(compactField, 'min-[835px]:h-8')}
+          aria-invalid={!!windowError || undefined} aria-describedby={[duration !== null && `${format}-window-hint`, windowError && `${format}-window-error`].filter(Boolean).join(' ') || undefined}
           onChange={e => onSourceChange({ ...source, [key]: e.target.value, [key === 'start' ? 'exactStart' : 'exactEnd']: undefined })} />
       </Field>)}
     </div>
+    {duration !== null && <FieldDescription id={`${format}-window-hint`} className="-mt-1">
+      Video length {clock(duration)}{clip && ` · Clips need at least ${options.minVideoWindowSeconds ?? defaultMinVideoWindowSeconds}s`}
+    </FieldDescription>}
+    {windowError && <p id={`${format}-window-error`} role="alert" className="m-0 text-label text-destructive">{windowError}</p>}
   </fieldset>;
   return <div className="generation-options flex min-w-0 flex-col">
     {clip && moments && moments.length > 0 && <section className="grid gap-2 pb-4" aria-labelledby="suggested-moments-heading">
@@ -254,8 +265,8 @@ export function CreationOptions({format, options, value, onChange, source, onSou
         <h3 id="suggested-moments-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-ink">
           Suggested moments <span className="font-normal text-text-subtle">Optional</span>
         </h3>
-        <Button className={cn('h-auto px-0 text-label font-medium text-primary md:text-ink hover:bg-transparent hover:underline', tapArea)} type="button" variant="ghost" size="sm" disabled={disabled}
-          onClick={() => onSourceChange({ focus: activeMoment && source.focus === activeMoment.title ? '' : source.focus, start: '', end: '' })}>Use full video</Button>
+        {(activeMoment || source.start || source.end) && <Button className={cn('h-auto px-0 text-label font-medium text-primary md:text-ink hover:bg-transparent hover:underline', tapArea)} type="button" variant="ghost" size="sm" disabled={disabled}
+          onClick={() => onSourceChange({ focus: activeMoment && source.focus === activeMoment.title ? '' : source.focus, start: '', end: '' })}>Use full video</Button>}
       </div>
       <div className="grid gap-2">
         {moments.map(moment => {
@@ -278,11 +289,11 @@ export function CreationOptions({format, options, value, onChange, source, onSou
       </div>
     </section>}
     {rows}
-    {clip ? <DisclosureRow label="Customize focus & clip window" value={windowValue} open={windowOpen} onToggle={setWindowOpen}>
+    {clip ? <DisclosureRow label="Customize focus & clip window" value={windowValue} open={windowOpen || !!error?.field} onToggle={setWindowOpen}>
       <div className="grid gap-4">{focusField}{windowFields}</div>
     </DisclosureRow> : <>
       <div className="border-0 border-b border-solid border-border-soft py-3">{focusField}</div>
-      <DisclosureRow label="Source range" value={windowValue} open={windowOpen} onToggle={setWindowOpen}>{windowFields}</DisclosureRow>
+      <DisclosureRow label="Source range" value={windowValue} open={windowOpen || !!windowError} onToggle={setWindowOpen}>{windowFields}</DisclosureRow>
     </>}
   </div>;
 }

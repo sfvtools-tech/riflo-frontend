@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { backdropDismiss } from "../../shared/ui/backdrop"
 
 // "drawer": 360px right slide-over from md up, bottom sheet below. "bottom": always a bottom sheet.
 export function Sheet({ open, onClose, label, variant = "drawer", className, children }: {
@@ -26,7 +27,7 @@ export function Sheet({ open, onClose, label, variant = "drawer", className, chi
       onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}
       // Programmatic close (open turned false, e.g. Details moving inline at 1024px) is not a user dismissal.
       onClose={event => { if (open && event.target === event.currentTarget) onClose() }}
-      onClick={event => { if (event.target === event.currentTarget) onClose() }}
+      {...backdropDismiss(onClose)}
       className={cn(
         "sheet-panel box-border flex-col overflow-hidden border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow)] backdrop:bg-[var(--scrim)] open:flex",
         "mx-0 mt-auto mb-0 max-h-[85svh] w-full max-w-none rounded-t-sheet border-x-0 border-t border-b-0",

@@ -43,7 +43,7 @@ export function SignIn() {
     document.title = "Riflo";
   }, []);
   return (
-    <main className="signin relative isolate flex min-h-svh flex-col overflow-hidden px-6 pt-[47px] pb-6 md:max-lg:pt-[55px] lg:px-[clamp(48px,7.2vw,104px)]">
+    <main className="signin relative isolate flex min-h-svh flex-col overflow-x-clip px-6 pt-[47px] pb-6 md:max-lg:pt-[55px] lg:px-[clamp(48px,7.2vw,104px)]">
       <Silk />
       {/* pt-[47px]: the 44px brand tap target centres the 26px lockup at Figma y=69 (tablet: y=77, on the centred column's left edge). */}
       <a className="brand-link relative gap-2 rounded-sm text-ink transition-[opacity,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:opacity-80 active:scale-[var(--press-scale)] motion-reduce:transition-none motion-reduce:active:scale-100 md:max-lg:ml-[calc(50%-220px)]" href="/" aria-label="Riflo home">
@@ -83,9 +83,9 @@ export function SignIn() {
           </InlineNoticeBanner>
         )}
         {/* Same live region stays mounted (announcements survive); busy plays a rise keyframe since a class swap can't trigger @starting-style. */}
-        <p id="signin-status" data-motion={session.busy ? "rise" : undefined} className={session.busy ? "mt-3 text-ui text-muted-foreground text-pretty md:w-[380px]" : "sr-only"} role="status">
+        <p id="signin-status" data-motion={session.busy ? "rise" : undefined} className="mt-3 mb-0 text-ui text-muted-foreground text-pretty md:w-[380px]" role="status">
           {session.busy
-            ? "Finish signing in in the Google window. If you can't see it, check behind this one."
+            ? "Finish signing in with Google to continue."
             : "Signing in doesn't connect Google Drive. You connect it later and choose which videos Riflo can see."}
         </p>
       </div>

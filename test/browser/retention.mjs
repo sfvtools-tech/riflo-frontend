@@ -33,7 +33,7 @@ export async function checkRetention({evaluate,waitFor,waitUntil,sleep,commands,
   const media={id:'paid_media',feature:'carousels',text:'',expiresAt:deadline(),assets:[{id:'slide1',contentType:'image/png',downloadPath:'/v1/projects/detail_fixture/outputs/paid_media/assets/slide1/download'}]};
   getFixture().savedOutputs=[media];
   await evaluate(`window.__retentionRevoked=[];const oldRevoke=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=url=>{window.__retentionRevoked.push(url);oldRevoke(url)}`);
-  await focus();await waitFor('Download all');await waitUntil(`${viewer}?.querySelector('figure img')?.naturalWidth===1`,'private asset loaded');
+  await focus();await waitFor('Download PDF');await waitUntil(`${viewer}?.querySelector('figure img')?.naturalWidth===1`,'private asset loaded');
   media.expiresAt=new Date(Date.now()+700).toISOString();
   await focus();await sleep(250);
   const boundaryReads=reads();
@@ -63,7 +63,7 @@ export async function checkRetention({evaluate,waitFor,waitUntil,sleep,commands,
   await closeDetails();await waitFor('Surviving paid output.');
   assert.deepEqual(commands.filter(call=>['/v1/capabilities','/v1/usage','/v1/brand','/v1/drive/connection'].includes(call.slice(4))),[]);
   getFixture().savedOutputs=[{...media,expiresAt:deadline()}];
-  await focus();await waitFor('Download all');
+  await focus();await waitFor('Download PDF');
   const revokedBefore=await evaluate(`window.__retentionRevoked.length`);
   await evaluate(`(async()=>{const{firebaseAuth}=await import('/src/shared/auth/firebase.ts');const{signOut}=await import('/node_modules/.vite/deps/firebase_auth.js');await signOut(firebaseAuth());})()`);
   await waitUntil(`window.__retentionRevoked.length>${revokedBefore}`,'owner change revokes private media');

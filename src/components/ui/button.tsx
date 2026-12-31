@@ -25,10 +25,10 @@ const buttonVariants = cva(
         link: "text-muted-foreground hover:text-primary underline-offset-4 hover:underline data-[added]:text-foreground",
       },
       size: {
-        default: "h-11 px-4 py-2 md:h-10",
+        default: "h-11 px-4 py-2 md:h-10 touch:h-11",
         compact: `h-8 w-fit gap-1.5 rounded-sm px-3 text-label [&_svg:not([class*='size-'])]:size-3.5 ${tapArea}`,
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-11 gap-2 rounded-md px-3 md:h-9",
+        sm: "h-11 gap-2 rounded-md px-3 md:h-9 touch:h-11",
         lg: "h-12 rounded-md px-6 has-[>svg]:px-4",
         icon: `size-9 ${tapArea}`,
         "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",

@@ -22,12 +22,16 @@ export async function checkOutputs({command,evaluate,waitFor,waitUntil,capture,s
   // Format tabs replace the old output index.
   const choose=async name=>evaluate(`[...document.querySelectorAll('.output-workspace [role=tab]')].find(tab=>tab.firstChild.textContent===${JSON.stringify(name)}).click()`);
   const viewer=`document.querySelector('.output-workspace article[tabindex]')`;
-  await choose('Carousel');await waitFor('Download all');
+  await choose('Carousel');await waitFor('Download PDF');
   await waitUntil(`${viewer}.querySelector('figure img')?.naturalWidth===1`,'private PNG decoded');
   assert.match(await evaluate(`${viewer}.querySelector('figure img').src`),/^blob:/);
   assert.equal(await evaluate(`[...document.querySelector('.output-workspace [role=radiogroup][aria-label="Slide layout"]').querySelectorAll('[role=radio]')].map(r=>r.textContent).join('|')`),'Grid|Strip','carousel Grid/Strip layouts');
   assert.equal(await evaluate(`!!${viewer}.querySelector('button[aria-label^="Export format"]')`),true,'carousel export format picker');
   assert.equal(await evaluate(`(()=>{const b=${viewer}.querySelector('figure button[aria-label="Download slide 1"]');return !!b&&b.textContent.trim()===''&&!b.disabled})()`),true,'per-slide download is icon-only with an accessible name');
+  // Downloads default to one PDF; switch to PNG so the per-slide file matches the fixture bytes.
+  await evaluate(`${viewer}.querySelector('button[aria-label^="Export format"]').click()`);
+  await waitUntil(`!!${viewer}.querySelector('[role=option] button')`,'export formats');
+  await evaluate(`[...${viewer}.querySelectorAll('[role=option] button')].find(b=>b.textContent.startsWith('PNG')).click()`);
   await evaluate(`${viewer}.querySelector('figure button[aria-label="Download slide 1"]').click()`);
   await shots('carousel');
   await choose('Clip');await waitUntil(`[...${viewer}.querySelectorAll('a[download]')].some(a=>a.getAttribute('download')==='clip1.mp4')`,'clip download ready');
@@ -58,11 +62,11 @@ export async function checkOutputs({command,evaluate,waitFor,waitUntil,capture,s
   assert.ok(commands.every(call=>call.startsWith('GET ')),'view/copy/download never starts paid work');
   for(let i=0;i<100;i++) {
     const files=await readdir(join(artifacts,'downloads'));
-    if(['x_posts.txt','slide1.png','clip1.mp4'].every(file=>files.includes(file)))break;
+    if(['x-post.txt','carousel-slide-01.png','clip1.mp4'].every(file=>files.includes(file)))break;
     await sleep(50);
   }
-  assert.equal(await readFile(join(artifacts,'downloads','x_posts.txt'),'utf8'),outputs[0].text);
-  assert.deepEqual(await readFile(join(artifacts,'downloads','slide1.png')),png);
+  assert.equal(await readFile(join(artifacts,'downloads','x-post.txt'),'utf8'),outputs[0].text);
+  assert.deepEqual(await readFile(join(artifacts,'downloads','carousel-slide-01.png')),png);
   assert.deepEqual(await readFile(join(artifacts,'downloads','clip1.mp4')),mp4);
   await writeFile(join(artifacts,'outputs-checks.json'),JSON.stringify({copyExact:true,txtExact:true,pngExact:true,mp4Exact:true,decodedImage:{width:1,height:1},decodedVideo:{width:160,height:90,framePresented:true},savedView:true,oldCacheAccepted:reads.oldAccepted,forbiddenProjectReads:[],publicOutputResponses,commands},null,2));
   console.log('PASS: public outputs render, copy, View and download exact saved bytes with private authenticated media, no provider metadata or account reads.');

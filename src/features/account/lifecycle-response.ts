@@ -6,6 +6,7 @@ const plans = ["lower", "higher"] as const;
 type TrialState = typeof trialStates[number];
 type PaidState = typeof paidStates[number];
 type Plan = typeof plans[number];
+export const planNames: Record<Plan, string> = { lower: "Starter plan", higher: "Pro plan" };
 export type Lifecycle = {
   trial: { state: TrialState; startsAt: string | null; expiresAt: string | null };
   paid: { state: PaidState; plan: Plan | null; startsAt: string | null; expiresAt: string | null; cancelAtPeriodEnd: boolean; nextPlan: Plan | null };

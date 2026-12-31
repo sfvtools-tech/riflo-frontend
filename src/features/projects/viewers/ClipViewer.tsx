@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { SkeletonBlock } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { errorMessage, isAbortError } from "../../../shared/api/client";
 import { formatTimestamp } from "../../../shared/lib/format";
@@ -76,6 +75,34 @@ export function ClipViewer({ api, output }: ViewerProps) {
     document.addEventListener("keydown", exit);
     return () => { document.body.style.overflow = overflow; document.removeEventListener("keydown", exit); };
   }, [theater]);
+  // Theater (native or fallback) traps Tab and maps Space / Arrow keys to play and seek.
+  useEffect(() => {
+    if (!theater) return;
+    const keys = (event: KeyboardEvent) => {
+      const node = stage.current;
+      if (!node) return;
+      const target = event.target as HTMLElement;
+      if (event.key === "Tab") {
+        const items = [...node.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled)")].filter(item => item.checkVisibility());
+        const first = items[0], last = items.at(-1);
+        if (!first || !last) return;
+        const outside = !node.contains(document.activeElement);
+        if (event.shiftKey ? outside || document.activeElement === first : outside || document.activeElement === last) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      } else if (event.key === " " && !target.closest("button, a, input")) {
+        event.preventDefault();
+        toggle();
+      } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !target.closest("input") && video.current) {
+        event.preventDefault();
+        const node = video.current;
+        node.currentTime = Math.min(Math.max(0, node.currentTime + (event.key === "ArrowLeft" ? -5 : 5)), node.duration || 0);
+      }
+    };
+    document.addEventListener("keydown", keys);
+    return () => document.removeEventListener("keydown", keys);
+  }, [theater]);
   // Leaving theater unmounts the focused close button; hand focus back to the visible Fullscreen trigger.
   useEffect(() => {
     if (room || !visited || (document.activeElement && document.activeElement !== document.body)) return;
@@ -132,9 +159,10 @@ export function ClipViewer({ api, output }: ViewerProps) {
   }
   const displayError = error || mediaError;
   const ready = Boolean(url && !displayError);
+  // Stays mounted (disabled) while the clip opens so the action row never shifts.
   const downloadLink = (variant: "default" | "outline", className?: string) => ready && asset
     ? <Button asChild size="compact" variant={variant} className={cn("touch:h-11", className)}><a href={url} download={`${asset.id}.mp4`} onClick={event => void handleDownloadClick(event)}><Icon name="download" />Download</a></Button>
-    : null;
+    : <Button size="compact" variant={variant} disabled className={cn("touch:h-11", className)}><Icon name="download" />Download</Button>;
   const safeToggle = (
     <Button size="compact" variant="outline" aria-pressed={safeZones} onClick={() => setSafeZones(value => !value)} className={cn("touch:h-11 max-md:flex-1", !room && "aria-pressed:bg-subtle")}>
       <Icon name="scan" className="max-md:hidden" /><Icon name="eye" className="md:hidden" />
@@ -174,7 +202,9 @@ export function ClipViewer({ api, output }: ViewerProps) {
               <Button variant="outline" size="compact" className="mx-auto" onClick={handleRetry}>Retry</Button>
             </div>
           ) : !url ? (
-            <><SkeletonBlock kind="card" className="h-full rounded-none opacity-20" /><span className="sr-only" role="status">Opening private file</span></>
+            <div role="status" className="grid h-full place-content-center gap-2 text-center text-label text-on-story/70">
+              <Icon name="loader" size={20} className="mx-auto animate-spin motion-reduce:animate-none" />Loading clip…<span className="sr-only">Opening private file</span>
+            </div>
           ) : (
             <video ref={video} src={url} preload="metadata" playsInline aria-label="Short video preview" className="block size-full object-cover"
               onClick={toggle}
@@ -195,20 +225,22 @@ export function ClipViewer({ api, output }: ViewerProps) {
           {zonesShown && <VideoSafeZones closing={!safeZones} />}
           {/* Phones: controls overlay the frame; the detached dock is tablet/desktop (and the phone theater bar). */}
           {ready && <>
+            {/* Hidden while playing so it never covers the clip; tapping the video still toggles. */}
             <Button size="icon" aria-label={playing ? "Pause" : "Play"} onClick={toggle}
-              className="absolute top-1/2 left-1/2 z-10 size-12 -translate-1/2 rounded-full border border-solid border-on-story/20 bg-media/70 text-on-story hover:bg-media/80 md:hidden">
+              className={cn("absolute top-1/2 left-1/2 z-10 size-12 -translate-1/2 rounded-full border border-solid border-on-story/20 bg-media/70 text-on-story transition-opacity duration-[var(--motion-control-t)] hover:bg-media/80 md:hidden", playing && "pointer-events-none opacity-0")}>
               <Icon name={playing ? "pause" : "play"} />
             </Button>
             {!room && <div className="absolute inset-x-0 bottom-0 z-10 clip-scrim flex flex-col gap-1 px-3 pt-6 pb-1.5 text-on-story md:hidden">
               {seek("w-full touch:h-6")}
               <div className="flex items-center justify-between">
-                <span className="font-mono text-mono tabular-nums">{clock(time)} / {clock(duration)}</span>
+                <span className="mr-auto font-mono text-mono tabular-nums">{clock(time)} / {clock(duration)}</span>
+                <Button variant="ghost" size="icon-sm" className="touch:size-11 text-on-story hover:bg-on-story/10 hover:text-on-story" aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} onClick={() => setMuted(value => !value)}><Icon name={muted ? "volume-x" : "volume"} size={14} /></Button>
                 <Button variant="ghost" size="icon-sm" className="touch:size-11 text-on-story hover:bg-on-story/10 hover:text-on-story" aria-label="Fullscreen" onClick={() => enterTheater(true)}><Icon name="maximize" size={14} /></Button>
               </div>
             </div>}
           </>}
         </div>
-        {!room && range && <p className="m-0 -mt-3 text-center font-mono text-mono tabular-nums text-muted-foreground md:hidden">{range}</p>}
+        {!room && range && <p className="m-0 text-center font-mono text-mono tabular-nums text-muted-foreground md:hidden">{range}</p>}
         <div className={cn("flex min-h-12 w-full max-w-[460px] flex-wrap items-center gap-x-3 gap-y-1 rounded-md max-md:gap-x-2 border border-solid border-border-soft bg-surface px-2.5 py-1 text-ink shadow-[var(--elev-1)] md:flex-nowrap",
           room ? "max-w-[560px] border-on-story/15 bg-on-story/5 text-on-story shadow-none max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pb-4" : "max-md:hidden")}>
           <Button size="icon-sm" className={cn("rounded-full touch:size-11 max-md:hidden", room && "bg-on-story text-media hover:bg-on-story/90")} disabled={!ready} aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
@@ -219,8 +251,8 @@ export function ClipViewer({ api, output }: ViewerProps) {
           <span aria-hidden="true" className={cn(dockText, "md:hidden")}>/</span>
           <span className={cn(dockText, "max-md:mr-auto")}>{clock(duration)}</span>
           <span aria-hidden="true" className={cn("h-4 w-px max-md:hidden", room ? "bg-on-story/15" : "bg-border")} />
-          <Button variant="subtle" size="xs" className={cn("font-mono text-mono touch:size-11 max-md:hidden", room && "bg-on-story/10 text-on-story hover:bg-on-story/15")} aria-label={`Playback speed ${speed}×`} onClick={() => setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]!)}>{speed}×</Button>
-          <Button variant="ghost" size="icon-sm" aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} className={cn(dockButton, muted && "opacity-50")} onClick={() => setMuted(value => !value)}><Icon name="volume" size={14} /></Button>
+          <Button variant="subtle" size="xs" className={cn("font-mono text-mono touch:size-11", !room && "max-md:hidden", room && "bg-on-story/10 text-on-story hover:bg-on-story/15")} aria-label={`Playback speed ${speed}×`} onClick={() => setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]!)}>{speed}×</Button>
+          <Button variant="ghost" size="icon-sm" aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} className={dockButton} onClick={() => setMuted(value => !value)}><Icon name={muted ? "volume-x" : "volume"} size={14} /></Button>
           <Button variant="ghost" size="icon-sm" aria-pressed={safeZones} aria-label={safeZones ? "Hide safe zones" : "Show safe zones"} className={cn(dockButton, "md:hidden", safeZones && "text-on-story")} onClick={() => setSafeZones(value => !value)}><Icon name="eye" size={14} /></Button>
           {downloadLink("default", "md:hidden")}
           <Button variant="ghost" size="icon-sm" className={cn(dockButton, "max-md:hidden")} aria-label={theater ? "Exit theater mode" : "Fullscreen"} onClick={() => enterTheater(!theater)}><Icon name={theater ? "minimize" : "maximize"} size={14} /></Button>

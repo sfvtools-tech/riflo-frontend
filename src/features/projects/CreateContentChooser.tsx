@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Icon } from "../../shared/ui/Icon";
 import { useContentMotion, useHeightMotion } from "../../shared/ui/motion";
+import { backdropDismiss } from "../../shared/ui/backdrop";
 import type { Format } from "./generation-response";
 
 // Figma H1-C2 art is drawn on a 200x100 canvas; mobile cards scale it to 144x72.
@@ -125,7 +126,6 @@ export function CreateContentChooser({ children, footer, title, subtitle, credit
   const body = useRef<HTMLDivElement>(null);
   const lastFormat = useRef<string | null>(null);
   const wasOptions = useRef(false);
-  const pointerDownOnBackdrop = useRef(false);
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -157,16 +157,9 @@ export function CreateContentChooser({ children, footer, title, subtitle, credit
       className={cn("create-content-dialog box-border flex-col overflow-hidden border border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow-dialog)] backdrop:bg-[var(--scrim)] open:flex",
         "m-auto w-[720px] max-w-[calc(100vw-32px)] max-h-[85svh] rounded-lg",
         "max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:max-h-[92svh] max-sm:rounded-none max-sm:rounded-t-sheet max-sm:border-x-0 max-sm:border-b-0")}
-      onPointerDown={event => { pointerDownOnBackdrop.current = event.target === event.currentTarget; }}
-      onMouseDown={event => { pointerDownOnBackdrop.current = event.target === event.currentTarget; }}
-      onClick={event => {
-        const fromBackdrop = pointerDownOnBackdrop.current;
-        pointerDownOnBackdrop.current = false;
-        if (fromBackdrop && event.target === event.currentTarget) onOpenChange(false);
-      }}
+      {...backdropDismiss(() => onOpenChange(false))}
       onCancel={event => { event.preventDefault(); onOpenChange(false); }}
       onClose={() => {
-        pointerDownOnBackdrop.current = false;
         const event = new Event("closeAutoFocus", { cancelable: true });
         onCloseAutoFocus?.(event);
         if (!event.defaultPrevented && trigger.current?.isConnected) trigger.current.focus();
@@ -177,11 +170,11 @@ export function CreateContentChooser({ children, footer, title, subtitle, credit
         <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
           <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="m-0 truncate font-sans text-heading-md font-semibold outline-none">{title}</h2>
           {subtitle && <p className="m-0 text-ui text-muted-foreground max-md:hidden">{subtitle}</p>}
-          {/* Mobile Step 1 stacks credits under the title; Step 2 keeps Back · Title · credits on one row. */}
-          {credits && !onBack && <p className="m-0 font-mono text-mono font-medium text-text-subtle sm:hidden">{credits}</p>}
+          {/* Mobile stacks credits under the title on both steps, keeping Close in the header row. */}
+          {credits && <p className="m-0 font-mono text-mono font-medium text-text-subtle sm:hidden">{credits}</p>}
         </div>
-        {credits && <p className={cn("m-0 shrink-0 pt-1.5 font-mono text-mono font-medium text-text-subtle", !onBack && "max-sm:hidden")}>{credits}</p>}
-        <Button variant="ghost" size="icon-sm" className={cn("shrink-0", onBack && "max-sm:hidden")} aria-label="Close creation" onClick={() => onOpenChange(false)}><Icon name="close" className="max-sm:size-[18px]" /></Button>
+        {credits && <p className="m-0 shrink-0 pt-1.5 font-mono text-mono font-medium text-text-subtle max-sm:hidden">{credits}</p>}
+        <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close creation" onClick={() => onOpenChange(false)}><Icon name="close" className="max-sm:size-[18px]" /></Button>
       </header>
       {onBack && <hr aria-hidden="true" className="mx-6 mt-0 mb-5 h-0 shrink-0 border-0 border-t border-solid border-border-soft max-sm:hidden" />}
       <div ref={body} className={cn("create-content-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 max-sm:px-[18px] max-sm:pb-5", footer && "pb-5")} onClickCapture={event => {

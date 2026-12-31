@@ -125,6 +125,14 @@ export function pendingImport(storage: Storage | null, uid: string) {
       if (!storage) throw new Error("Browser storage is unavailable.");
       storage.setItem(envelopeKey, JSON.stringify(readIntent(intent)));
     },
+    /** Drops every saved import marker for this user; only for unreadable state the user chose to discard. */
+    clearCorrupted() {
+      if (!storage) return;
+      for (let index = storage.length - 1; index >= 0; index--) {
+        const name = storage.key(index)!;
+        if (name === envelopeKey || name.startsWith(`riflo-import:${uid}:`) || name.startsWith(`riflo-youtube-import:${uid}:`)) storage.removeItem(name);
+      }
+    },
     clear(intent: PendingImport) {
       if (!storage) return;
       const saved = storage.getItem(envelopeKey);

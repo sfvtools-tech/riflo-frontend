@@ -314,6 +314,8 @@ async function respond({request,requestId}) {
       if(f.replies.shift()==='lost') {await command('Fetch.failRequest',{requestId,errorReason:'Failed'});return;}
       body=f.batch;
     } else if(path.endsWith('/generation')) {
+      // The chooser stays open until acceptance; delaying the follow-up read keeps the in-progress feedback mounted.
+      if(f.delayGeneration)await sleep(f.delayGeneration);
       if(f.resultsBroken){status=503;body={error:{code:'service_unavailable'}};}
       else if(f.batch)body=f.batch;else{status=404;body={error:{code:'generation_not_found'}};}
     } else if(path.endsWith('/outputs')) {if(f.delayOutputs)await sleep(f.delayOutputs);body=f.outputs;}
@@ -673,7 +675,7 @@ loadingChecks: try {
     await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await click('Create project');await waitFor('Check import status');
     expired=true;
-    await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
+    await navigate('/projects');await waitFor('Your access has expired.');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('Check import status')`),true);
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),false);
     await click('Check import status');await waitFor("Your last import didn't finish confirming");
@@ -688,11 +690,11 @@ loadingChecks: try {
     assert.equal(new Set(regressionCalls.map(call=>call.headers['Idempotency-Key'])).size,1);
     assert.equal(new Set(regressionCalls.map(call=>call.postData)).size,1);
     assert.deepEqual(JSON.parse(regressionCalls[1].postData),{fileId:'test_video',resourceKey:'original_key'});
-    await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
+    await navigate('/projects');await waitFor('Your access has expired.');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('New project')`),true,'accepted replay clears the saved intent');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true,'expired account without its own pending intent cannot start an import');
     await evaluate(`sessionStorage.setItem('riflo:import:other-account',JSON.stringify({input:{fileId:'test_video'},details:null,key:'other-account-key'}))`);
-    await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
+    await navigate('/projects');await waitFor('Your access has expired.');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('New project')`),true,'another account intent is not offered for recovery');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true,'another account pending intent cannot unlock recovery');
     console.log('PASS: expired account restores only its own pending import, replays exact key/input/resource key, and cannot start new imports. API replies are isolated fixtures.');
@@ -862,7 +864,7 @@ loadingChecks: try {
   await evaluate(`document.querySelector('#drive-link').focus()`);
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await waitFor('Check import status');
+  await waitUntil(`Array.from(document.querySelectorAll('#project-import button')).some(button=>!button.disabled&&button.textContent.includes('Check import status'))`,'in-dialog import status');
   holdReads.add('/v1/projects/test_project');holdReads.add('/v1/projects/test_project/generation');holdReads.add('/v1/projects/test_project/outputs');await evaluate(`Array.from(document.querySelectorAll('#project-import button')).find(button=>!button.disabled&&button.textContent.includes('Check import status')).click()`);
   await waitUntil(`Boolean(document.querySelector('[aria-label="Loading project"]'))`, 'cold detail skeleton');
   // Measured against the workspace header: the shell rail and page-enter rise animate independently.
@@ -967,7 +969,8 @@ loadingChecks: try {
     const pillIcon=`[...document.querySelectorAll('[role=status]')].find(el=>/\\d+ of \\d+ ready · \\d+ couldn't finish/.test(el.textContent)).querySelector('svg')`;
     assert.equal(await evaluate(`${pillIcon}.classList.contains('text-warning')`),true,'partial pill uses the warning tone');
     await evaluate(`navigator.clipboard.writeText=async()=>{}`);await click('Copy post');
-    await waitUntil(`[...${viewer}.querySelectorAll('[role=status].text-success')].some(el=>el.textContent==='Copied')`,'copy success uses the success role');
+    await waitUntil(`[...${viewer}.querySelectorAll('[role=status].sr-only')].some(el=>el.textContent==='Copied')`,'copy success is announced to screen readers');
+    assert.equal(await evaluate(`[...${viewer}.querySelectorAll('*')].some(el=>!el.closest('button')&&!el.classList.contains('sr-only')&&el.checkVisibility()&&[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()==='Copied'))`),false,'copy feedback stays on the clicked button');
     await evaluate(`navigator.clipboard.writeText=async()=>{throw Error('fixture clipboard failure')}`);
     await click('Copy post');await waitFor('Copy was unavailable.');
     assert.equal(await evaluate(`${viewer}.querySelector('[role="alert"]').classList.contains('text-destructive')`),true);
@@ -994,8 +997,8 @@ loadingChecks: try {
   const tabs=`document.querySelectorAll('.output-workspace [role=tab]')`;
   const tab=name=>evaluate(`[...${tabs}].find(tab=>tab.firstChild.textContent===${JSON.stringify(name)}).click()`);
   await click('Download TXT');
-  for(let attempt=0;attempt<100&&!(await readdir(join(artifacts,'downloads'))).includes('x_posts.txt');attempt++)await sleep(50);
-  await tab('Carousel');await waitFor('Download all');
+  for(let attempt=0;attempt<100&&!(await readdir(join(artifacts,'downloads'))).includes('x-post.txt');attempt++)await sleep(50);
+  await tab('Carousel');await waitFor('Download PDF');
   await waitUntil(`${viewer}.querySelector('figure img')?.naturalWidth===1`,'private PNG decoded');
   assert.match(await evaluate(`${viewer}.querySelector('figure img').src`),/^blob:/);
   await tab('Clip');await waitUntil(`!!${viewer}.querySelector('a[download="clip1.mp4"]')`,'clip download ready');
@@ -1059,6 +1062,8 @@ loadingChecks: try {
     await creation.choose(formats[index]);
     await waitUntil(`${creation.submit}?.disabled===false`,`${formats[index]} available`);
     await evaluate(`${creation.submit}.click()`);
+    // The chooser stays open until acceptance; reopening before then would race its close.
+    await waitUntil(`!${creation.dialog}?.open`,`${formats[index]} accepted`);
     await waitFor('Saved content');
     for(let check=0;check<100&&youtubeGenerations.length<=index;check++)await sleep(50);
     assert.deepEqual(JSON.parse(youtubeGenerations[index].postData).outputs,{[formats[index]]:1});
@@ -1179,10 +1184,12 @@ loadingChecks: try {
     assert.ok(ready.tabs&&ready.reader,'saved reader is on screen');
     await selectOne();
     await waitUntil('true','held response');while(!regression.heldRequestId)await sleep(20);
-    await waitUntil(`!${creation.dialog}?.open`,'submission closes creation');
+    // The chooser owns the sending state until acceptance, so a rejection stays beside its inputs.
+    assert.equal(await evaluate(`${creation.dialog}?.open===true`),true,'sending keeps creation open');
     const sending=await frameRects();assert.deepEqual(sending,ready,'Sending preserves reader and source geometry');
     await creationBlocked('sending blocks new creation');
     regression.active=true;regression.batchId=`batch_${width}_${theme}`;await command('Fetch.continueRequest',{requestId:regression.heldRequestId,url:streamReply(`/v1/projects/${regression.id}/generate`,eventFrame('accepted',{projectId:regression.id,kind:'generation',id:regression.batchId},{refresh:true,status:'queued',ready:0,failed:0,terminal:false}),true)});
+    await waitUntil(`!${creation.dialog}?.open`,'acceptance closes creation');
     await waitUntil(generatingPill,'active generation pill keeps saved content readable');
     const active=await frameRects();assert.deepEqual(active,ready,'Active generation preserves reader and source geometry');
     await capture(`lifecycle-active-${width}`);
@@ -1280,9 +1287,9 @@ loadingChecks: try {
   expired=true;await navigate('/usage');await waitFor('Your access has expired');
   await navigate('/projects/test_project');await waitFor('Your access has expired');await waitFor('Saved content');await waitFor('literal only');
   assert.ok(downloads.some(path=>path.endsWith('/text/download'))&&downloads.some(path=>path.includes('slide1'))&&downloads.some(path=>path.includes('clip1')));
-  const fixtureDownload=join(artifacts,'downloads','x_posts.txt');
+  const fixtureDownload=join(artifacts,'downloads','x-post.txt');
   for(let attempt=0;attempt<100;attempt++) {
-    if((await readdir(join(artifacts,'downloads'))).includes('x_posts.txt'))break;
+    if((await readdir(join(artifacts,'downloads'))).includes('x-post.txt'))break;
     await sleep(50);
   }
   assert.equal(await readFile(fixtureDownload,'utf8'),outputs[0].text,'Browser downloads must stay in the test artifact directory');

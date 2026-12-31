@@ -227,15 +227,15 @@ export async function checkWritingBrand({command,evaluate,navigate,waitFor,waitU
   for(const width of [375,1440]) {
     await command('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:width===375});
     await evaluate(`document.querySelector('button[type=submit]').scrollIntoView({block:'center'})`);
-    setSaveFailure(true);await click('Save changes');await waitFor("Couldn't save");
-    assert.equal(await evaluate(`document.getElementById('brand-save-error').textContent.includes('temporarily unavailable')`),false,`${width}px: raw server error stays out of the save banner`);
+    setSaveFailure(true);await click('Save changes');await waitFor('Brand settings are temporarily unavailable');
+    assert.equal(await evaluate(`document.getElementById('brand-save-error').textContent.includes('Brand settings are temporarily unavailable')`),true,`${width}px: save banner names the real server error`);
     assert.equal(await evaluate(`(()=>{const error=document.getElementById('brand-save-error');if(!error)return false;const rect=error.getBoundingClientRect();return rect.top>=0&&rect.bottom<=innerHeight})()`),true,`${width}px: save failure is visible beside the action without scrolling`);
     assert.equal(await evaluate(`document.getElementById('brand-audience').value`),'Independent teachers');
     // The save bar stays in view while editing and spans the form on mobile.
     const bar=await evaluate(`(()=>{const bar=document.querySelector('form .sticky'),r=bar.getBoundingClientRect(),save=bar.querySelector('[type=submit]');return {sticky:getComputedStyle(bar).position==='sticky',viewport:innerHeight,top:r.top,bottom:r.bottom,width:r.width,form:document.querySelector('form').getBoundingClientRect().width,save:!!save&&!save.disabled}})()`);
     assert.ok(bar.sticky&&bar.top>=0&&bar.bottom<=bar.viewport,`${width}px: sticky save bar is visible ${JSON.stringify(bar)}`);assert.equal(bar.save,true,`${width}px: retry save stays available`);
     if(width===375)assert.ok(bar.width>bar.form*.85,'Mobile save bar uses the available form width');
-    assert.deepEqual(await evaluate(`[document.querySelector('form .sticky .flex-1').innerText,document.getElementById('brand-save-error').innerText.split('\\n')[0].trim()]`),width===375?['Unsaved changes',"Couldn't save brand settings. Edits are kept."]:['You have unsaved changes',"Couldn't save your brand settings. Your edits are still here."],`${width}px: unsaved and save-error copy`);
+    assert.deepEqual(await evaluate(`[document.querySelector('form .sticky .flex-1').innerText,document.getElementById('brand-save-error').innerText.split('\\n')[0].trim()]`),[width===375?'Unsaved changes':'You have unsaved changes','Brand settings are temporarily unavailable. You can still create content with source defaults.'],`${width}px: unsaved and save-error copy`);
   }
   const writeCountBeforeValidation = brandCalls.filter(item=>item.method==='PUT').length;
   await edit('brand-avoid','x'.repeat(121));

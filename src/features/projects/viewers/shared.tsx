@@ -5,14 +5,18 @@ import { errorMessage, isAbortError, type StudioApi } from "../../../shared/api/
 import { useSession } from "../../../shared/auth/session";
 import { Icon } from "../../../shared/ui/Icon";
 import type { Output } from "../generation-response";
+import { textFileName } from "./export";
 
 export type ViewerProps = { api: StudioApi; projectId: string; output: Output };
-export type Notice = { message: string; tone: "success" | "error" } | null;
+/** inline: the clicked button already shows the success, so ViewerFrame only announces it (sr-only). */
+export type Notice = { message: string; tone: "success" | "error"; inline?: boolean } | null;
 
 /** Copy and TXT download for one output. Aborts on output or api change; a started download survives unmount (api.blob rejects a changed account). */
 export function useTextActions(api: StudioApi, projectId: string, output: Output) {
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
+  // The exact Copy button that succeeded swaps to "Copied" for 2s.
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const downloadOperation = useRef<AbortController | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const copyVersion = useRef(0);
@@ -20,17 +24,21 @@ export function useTextActions(api: StudioApi, projectId: string, output: Output
   useEffect(() => {
     downloadOperation.current?.abort();
     downloadOperation.current = null;
-    copyVersion.current++; clearTimeout(copyTimer.current); setBusy(false); setNotice(null);
+    copyVersion.current++; clearTimeout(copyTimer.current); setBusy(false); setNotice(null); setCopiedKey(null);
   }, [api, output.id, output.expiresAt]);
-  async function copy(text: string, message = "Copied") {
+  function succeed(message: string, key: string | null = null) {
+    setNotice({ message, tone: "success", inline: key !== null });
+    setCopiedKey(key);
+    copyTimer.current = setTimeout(() => { setNotice(current => current?.tone === "success" ? null : current); setCopiedKey(null); }, 2000);
+  }
+  async function copy(text: string, message = "Copied", key = "main") {
     const version = ++copyVersion.current;
     clearTimeout(copyTimer.current);
-    setNotice(null);
+    setNotice(null); setCopiedKey(null);
     try {
       await navigator.clipboard.writeText(text);
       if (copyVersion.current !== version) return;
-      setNotice({ message, tone: "success" });
-      copyTimer.current = setTimeout(() => setNotice(current => current?.tone === "success" ? null : current), 2000);
+      succeed(message, key);
     } catch {
       if (copyVersion.current !== version) return;
       setNotice({ message: "Copy was unavailable. Select the text to copy it.", tone: "error" });
@@ -45,7 +53,9 @@ export function useTextActions(api: StudioApi, projectId: string, output: Output
     try {
       const blob = await api.blob(`/v1/projects/${projectId}/outputs/${output.id}/download`, "text/plain", controller.signal);
       if (controller.signal.aborted || Date.parse(output.expiresAt) <= Date.now()) return;
-      saveBlob(blob, `${output.feature}.txt`);
+      saveBlob(blob, textFileName(output.feature));
+      clearTimeout(copyTimer.current);
+      succeed("Download started");
     } catch (cause) {
       if (!isAbortError(cause, controller.signal)) setNotice({ message: errorMessage(cause), tone: "error" });
     } finally {
@@ -55,7 +65,7 @@ export function useTextActions(api: StudioApi, projectId: string, output: Output
       }
     }
   }
-  return { notice, setNotice, busy, copy, download };
+  return { notice, setNotice, busy, copy, download, copiedKey };
 }
 
 /** Clicks a temporary object URL and revokes it shortly after, even if the caller unmounts. */
@@ -133,13 +143,13 @@ export function Avatar({ size = "md", className }: { size?: "sm" | "md"; classNa
   );
 }
 
-export function ActionButton({ icon, label, onClick, primary = false, disabled, className }: {
-  icon: "copy" | "download"; label: string; onClick: () => void; primary?: boolean; disabled?: boolean; className?: string;
+export function ActionButton({ icon, label, onClick, primary = false, disabled, copied = false, className }: {
+  icon: "copy" | "download"; label: string; onClick: () => void; primary?: boolean; disabled?: boolean; copied?: boolean; className?: string;
 }) {
   return (
     <Button size="compact" variant="outline" disabled={disabled} onClick={onClick}
       className={cn(primary && "border-primary/40 bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint max-md:border-transparent max-md:bg-primary max-md:text-primary-foreground max-md:hover:bg-primary-hover", "touch:h-11 max-md:text-ui", primary ? "max-md:flex-1" : "max-md:flex-none", className)}>
-      <Icon name={icon} />{label}
+      {copied ? <><Icon name="check" />Copied</> : <><Icon name={icon} />{label}</>}
     </Button>
   );
 }
@@ -159,18 +169,19 @@ export function ViewerFrame({ label, meta, actions, notice, children, wide = fal
   center?: boolean;
 }) {
   const success = notice?.tone === "success";
+  const visibleSuccess = success && !notice.inline;
   // The visual label keeps its last message and box while it fades, so nothing reflows on exit; the sr-only region announces.
   const lastSuccess = useRef("");
-  if (success) lastSuccess.current = notice.message;
+  if (visibleSuccess) lastSuccess.current = notice.message;
   const successLabel = (className: string, placeholder = "") => (
     <p aria-hidden="true" className={className}>
-      <span data-motion="float" className="inline-block" {...(!success && { "data-closing": "true" })}>{lastSuccess.current || placeholder}</span>
+      <span data-motion="float" className="inline-block" {...(!visibleSuccess && { "data-closing": "true" })}>{lastSuccess.current || placeholder}</span>
     </p>
   );
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <p className="sr-only" role="status">{success ? notice.message : ""}</p>
-      <header className="flex min-h-[60px] flex-wrap items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-lg:gap-2 max-lg:px-4 max-md:hidden">
+      <header className="flex min-h-[60px] flex-wrap items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-lg:gap-2 max-lg:px-4 max-md:hidden md:sticky md:top-14 md:z-10 md:bg-paper/95 lg:rounded-t-xl md:backdrop-blur-xs">
         <p className="m-0 flex min-w-0 grow items-baseline gap-2 truncate text-ui">
           <span className="font-medium text-editorial">{label}</span>
           {meta && <><span aria-hidden="true" className="text-text-subtle">·</span><span className="truncate font-mono text-mono text-muted-foreground tabular-nums max-lg:font-sans max-lg:text-label">{meta}</span></>}

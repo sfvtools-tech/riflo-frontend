@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildControls,
+  controlErrorField,
   formatExactTimestamp,
   formatTimestamp,
   parseTimeInput,
@@ -63,8 +64,16 @@ test('explicit Auto overrides saved values; missing fields inherit; reset restor
   );
   assert.throws(
     () => buildControls('blogs', {}, { focus: '', start: '10', end: '5' }, 100),
-    (error: unknown) => error instanceof Error && !error.message.includes('Video windows'),
+    (error: unknown) => error instanceof Error && !error.message.includes('Video windows') && controlErrorField(error) === 'window',
   );
+});
+
+test('control errors name the field they belong to', () => {
+  const field = (run: () => unknown) => { try { run(); } catch (cause) { return controlErrorField(cause); } };
+  assert.equal(field(() => buildControls('blogs', {}, { focus: 'a'.repeat(21), start: '', end: '' }, 60, { focusMaxCharacters: 20 })), 'focus');
+  assert.equal(field(() => buildControls('short_videos', {}, { focus: '', start: '0', end: '5' }, 60)), 'window');
+  assert.equal(field(() => buildControls('blogs', {}, { focus: '', start: '1', end: '' }, 60)), 'window');
+  assert.equal(controlErrorField(new Error('plain')), undefined);
 });
 
 test('thread max is inherited and only requires missing count or numbering for threads', () => {

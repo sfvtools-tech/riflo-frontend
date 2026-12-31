@@ -8,6 +8,11 @@ export const carouselFormats = [
 ] as const;
 export type CarouselFormat = (typeof carouselFormats)[number]["value"];
 
+/** Human download names: "article.txt", "carousel-slide-01.png". */
+const textNames: Record<string, string> = { linkedin_posts: "linkedin-post", x_posts: "x-post", blogs: "article", newsletters: "newsletter" };
+export const textFileName = (feature: string) => `${textNames[feature] ?? feature}.txt`;
+export const slideFileName = (index: number, extension: string) => `carousel-slide-${String(index + 1).padStart(2, "0")}.${extension}`;
+
 export type PdfPage = { jpeg: Uint8Array; width: number; height: number };
 
 /** One page per JPEG, each page sized to its image (1 px = 1 pt). */

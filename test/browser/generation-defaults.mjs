@@ -23,6 +23,9 @@ export async function checkGenerationDefaults({command,evaluate,navigate,waitFor
   await navigate('/settings');
   await waitUntil(`document.getElementById('defaults-blogs-length')?.value === 'short'`,'Enabled defaults fixture loaded');
   await command('Emulation.setDeviceMetricsOverride',{width:375,height:1100,deviceScaleFactor:1,mobile:true});
+  // Thread fields only show for a thread default.
+  await evaluate(`(()=>{const input=document.getElementById('defaults-x_posts-mode');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(input,'thread');input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await waitUntil(`!!document.getElementById('defaults-x_posts-maxPosts')`,'thread default fields');
   await evaluate(`document.getElementById('defaults-x_posts-maxPosts').closest('details').open=true;document.querySelector('.firebase-emulator-warning')?.remove()`);
   const missingFields = await evaluate(`['maxPosts','numbering'].map(field=>{const input=document.getElementById('defaults-x_posts-'+field);const style=getComputedStyle(input);const canvas=document.createElement('canvas');const context=canvas.getContext('2d');context.font=style.font;return {field,text:input.selectedOptions[0].text,textWidth:context.measureText(input.selectedOptions[0].text).width,available:input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),hint:input.getAttribute('aria-describedby')}})`);
   for(const field of missingFields) {

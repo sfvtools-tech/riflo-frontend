@@ -135,7 +135,7 @@ export async function checkProjectDetail({command,evaluate,navigate,reloadDocume
   await writeFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'source-motion-geometry.json'),JSON.stringify(sourceGeometry,null,2));
   await open({mode:'ready'});await evaluate(`navigator.clipboard.writeText=async text=>{window.__detailCopied=text}`);await click('Copy post');await waitFor('Copied');
   await click('Download TXT');await sleep(250);
-  assert.equal(await readFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'downloads','x_posts.txt'),'utf8'),'Saved detail content stays readable.');
+  assert.equal(await readFile(join(process.env.RIFLO_SMOKE_ARTIFACTS,'downloads','x-post.txt'),'utf8'),'Saved detail content stays readable.');
   assert.equal(await evaluate(`${viewer}.parentElement.querySelector('[role=alert]')===null`),true,'download leaves no viewer error');
   await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
