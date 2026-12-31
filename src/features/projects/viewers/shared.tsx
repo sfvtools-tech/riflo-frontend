@@ -179,7 +179,7 @@ export function ViewerFrame({ label, meta, actions, notice, children, wide = fal
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <p className="sr-only" role="status">{success ? notice.message : ""}</p>
-      <header className="flex min-h-[60px] flex-wrap items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-lg:gap-2 max-lg:px-4 max-md:hidden md:sticky md:top-14 md:z-10 md:bg-paper lg:rounded-t-xl/95 md:backdrop-blur-xs">
+      <header className="flex min-h-[60px] flex-wrap items-center gap-3 border-0 border-b border-solid border-border-soft px-5 py-2.5 max-lg:gap-2 max-lg:px-4 max-md:hidden md:sticky md:top-14 md:z-10 md:bg-paper/95 lg:rounded-t-xl md:backdrop-blur-xs">
         <p className="m-0 flex min-w-0 grow items-baseline gap-2 truncate text-ui">
           <span className="font-medium text-editorial">{label}</span>
           {meta && <><span aria-hidden="true" className="text-text-subtle">·</span><span className="truncate font-mono text-mono text-muted-foreground tabular-nums max-lg:font-sans max-lg:text-label">{meta}</span></>}

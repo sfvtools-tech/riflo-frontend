@@ -43,7 +43,9 @@ function useShellData(api: StudioApi, route: Route) {
   const usage = api.snapshot("/v1/usage", readUsage);
   const capabilities = api.snapshot("/v1/capabilities", readCapabilities);
   const credits = usage?.accounting?.mode === "shared_credits"
-    ? { remaining: usage.remaining.creationCredits, limit: usage.limits.creationCredits }
+    ? { remaining: usage.remaining.creationCredits, limit: usage.limits.creationCredits,
+        // Same low threshold as the Usage page meters.
+        low: usage.remaining.creationCredits <= Math.max(1, usage.limits.creationCredits * 0.2) }
     : null;
   const lifecycle = usage?.lifecycle ?? capabilities?.lifecycle;
   // The backend access decision wins; trial_eligible reads "Trial not started", never "Trial ended".
@@ -110,7 +112,6 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
     setHubCollapsed(next);
     try { localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0"); } catch { /* storage blocked: keep in memory */ }
   }
-  const low = !!credits && credits.remaining <= Math.max(1, credits.limit * 0.2);
   const panel = { route, projectId, recents, credits, plan, account, launcher };
   return (
     <>
@@ -145,7 +146,7 @@ export function Shell({ api, route, projectId, path, children, ...account }: She
             </Button>
             <a href="/projects" aria-label="Riflo projects" className={cn("flex min-h-11 items-center", brandLink)}><BrandLockup /></a>
             <div className="ml-auto flex items-center gap-2">
-              {credits && <CreditsPill credits={credits.remaining} low={low} className="max-md:hidden" />}
+              {credits && <CreditsPill credits={credits.remaining} low={credits.low} className="max-md:hidden" />}
               <Button size="compact" disabled={launcher.disabled} onClick={requestImport}>{launcher.pending ? <><Icon name="clock" />Check import status</> : <><Icon name="plus" />New</>}</Button>
             </div>
           </header>}
@@ -249,10 +250,10 @@ function NavPanel({ route, projectId, recents, credits, plan, account, launcher,
             <a href="/usage" aria-label={`Creation credits: ${credits.remaining} of ${credits.limit} left. View usage`} className="block rounded-md border border-solid border-border-soft bg-surface px-3 py-2.5 no-underline outline-none transition-[color,background-color,border-color,box-shadow,transform,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:border-border-hover hover:bg-surface-hover hover:shadow-[var(--elev-1)] focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100">
               <div className="flex items-center justify-between text-label text-muted-foreground">
                 <span className="font-medium">Creation credits</span>
-                <span className="font-mono text-mono font-medium slashed-zero tabular-nums text-ink">{credits.remaining} / {credits.limit}</span>
+                <span className={cn("font-mono text-mono font-medium slashed-zero tabular-nums", credits.low ? "text-warning" : "text-ink")}>{credits.remaining} / {credits.limit}</span>
               </div>
               <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-subtle" role="presentation">
-                <div className="h-full rounded-full bg-primary transition-[width] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none" style={{ width: `${credits.limit ? Math.min(100, (credits.remaining / credits.limit) * 100) : 0}%` }} />
+                <div className={cn("h-full rounded-full transition-[width] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none", credits.low ? "bg-warning" : "bg-primary")} style={{ width: `${credits.limit ? Math.min(100, (credits.remaining / credits.limit) * 100) : 0}%` }} />
               </div>
             </a>
           </div>

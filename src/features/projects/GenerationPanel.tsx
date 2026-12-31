@@ -78,7 +78,10 @@ export function GenerationPanel({
   useEffect(() => {
     if (!controlError) return;
     const field = controlError.field === "focus" ? `focus-${selectedFormat}` : controlError.field === "window" ? `${selectedFormat}-start` : null;
-    (field ? document.getElementById(field) : controlErrorRef.current)?.focus();
+    const target = field ? document.getElementById(field) : controlErrorRef.current;
+    // A field revealed in this commit (the opening Source range <details>) is only focusable once a frame has rendered.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => target?.focus()); });
+    return () => cancelAnimationFrame(frame);
   }, [controlError]);
   const [creationOpen, setCreationOpen] = useState(false);
   const [selectedFormat, setSelectedFormat] = useState<Format | null>(null);
@@ -443,7 +446,7 @@ export function GenerationPanel({
     focusCreationFeedback.current = false;
     // The first creation replaces its chooser; retain focus only for this user action.
     motion.current?.querySelector<HTMLElement>(".generation-feedback")?.focus();
-  }, [generationFeedback, busy, motion]);
+  }, [generationFeedback, busy, creationOpen, motion]);
   const empty = (!project.preparation || availability?.transcriptAvailable === true) && loaded && outputsKnown && outputs.length === 0 && !temporary && !transcriptRecovery && !generationFeedback && !transcriptionConfigFailed && availability?.transcription?.reason !== "transcription_not_retryable";
   const descriptions: Record<Format, string> = {
     x_posts: "Single post or thread", linkedin_posts: "A post written for LinkedIn",

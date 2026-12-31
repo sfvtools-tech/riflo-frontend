@@ -314,6 +314,8 @@ async function respond({request,requestId}) {
       if(f.replies.shift()==='lost') {await command('Fetch.failRequest',{requestId,errorReason:'Failed'});return;}
       body=f.batch;
     } else if(path.endsWith('/generation')) {
+      // The chooser stays open until acceptance; delaying the follow-up read keeps the in-progress feedback mounted.
+      if(f.delayGeneration)await sleep(f.delayGeneration);
       if(f.resultsBroken){status=503;body={error:{code:'service_unavailable'}};}
       else if(f.batch)body=f.batch;else{status=404;body={error:{code:'generation_not_found'}};}
     } else if(path.endsWith('/outputs')) {if(f.delayOutputs)await sleep(f.delayOutputs);body=f.outputs;}
@@ -1059,6 +1061,8 @@ loadingChecks: try {
     await creation.choose(formats[index]);
     await waitUntil(`${creation.submit}?.disabled===false`,`${formats[index]} available`);
     await evaluate(`${creation.submit}.click()`);
+    // The chooser stays open until acceptance; reopening before then would race its close.
+    await waitUntil(`!${creation.dialog}?.open`,`${formats[index]} accepted`);
     await waitFor('Saved content');
     for(let check=0;check<100&&youtubeGenerations.length<=index;check++)await sleep(50);
     assert.deepEqual(JSON.parse(youtubeGenerations[index].postData).outputs,{[formats[index]]:1});
@@ -1179,10 +1183,12 @@ loadingChecks: try {
     assert.ok(ready.tabs&&ready.reader,'saved reader is on screen');
     await selectOne();
     await waitUntil('true','held response');while(!regression.heldRequestId)await sleep(20);
-    await waitUntil(`!${creation.dialog}?.open`,'submission closes creation');
+    // The chooser owns the sending state until acceptance, so a rejection stays beside its inputs.
+    assert.equal(await evaluate(`${creation.dialog}?.open===true`),true,'sending keeps creation open');
     const sending=await frameRects();assert.deepEqual(sending,ready,'Sending preserves reader and source geometry');
     await creationBlocked('sending blocks new creation');
     regression.active=true;regression.batchId=`batch_${width}_${theme}`;await command('Fetch.continueRequest',{requestId:regression.heldRequestId,url:streamReply(`/v1/projects/${regression.id}/generate`,eventFrame('accepted',{projectId:regression.id,kind:'generation',id:regression.batchId},{refresh:true,status:'queued',ready:0,failed:0,terminal:false}),true)});
+    await waitUntil(`!${creation.dialog}?.open`,'acceptance closes creation');
     await waitUntil(generatingPill,'active generation pill keeps saved content readable');
     const active=await frameRects();assert.deepEqual(active,ready,'Active generation preserves reader and source geometry');
     await capture(`lifecycle-active-${width}`);

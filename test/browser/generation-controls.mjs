@@ -47,6 +47,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
       await sleep(120);
       assert.equal(await evaluate(`document.activeElement?.classList.contains('generation-feedback')`),true,'Dialog restoration does not steal first-generation focus');
       fixture.delayGeneration=0;
+      await waitUntil(`!document.querySelector('.generation-feedback')`,'First generation settles');
     }
     await waitUntil(`!document.querySelector('[aria-label="Pending creation settings"]')`,'Creation request accepted');
     await waitUntil(`!document.querySelector('.create-content-dialog[open]')`,'Creation dialog closes on acceptance');
@@ -224,7 +225,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
   await evaluate(`document.querySelector('${generate}').click()`);
   await waitFor('Video windows must span at least ten seconds.');
   assert.equal(fixture.generationCalls.length,beforeInvalid,'Invalid source window does not send a request');
-  assert.equal(await evaluate(`document.activeElement.id`),'short_videos-start','Inline window error focuses its field');
+  await waitUntil(`document.activeElement?.id==='short_videos-start'`,'Inline window error focuses its field');
 
   fixture.defaults.x_posts={mode:'thread'};
   await refresh();await open('x_posts');await waitFor('Choose before creating a thread');
