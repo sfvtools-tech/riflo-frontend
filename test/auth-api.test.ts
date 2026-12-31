@@ -564,11 +564,14 @@ test('signed asset downloads validate JSON, omit auth on external URLs, and auth
     localSeen.push([url, init]);
     if (url === `${origin}${assetPath}`) return Response.json({ data: { url: localFilePath, expiresAt } });
     return new Response('local-png', { headers: { 'Content-Type': 'image/png' } });
-  }, origin);
+  }, origin, true);
   assert.equal(await (await localApi.blob(assetPath, 'image/png')).text(), 'local-png');
   assert.deepEqual(localSeen.map(([u]) => u), [`${origin}${assetPath}`, `${origin}${localFilePath}`]);
   assert.equal(new Headers(localSeen[1][1]?.headers).get('Authorization'), 'Bearer id-token');
   assert.equal(localSeen[1][1]?.credentials, 'same-origin');
+
+  // Outside dev, /v1/.../file is rejected by both assetUrl and blob.
+  await assert.rejects(prodApi.blob(localFilePath, 'image/png'), /Invalid download path/);
 
   // Validation rejects unsafe URLs, bad dates, and invalid paths; error codes map cleanly.
   for (const invalidPath of ['/v1/projects/p/outputs/o/download', '/v1/projects/p/thumbnail', 'https://evil.test/v1/projects/p/outputs/o/assets/a/download']) {
@@ -578,10 +581,19 @@ test('signed asset downloads validate JSON, omit auth on external URLs, and auth
     null,
     {},
     { url: 'http://storage.googleapis.com/a', expiresAt },
+    { url: 'HTTPS://storage.googleapis.com/a', expiresAt },
     { url: 'javascript:alert(1)', expiresAt },
     { url: 'data:image/png;base64,AA==', expiresAt },
     { url: '//storage.googleapis.com/a', expiresAt },
+    { url: 'https://storage.googleapis.com/a\\b', expiresAt },
+    { url: 'https://storage.googleapis.com\\@evil.test/a', expiresAt },
+    { url: 'https://@storage.googleapis.com/a', expiresAt },
+    { url: 'https://@evil.test/a', expiresAt },
     { url: 'https://user:pass@storage.googleapis.com/a', expiresAt },
+    { url: 'https://evil.test/a', expiresAt },
+    { url: 'https://storage.googleapis.com.evil.test/a', expiresAt },
+    { url: 'https://storage.googleapis.com:8443/a', expiresAt },
+    { url: localFilePath, expiresAt },
     { url: '/v1/brand', expiresAt },
     { url: '/v1/projects/../other/outputs/o/assets/a/file', expiresAt },
     { url: '/v1/projects/p/outputs/o/assets/a/file?x=1', expiresAt },

@@ -153,10 +153,14 @@ const outputDownloadPath = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/outputs\/[A-Z
 const assetDownloadPath = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/outputs\/[A-Za-z0-9_-]{1,128}\/assets\/[A-Za-z0-9_-]{1,128}\/download$/;
 const assetFilePath = /^\/v1\/projects\/[A-Za-z0-9_-]{1,128}\/outputs\/[A-Za-z0-9_-]{1,128}\/assets\/[A-Za-z0-9_-]{1,128}\/file$/;
 
-function isHttpsUrl(value: string) {
+const signedAssetOrigin = "https://storage.googleapis.com";
+
+function isSignedAssetUrl(value: string) {
+  if (!value.startsWith("https://") || value.includes("\\")) return false;
+  if (value.slice(8).split(/[/?#]/, 1)[0]!.includes("@")) return false;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password;
+    return url.origin === signedAssetOrigin && !url.username && !url.password;
   } catch {
     return false;
   }
@@ -166,6 +170,7 @@ export function createApi(
   session: TokenSession,
   fetcher: typeof fetch = fetch,
   baseUrl: string = import.meta.env?.VITE_API_BASE_URL ?? "",
+  allowLocalAssetFile: boolean = import.meta.env?.DEV ?? false,
 ) {
   if (baseUrl) {
     const url = new URL(baseUrl);
@@ -364,7 +369,7 @@ export function createApi(
     if (
       !isRecord(data) ||
       typeof data.url !== "string" ||
-      (!isHttpsUrl(data.url) && !assetFilePath.test(data.url)) ||
+      (!isSignedAssetUrl(data.url) && !(allowLocalAssetFile && assetFilePath.test(data.url))) ||
       !isDate(data.expiresAt)
     ) {
       throw new ApiError(502, "invalid_response", "The server returned an unexpected response.");
@@ -505,7 +510,7 @@ export function createApi(
         targetPath = link.url;
       }
       const thumbnail = thumbnailPath.test(targetPath);
-      if (!thumbnail && !outputDownloadPath.test(targetPath) && !assetFilePath.test(targetPath)) {
+      if (!thumbnail && !outputDownloadPath.test(targetPath) && !(allowLocalAssetFile && assetFilePath.test(targetPath))) {
         throw new Error("Invalid download path.");
       }
       if (thumbnail) await thumbnailSlots.acquire(signal);

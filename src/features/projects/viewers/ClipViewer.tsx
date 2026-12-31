@@ -8,8 +8,8 @@ import { Icon } from "../../../shared/ui/Icon";
 import { useExitPresence } from "../../../shared/ui/motion";
 import { VideoSafeZones } from "../VideoSafeZones";
 import { clipRange } from "../generation-response";
-import { firstLine } from "./export";
-import { ViewerFrame, saveBlob, usePrivateAsset, type Notice, type ViewerProps } from "./shared";
+import { applyClipResume, clipErrorRecovery, firstLine, type ClipRecoveryState } from "./export";
+import { ViewerFrame, usePrivateAsset, type Notice, type ViewerProps } from "./shared";
 
 const speeds = [1, 1.5, 2] as const;
 const clock = (seconds: number) => formatTimestamp(Math.floor(Number.isFinite(seconds) ? seconds : 0));
@@ -21,8 +21,7 @@ export function ClipViewer({ api, output }: ViewerProps) {
   const video = useRef<HTMLVideoElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const resume = useRef<{ time: number; play: boolean } | null>(null);
-  const retriedError = useRef(false);
+  const recovery = useRef<ClipRecoveryState>({ retried: false, resume: null });
   const downloadOp = useRef<AbortController | null>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -40,17 +39,16 @@ export function ClipViewer({ api, output }: ViewerProps) {
   const [visited, setVisited] = useState(false);
   if (room && !visited) setVisited(true);
   useEffect(() => {
-    resume.current = null;
-    retriedError.current = false;
+    recovery.current = { retried: false, resume: null };
     setMediaError("");
     setDownloadNotice(null);
     return () => { downloadOp.current?.abort(); };
   }, [api, asset?.downloadPath, output.expiresAt]);
   useEffect(() => {
-    if (!resume.current) { setPlaying(false); setTime(0); setDuration(0); setSize(null); }
+    if (!recovery.current.resume) { setPlaying(false); setTime(0); setDuration(0); setSize(null); }
   }, [url]);
   useEffect(() => {
-    if (error) { resume.current = null; setPlaying(false); }
+    if (error) { recovery.current.resume = null; setPlaying(false); }
   }, [error]);
   useEffect(() => { if (video.current) video.current.playbackRate = speed; }, [speed, url]);
   useEffect(() => { if (video.current) video.current.muted = muted; }, [muted, url]);
@@ -90,28 +88,26 @@ export function ClipViewer({ api, output }: ViewerProps) {
     else node.pause();
   }
   function handleVideoError(event: SyntheticEvent<HTMLVideoElement>) {
-    const node = event.currentTarget;
-    if (retriedError.current) {
-      resume.current = null;
+    if (!clipErrorRecovery(recovery.current, event.currentTarget, time)) {
       setPlaying(false);
       setMediaError("This video could not be played. Try again.");
       return;
     }
-    retriedError.current = true;
-    resume.current = {
-      time: Number.isFinite(node.currentTime) ? node.currentTime : time,
-      play: !node.paused && !node.ended,
-    };
     retry();
   }
   function handleRetry() {
-    resume.current = null;
-    retriedError.current = false;
+    recovery.current = { retried: false, resume: null };
     setMediaError("");
     retry();
   }
   async function handleDownloadClick(event: MouseEvent<HTMLAnchorElement>) {
-    if (!asset || !linkExpiresAt || url.startsWith("blob:") || (Date.parse(linkExpiresAt) > Date.now() + 5000 && Date.parse(output.expiresAt) > Date.now())) return;
+    if (!asset) return;
+    if (Date.parse(output.expiresAt) <= Date.now()) {
+      event.preventDefault();
+      setDownloadNotice({ message: "This file has expired and is no longer available.", tone: "error" });
+      return;
+    }
+    if (!linkExpiresAt || url.startsWith("blob:") || Date.parse(linkExpiresAt) > Date.now() + 5000) return;
     event.preventDefault();
     if (downloadOp.current) return;
     const controller = new AbortController();
@@ -124,15 +120,10 @@ export function ClipViewer({ api, output }: ViewerProps) {
         setDownloadNotice({ message: "This file has expired and is no longer available.", tone: "error" });
         return;
       }
-      if (fresh.url.startsWith("/v1/")) {
-        const blob = await api.blob(fresh.url, asset.contentType, controller.signal);
-        if (!controller.signal.aborted) saveBlob(blob, `${asset.id}.mp4`);
-      } else {
-        const a = document.createElement("a");
-        a.href = fresh.url;
-        a.download = `${asset.id}.mp4`;
-        a.click();
-      }
+      const a = document.createElement("a");
+      a.href = fresh.url;
+      a.download = `${asset.id}.mp4`;
+      a.click();
     } catch (cause) {
       if (!isAbortError(cause, controller.signal)) setDownloadNotice({ message: errorMessage(cause), tone: "error" });
     } finally {
@@ -189,19 +180,15 @@ export function ClipViewer({ api, output }: ViewerProps) {
               onClick={toggle}
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
               onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
-              onCanPlay={event => { if (!resume.current && !event.currentTarget.seeking) retriedError.current = false; }}
               onError={handleVideoError}
               onLoadedMetadata={event => {
                 const node = event.currentTarget;
                 setDuration(node.duration);
                 setSize([node.videoWidth, node.videoHeight]);
-                const pending = resume.current;
-                if (!pending) return;
-                resume.current = null;
-                const target = Number.isFinite(node.duration) ? Math.min(pending.time, node.duration) : pending.time;
-                if (target > 0) node.currentTime = target;
-                setTime(target);
-                if (pending.play) void node.play().catch(() => setPlaying(false));
+                const resumed = applyClipResume(recovery.current, node);
+                if (!resumed) return;
+                setTime(resumed.time);
+                if (resumed.play) void node.play().catch(() => setPlaying(false));
                 else setPlaying(false);
               }} />
           )}

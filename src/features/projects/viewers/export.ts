@@ -112,3 +112,37 @@ export function parseBlocks(text: string): Block[] {
   if (blocks.length > 1 && last?.kind === "ul" && last.items.length === 1 && wordCount(last.items[0]!) <= 3) blocks[blocks.length - 1] = { kind: "p", text: `- ${last.items[0]}` };
   return blocks;
 }
+
+export type ClipResume = { time: number; play: boolean };
+export type ClipRecoveryState = { retried: boolean; resume: ClipResume | null };
+
+/** Allows at most one automatic refresh per clip load and saves playback position across error resets. */
+export function clipErrorRecovery(
+  state: ClipRecoveryState,
+  media: { currentTime: number; paused: boolean; ended: boolean },
+  savedTime: number,
+): boolean {
+  if (state.retried) {
+    state.resume = null;
+    return false;
+  }
+  state.retried = true;
+  state.resume = {
+    time: (Number.isFinite(media.currentTime) && media.currentTime > 0 ? media.currentTime : 0) || savedTime,
+    play: !media.paused && !media.ended,
+  };
+  return true;
+}
+
+/** Consumes a pending resume target on loadedmetadata and seeks the media element. */
+export function applyClipResume(
+  state: ClipRecoveryState,
+  media: { duration: number; currentTime: number },
+): ClipResume | null {
+  const pending = state.resume;
+  if (!pending) return null;
+  state.resume = null;
+  const target = Number.isFinite(media.duration) ? Math.min(pending.time, media.duration) : pending.time;
+  if (target > 0) media.currentTime = target;
+  return { time: target, play: pending.play };
+}

@@ -262,7 +262,13 @@ async function respond({request,requestId}) {
       else body={sourceAvailable:!unavailable&&!f.importing,transcriptAvailable:ready,sourceExpiresAt:null,transcriptExpiresAt:null,activeBatch:active,transcription:transcript,outputs:Object.fromEntries(formats.map(feature=>[feature,{available:!f.importing&&!active&&!permanent&&!unavailable&&!f.limit&&(!f.projectState?.preparation||ready),reason:f.importing?'source_not_ready':active?'generation_in_progress':permanent?'transcription_not_retryable':unavailable?'requires_reimport':f.limit?'allowance_exceeded':f.projectState?.preparation&&!ready?'transcript_not_ready':'available'}]))};
     } else if(path.endsWith('/generation')) {
       if(f.batch)body=f.batch;else if(f.job)body={id:operation.id,intent:'transcription_retry',status:active?'transcribing':ready?'completed':'failed',slots:[],errorCode:!active&&!ready?transcript.errorCode:null};else{status=404;body={error:{code:'generation_not_found'}};}
-    } else if(path.endsWith('/download')) {contentType=path.includes('slide1')?'image/png':'text/plain';body=contentType==='image/png'?png:Buffer.from('Saved detail content stays readable.');}
+    } else if(path.includes('/assets/') && path.endsWith('/download')) {
+      body={url:path.replace(/\/download$/,'/file'),expiresAt:new Date(Date.now()+300_000).toISOString().replace(/\.\d{3}Z$/,'Z')};
+      extraHeaders.push({name:'Cache-Control',value:'no-store'});
+    } else if(path.includes('/assets/') && path.endsWith('/file')) {
+      contentType=path.includes('clip1')?'video/mp4':'image/png';
+      body=contentType==='video/mp4'?mp4:png;
+    } else if(path.endsWith('/download')) {contentType='text/plain';body=Buffer.from('Saved detail content stays readable.');}
     else if(path.endsWith('/outputs')) body=f.savedOutputs??(f.empty?[]:[output('detail_saved','x_posts','Saved detail content stays readable.')]);
     else body={...project,id:'detail_fixture',sourceUrl:'https://drive.google.com/file/d/test_video/view',status:f.importStatus??(f.importFailed?'failed':unavailable?'source_expired':f.importing?'queued':'source_ready'),...(f.importProgress?{importProgress:f.importProgress}:{}),...(f.importOperationId?{importOperationId:f.importOperationId}:{}),...(f.projectState??{})};
   } else if(process.env.RIFLO_SMOKE_CONTROLS_ONLY === '1' && path==='/v1/generation-defaults') {
@@ -386,10 +392,17 @@ async function respond({request,requestId}) {
     if(reply==='malformed')body={unexpected:true};
     else if(reply==='superseded'){status=409;body={error:{code:'operation_superseded',accepted:true,operation:{projectId:regression.id,kind:'import',id:'import_original'}}};}
     else if(reply){status=reply[0];body={error:{code:reply[1],message:'private provider details'}};if(reply[2])extraHeaders.push({name:'Retry-After',value:String(reply[2])});}else body={...project,id:regression.id,status:regression.importActive?'queued':project.status};
+  } else if(path.includes('/assets/') && path.endsWith('/download')) {
+    downloads.push(path);
+    body={url:path.replace(/\/download$/,'/file'),expiresAt:new Date(Date.now()+300_000).toISOString().replace(/\.\d{3}Z$/,'Z')};
+    extraHeaders.push({name:'Cache-Control',value:'no-store'});
+  } else if(path.includes('/assets/') && path.endsWith('/file')) {
+    contentType=path.includes('slide1')?'image/png':'video/mp4';
+    body=contentType==='image/png'?png:mp4;
   } else if(path.endsWith('/download')) {
     downloads.push(path);
-    contentType=path.includes('slide1')?'image/png':path.includes('clip1')?'video/mp4':'text/plain';
-    body=contentType==='image/png'?png:contentType==='video/mp4'?mp4:Buffer.from(outputs[0].text);
+    contentType='text/plain';
+    body=Buffer.from(outputs[0].text);
   } else if(path==='/v1/capabilities'&&sharedAccessFails) {
     status=503;body={error:{code:'service_unavailable'}};
   } else if(path==='/v1/capabilities') {
