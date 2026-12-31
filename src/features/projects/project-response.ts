@@ -78,6 +78,14 @@ export function parseDriveLink(value: string): DriveFile {
   }
   return { fileId, ...(resourceKey ? { resourceKey } : {}) };
 }
+/** Trims a pasted link, adds https:// to bare Drive/YouTube links, and names the source it points at. */
+export function normalizeSourceLink(value: string): { url: string; source: "drive" | "youtube" | null } {
+  const trimmed = value.trim();
+  const url = /^(?:drive\.google\.com|(?:www\.|m\.)?youtube\.com|youtu\.be)\//i.test(trimmed) ? `https://${trimmed}` : trimmed;
+  let host = "";
+  try { host = new URL(url).hostname; } catch { /* not a URL yet */ }
+  return { url, source: host === "drive.google.com" ? "drive" : /^(?:(?:www\.|m\.)?youtube\.com|youtu\.be)$/.test(host) ? "youtube" : null };
+}
 function readProjectSource(value: unknown): ProjectSource {
   if (!isRecord(value)) {
     throw new Error("The server returned unexpected video details.");

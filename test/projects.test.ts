@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, projectFilter, sourceLabel, projectCardMeta, videoSize, importIntentKey } from '../src/features/projects/project-response.ts';
+import { importProgressView, readImportProgress, parseDriveLink, readVideo, readProject, readProjects, importPending, projectFilter, sourceLabel, projectCardMeta, videoSize, importIntentKey, normalizeSourceLink } from '../src/features/projects/project-response.ts';
 import { readPickerSession } from '../src/features/projects/picker.ts';
 import { formatDate, formatDuration, relativeAge } from '../src/shared/lib/format.ts';
 import { NetworkError, createApi } from '../src/shared/api/client.ts';
@@ -382,4 +382,27 @@ test('project thumbnails accept only this project\'s versioned poster path and d
   for (const thumbnailPath of ['/v1/projects/other/thumbnail?v=1', `/v1/projects/${project.id}/thumbnail`, `/v1/projects/${project.id}/thumbnail?v=x`, `https://evil.test/v1/projects/${project.id}/thumbnail?v=1`, 7]) {
     assert.equal(readProject({...project, thumbnailPath}).thumbnailPath, null);
   }
+});
+
+test('corrupted saved imports can be cleared for one account only', () => {
+  const values = new Map<string,string>();
+  const storage = {get length(){return values.size;},key:(index:number)=>[...values.keys()][index]??null,getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value),removeItem:(key:string)=>values.delete(key)};
+  storage.setItem('riflo:import:first','broken');
+  storage.setItem('riflo-import:first:a:b:c','request_legacy');
+  storage.setItem('riflo:import:second','kept');
+  storage.setItem('unrelated','kept');
+  assert.deepEqual(pendingImport(storage,'first').read(),{invalid:true});
+  pendingImport(storage,'first').clearCorrupted();
+  assert.equal(pendingImport(storage,'first').read(),null);
+  assert.deepEqual([...values.keys()].sort(),['riflo:import:second','unrelated']);
+});
+
+test('pasted links are trimmed, bare Drive/YouTube hosts get https, and the source is named', () => {
+  assert.deepEqual(normalizeSourceLink('  drive.google.com/file/d/abc/view '),{url:'https://drive.google.com/file/d/abc/view',source:'drive'});
+  assert.deepEqual(normalizeSourceLink('youtu.be/abcdefghijk'),{url:'https://youtu.be/abcdefghijk',source:'youtube'});
+  assert.deepEqual(normalizeSourceLink('www.youtube.com/watch?v=abcdefghijk'),{url:'https://www.youtube.com/watch?v=abcdefghijk',source:'youtube'});
+  assert.deepEqual(normalizeSourceLink('https://m.youtube.com/watch?v=abcdefghijk'),{url:'https://m.youtube.com/watch?v=abcdefghijk',source:'youtube'});
+  assert.deepEqual(normalizeSourceLink('example.com/video'),{url:'example.com/video',source:null});
+  assert.deepEqual(normalizeSourceLink('https://evil.youtube.com.example/x'),{url:'https://evil.youtube.com.example/x',source:null});
+  assert.equal(parseDriveLink(normalizeSourceLink('drive.google.com/file/d/abc/view').url).fileId,'abc');
 });

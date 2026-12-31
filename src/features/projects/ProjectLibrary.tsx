@@ -14,7 +14,6 @@ import { Sheets } from "../../shared/ui/Sheets";
 import { ApiError, errorMessage, isAccessDenied, type StudioApi } from "../../shared/api/client";
 import { intakeAvailable, type Capabilities, type Connection } from "../account/account-response";
 import {
-  importPending,
   readProjects,
   importProgressView,
   projectFilter,
@@ -72,6 +71,8 @@ export function ProjectLibrary({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [adding, setAdding] = useState(false);
+  // An in-flight POST /v1/projects keeps the dialog open: closing would hide whether the import started.
+  const [submitting, setSubmitting] = useState(false);
   const [focusImport, setFocusImport] = useState(false);
   const [query, setQuery] = useState("");
   // The clear button outlives an emptied query until its fade/scale exit has played.
@@ -116,7 +117,8 @@ export function ProjectLibrary({
   }, [adding]);
   useEffect(() => {
     if (focusImport && adding) {
-      importRegion.current?.querySelector<HTMLElement>("input:not(:disabled), a, button:not(:disabled)")?.focus();
+      // First form control, whatever opened the dialog: the chosen source tab, else the first live control.
+      importRegion.current?.querySelector<HTMLElement>("input:checked:not(:disabled), input:not([type=radio]):not(:disabled), a, button:not(:disabled)")?.focus();
       setFocusImport(false);
     }
   }, [focusImport, adding]);
@@ -133,7 +135,7 @@ export function ProjectLibrary({
         if (!signal.aborted && isAccessDenied(cause)) setProjects(null);
         throw cause;
       }
-    }, cause => setError(cause === null ? "" : errorMessage(cause)), () => !!known?.some(importPending));
+    }, cause => setError(cause === null ? "" : errorMessage(cause)), () => !!known?.some(project => projectFilter(project) === "progress"));
   }, [api, attempt]);
   const motion = useReadyMotion(projects !== null);
   const canImport =
@@ -150,10 +152,12 @@ export function ProjectLibrary({
     focused?.focus();
   }
   const needle = query.trim().toLocaleLowerCase();
-  const visible = projects?.filter(project =>
-    (filter === "all" || projectFilter(project) === filter) &&
-    (!needle || project.source.name.toLocaleLowerCase().includes(needle)),
-  ) ?? [];
+  const matches = projects?.filter(project => !needle || project.source.name.toLocaleLowerCase().includes(needle)) ?? [];
+  const counts = (key: Filter) => key === "all" ? matches.length : matches.filter(project => projectFilter(project) === key).length;
+  const visible = filter === "all" ? matches : matches.filter(project => projectFilter(project) === filter);
+  // A search that only misses in this filter offers its matches elsewhere instead of a dead end.
+  const elsewhere = filter !== "all" && needle ? matches.length : 0;
+  const filterLabel = filters.find(([key]) => key === filter)![1];
   // Re-enter on a filter switch or a grid/empty swap (e.g. Clear search); plain typing stays still.
   const results = useSwapMotion<HTMLDivElement>(`${filter}:${visible.length === 0}`);
   const emptyLibrary = projects?.length === 0;
@@ -165,7 +169,7 @@ export function ProjectLibrary({
       aria-expanded={adding}
       aria-controls="project-import"
       disabled={!capabilities || (!canImport && !hasPendingImport)}
-      onClick={event => { setFocusImport(event.detail === 0); setAdding(true); }}
+      onClick={() => { setFocusImport(true); setAdding(true); }}
     >
       <Icon name="plus" />
       {hasPendingImport ? "Check import status" : "New project"}
@@ -179,7 +183,8 @@ export function ProjectLibrary({
         {/* Empty and failed libraries carry their own centred action (Figma 105:3122, 251:7104). */}
         {(hasPendingImport || !(emptyLibrary || loadFailed)) && launcher(hasPendingImport ? undefined : "max-lg:hidden")}
       </div>
-      {capabilities && !canImport && !checkingAccess && (
+      {/* Inactive subscriptions already get the workspace AccessBanner; only say what it doesn't. */}
+      {capabilities && !canImport && !checkingAccess && (intakeAvailable(capabilities) || capabilities.subscription.active) && (
         <InlineNoticeBanner className="mb-5">
           {intakeAvailable(capabilities)
             ? "Video importing is awaiting setup. Your existing projects remain available."
@@ -206,7 +211,7 @@ export function ProjectLibrary({
       ) : !projects ? (
         <PageSkeleton kind="projects" contentOnly />
       ) : emptyLibrary ? (
-        <div className="mx-auto flex max-w-[456px] flex-col items-center pt-[26vh] pb-12 text-center md:pt-[22vh]">
+        <div className="mx-auto flex max-w-[456px] flex-col items-center pt-12 pb-12 text-center md:pt-[120px]">
           <span aria-hidden="true" className="mb-[18px] grid size-[52px] place-items-center rounded-md border border-solid border-border-soft bg-subtle text-muted-foreground md:hidden">
             <Icon name="clapperboard" size={24} />
           </span>
@@ -269,25 +274,27 @@ export function ProjectLibrary({
                   )}
                 >
                   {label}
+                  {projects.length > 0 && counts(key) > 0 && <span className={cn("ml-1.5 font-mono text-mono slashed-zero tabular-nums", filter === key ? "opacity-70" : "text-text-subtle")}>{counts(key)}</span>}
                 </button>
               ))}
             </div>
           </div>
           <div ref={results}>
           {visible.length === 0 ? (
-            <div className="flex flex-col items-center px-4 pt-[20vh] pb-12 text-center md:pt-[140px]" role="status">
+            <div className="flex flex-col items-center px-4 pt-12 pb-12 text-center md:pt-[120px]" role="status">
               <span aria-hidden="true" className="mb-[18px] grid size-[52px] place-items-center rounded-md border border-solid border-border-soft bg-subtle text-muted-foreground md:size-16 md:border-0 md:bg-transparent">
                 {needle ? <Icon name="search-x" size={24} className="md:size-11" /> : <>
-                  <Icon name="circle-check" size={24} className="text-success md:hidden" />
+                  {/* Green check only where an empty list is good news. */}
+                  {filter === "attention" ? <Icon name="circle-check" size={24} className="text-success md:hidden" /> : <Icon name={filter === "ready" ? "folder-check" : "clapperboard"} size={24} className="md:hidden" />}
                   <Icon name="folder-check" size={44} className="max-md:hidden" />
                 </>}
               </span>
-              <h2 className="m-0 text-heading-lg font-semibold text-ink">{needle ? "No results found" : emptyFilter[filter as Exclude<Filter, "all">][0]}</h2>
+              <h2 className="m-0 text-heading-lg font-semibold text-ink">{elsewhere ? `No results in ${filterLabel}` : needle ? "No results found" : emptyFilter[filter as Exclude<Filter, "all">][0]}</h2>
               <p className="mt-1.5 mb-0 max-w-[480px] text-body text-muted-foreground text-pretty">
-                {needle ? `No projects match "${query.trim()}". Try another term or clear search.` : emptyFilter[filter as Exclude<Filter, "all">][1]}
+                {elsewhere ? `No projects in ${filterLabel} match "${query.trim()}".` : needle ? `No projects match "${query.trim()}". Try another term or clear search.` : emptyFilter[filter as Exclude<Filter, "all">][1]}
               </p>
-              <Button variant="outline" className="mt-[22px] md:rounded-sm" onClick={() => needle ? setQuery("") : setFilter("all")}>
-                {needle ? "Clear search" : "Show all projects"}
+              <Button variant="outline" className="mt-[22px] md:rounded-sm" onClick={() => needle && !elsewhere ? setQuery("") : setFilter("all")}>
+                {elsewhere ? `Show ${elsewhere} in All projects` : needle ? "Clear search" : "Show all projects"}
               </Button>
             </div>
           ) : (
@@ -303,7 +310,9 @@ export function ProjectLibrary({
         className="import-dialog fixed inset-0 z-40 m-auto max-h-[calc(100svh-48px)] w-[560px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-solid border-border bg-surface p-0 text-ink shadow-[var(--shadow-dialog)] dark:shadow-none backdrop:bg-[var(--scrim)] open:flex max-md:mb-0 max-md:max-h-[90svh] max-md:w-full max-md:max-w-none max-md:rounded-none max-md:rounded-t-sheet max-md:border-x-0 max-md:border-b-0"
         aria-labelledby="import-title"
         onClose={() => { if (ownCloses.current) ownCloses.current--; else setAdding(false); }}
+        onCancel={event => { if (submitting) event.preventDefault(); }}
         {...backdropDismiss(event => {
+          if (submitting) return;
           // Only a press on the backdrop (outside the panel box) dismisses.
           const box = event.currentTarget.getBoundingClientRect();
           if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) setAdding(false);
@@ -314,7 +323,7 @@ export function ProjectLibrary({
             <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-border md:hidden" />
             <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3 md:px-6 md:pt-5 md:pb-4">
               <h2 id="import-title" className="text-heading-md font-semibold text-ink">New project</h2>
-              <Button variant="ghost" size="icon-sm" className="size-7" aria-label="Close" onClick={() => setAdding(false)}>
+              <Button variant="ghost" size="icon-sm" className="size-7" aria-label="Close" disabled={submitting} onClick={() => setAdding(false)}>
                 <Icon name="close" />
               </Button>
             </div>
@@ -324,6 +333,7 @@ export function ProjectLibrary({
                 containerRef={importRegion}
                 onDriveRecoveryChange={onDriveRecoveryChange}
                 onPicking={onPicking}
+                onSubmittingChange={setSubmitting}
                 onCancel={() => setAdding(false)}
                 capabilities={capabilities}
                 checkingAccess={checkingAccess}
@@ -421,7 +431,7 @@ function ProjectCard({ api, project }: { api: StudioApi; project: Project }) {
   const pending = projectFilter(project) === "progress";
   // In-progress cards show live progress instead of drafts and date.
   const meta = !pending ? projectCardMeta(project)
-    : progress?.totalBytes ? `${videoSize(progress.transferredBytes)} of ${videoSize(progress.totalBytes)}` : importProgressView(project).label;
+    : progress?.totalBytes ? `${videoSize(progress.transferredBytes)} of ${videoSize(progress.totalBytes)}` : (({ detail, label }) => detail || label)(importProgressView(project));
   const badge = status && <StatusBadge tone={status.tone} className="h-[18px] border-0 px-1.5">{status.label}</StatusBadge>;
   const darkPoster = status?.poster === "blue" || status?.poster === "copper";
   const posterBadge = status && (darkPoster
@@ -468,8 +478,8 @@ function ProjectCard({ api, project }: { api: StudioApi; project: Project }) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 md:justify-between md:gap-2.5 md:px-4 md:py-3.5">
         {badge && <span className="flex md:hidden">{badge}</span>}
-        <strong className="truncate text-body-sm font-medium md:line-clamp-2 md:h-10 md:text-body md:leading-5 md:font-semibold md:whitespace-normal">{project.source.name}</strong>
-        <span className={cn("truncate text-label md:text-[12.5px] md:leading-[18px]", failed ? "text-destructive" : "text-muted-foreground")}>
+        <strong title={project.source.name} className="truncate text-body-sm font-medium md:line-clamp-2 md:h-10 md:text-body md:leading-5 md:font-semibold md:whitespace-normal">{project.source.name}</strong>
+        <span className={cn("truncate text-label md:text-[12.5px] md:leading-[18px]", projectFilter(project) === "attention" && "max-md:line-clamp-2 max-md:whitespace-normal", failed ? "text-destructive" : "text-muted-foreground")}>
           {meta}
         </span>
       </span>

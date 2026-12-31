@@ -673,7 +673,7 @@ loadingChecks: try {
     await evaluate(`(()=>{const input=document.querySelector('#drive-link');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'https://drive.google.com/file/d/test_video/view?resourcekey=original_key');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await click('Create project');await waitFor('Check import status');
     expired=true;
-    await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
+    await navigate('/projects');await waitFor('Your access has expired.');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('Check import status')`),true);
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),false);
     await click('Check import status');await waitFor("Your last import didn't finish confirming");
@@ -688,11 +688,11 @@ loadingChecks: try {
     assert.equal(new Set(regressionCalls.map(call=>call.headers['Idempotency-Key'])).size,1);
     assert.equal(new Set(regressionCalls.map(call=>call.postData)).size,1);
     assert.deepEqual(JSON.parse(regressionCalls[1].postData),{fileId:'test_video',resourceKey:'original_key'});
-    await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
+    await navigate('/projects');await waitFor('Your access has expired.');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('New project')`),true,'accepted replay clears the saved intent');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true,'expired account without its own pending intent cannot start an import');
     await evaluate(`sessionStorage.setItem('riflo:import:other-account',JSON.stringify({input:{fileId:'test_video'},details:null,key:'other-account-key'}))`);
-    await navigate('/projects');await waitFor('Active account access is needed to import a new video.');
+    await navigate('/projects');await waitFor('Your access has expired.');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').textContent.includes('New project')`),true,'another account intent is not offered for recovery');
     assert.equal(await evaluate(`document.querySelector('[aria-controls="project-import"]').disabled`),true,'another account pending intent cannot unlock recovery');
     console.log('PASS: expired account restores only its own pending import, replays exact key/input/resource key, and cannot start new imports. API replies are isolated fixtures.');
