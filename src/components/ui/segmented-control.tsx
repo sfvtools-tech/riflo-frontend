@@ -39,7 +39,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             type="button"
             role="radio"
             aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
+            // With nothing chosen yet (value ""), the first option takes focus.
+            tabIndex={checked || (index === 0 && !options.some(item => item.value === value)) ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(option.value)}
             onKeyDown={event => move(event, index)}

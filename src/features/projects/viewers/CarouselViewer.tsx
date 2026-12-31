@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage, isAbortError, type StudioApi } from "../../../shared/api/client";
 import { Icon } from "../../../shared/ui/Icon";
 import type { Output } from "../generation-response";
-import { buildPdf, carouselFormats, type CarouselFormat } from "./export";
+import { buildPdf, carouselFormats, slideFileName, type CarouselFormat } from "./export";
 import { useContentMotion, useExitPresence } from "../../../shared/ui/motion";
 import { ViewerFrame, saveBlob, usePrivateAsset, type Notice, type ViewerProps } from "./shared";
 
@@ -35,8 +35,6 @@ async function convert(png: Blob, format: CarouselFormat): Promise<Blob> {
   const mime = carouselFormats.find(item => item.value === format)!.mime;
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("This browser could not convert the slide.")), mime, 0.92));
 }
-
-const extension = (format: CarouselFormat) => format;
 
 export function CarouselFormatPicker({ value, onChange }: { value: CarouselFormat; onChange: (value: CarouselFormat) => void }) {
   const [open, setOpen] = useState(false);
@@ -80,16 +78,19 @@ export function CarouselFormatPicker({ value, onChange }: { value: CarouselForma
 
 type Size = { width: number; height: number };
 
-function Slide({ api, asset, index, total, expiresAt, format, setNotice, size, onSize, className }: {
+function Slide({ api, asset, index, total, expiresAt, format, setNotice, size, onSize, cache, onOpen, className }: {
   api: StudioApi; asset: Asset; index: number; total: number; expiresAt: string;
-  format: CarouselFormat; setNotice: (notice: Notice) => void; size?: Size; onSize: (size: Size) => void; className?: string;
+  format: CarouselFormat; setNotice: (notice: Notice) => void; size?: Size; onSize: (size: Size) => void;
+  /** Loaded slide bytes, reused by Download all. */
+  cache: Map<string, Blob>; onOpen?: () => void; className?: string;
 }) {
   const { url, blob, error, retry } = usePrivateAsset(api, asset.downloadPath, asset.contentType, expiresAt);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (blob) cache.set(asset.id, blob); }, [blob, cache, asset.id]);
   async function download() {
     if (!blob) return;
     setBusy(true);
-    try { saveBlob(await convert(blob, format), `${asset.id}.${extension(format)}`); }
+    try { saveBlob(await convert(blob, format), slideFileName(index, format)); }
     catch (cause) { setNotice({ message: errorMessage(cause), tone: "error" }); }
     finally { setBusy(false); }
   }
@@ -105,10 +106,13 @@ function Slide({ api, asset, index, total, expiresAt, format, setNotice, size, o
           </div>
         ) : !url ? (
           <><SkeletonBlock kind="card" className="h-full rounded-none" /><span className="sr-only" role="status">Opening private file</span></>
-        ) : (
-          <img src={url} alt={`Slide ${index + 1} of ${total}`} className="block size-full object-cover"
-            onLoad={event => onSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
-        )}
+        ) : (() => {
+          const image = <img src={url} alt={`Slide ${index + 1} of ${total}`} className="block size-full object-cover"
+            onLoad={event => onSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />;
+          // Grid: a slide opens the strip at that slide.
+          return onOpen ? <button type="button" aria-label={`Open slide ${index + 1} in strip`} onClick={onOpen}
+            className="block size-full cursor-zoom-in border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">{image}</button> : image;
+        })()}
       </div>
       <figcaption className="flex items-center justify-between gap-2 text-label text-muted-foreground max-md:hidden">
         <span>Slide {index + 1}</span>
@@ -123,16 +127,20 @@ export function CarouselViewer({ api, output }: ViewerProps) {
   const assets = output.assets ?? [];
   // Phones open on the swipe deck; wider panes on the grid.
   const [layout, setLayout] = useState<"grid" | "strip">(() => window.matchMedia("(max-width: 767px)").matches ? "strip" : "grid");
-  const [format, setFormat] = useState<CarouselFormat>("png");
+  // One PDF file by default; image formats save one file per slide.
+  const [format, setFormat] = useState<CarouselFormat>("pdf");
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const [current, setCurrent] = useState(0);
   const [visible, setVisible] = useState(1);
   const [sizes, setSizes] = useState<Record<string, Size>>({});
   const operation = useRef<AbortController | null>(null);
+  const cache = useRef(new Map<string, Blob>()).current;
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const jump = useRef<number | null>(null);
   // One ref: the strip scroller is also the Grid <-> Strip fade-and-settle target.
   const strip = useContentMotion<HTMLDivElement>(layout);
-  useEffect(() => () => operation.current?.abort(), [output.id]);
+  useEffect(() => () => { operation.current?.abort(); clearTimeout(noticeTimer.current); }, [output.id]);
   useEffect(() => { setNotice(null); setCurrent(0); }, [output.id]);
   async function downloadAll(only?: number) {
     if (operation.current || Date.parse(output.expiresAt) <= Date.now()) return;
@@ -140,19 +148,22 @@ export function CarouselViewer({ api, output }: ViewerProps) {
     operation.current = controller;
     setBusy(true);
     setNotice(null);
+    clearTimeout(noticeTimer.current);
     try {
+      const offset = only ?? 0;
       const chosen = only === undefined ? assets : assets.slice(only, only + 1);
       const blobs: Blob[] = [];
-      for (const asset of chosen) blobs.push(await api.blob(asset.downloadPath, asset.contentType, controller.signal));
+      for (const asset of chosen) blobs.push(cache.get(asset.id) ?? await api.blob(asset.downloadPath, asset.contentType, controller.signal));
       if (controller.signal.aborted) return;
       if (format === "pdf") {
         const pages = [];
         for (const blob of blobs) pages.push(await jpegPage(blob));
-        saveBlob(new Blob([buildPdf(pages) as BlobPart], { type: "application/pdf" }), `${only === undefined ? "carousel" : chosen[0]!.id}.pdf`);
+        saveBlob(new Blob([buildPdf(pages) as BlobPart], { type: "application/pdf" }), only === undefined ? "carousel.pdf" : slideFileName(offset, "pdf"));
       } else {
-        for (const [index, blob] of blobs.entries()) saveBlob(await convert(blob, format), `${chosen[index]!.id}.${extension(format)}`);
+        for (const [index, blob] of blobs.entries()) saveBlob(await convert(blob, format), slideFileName(offset + index, format));
       }
       setNotice({ message: "Download started", tone: "success" });
+      noticeTimer.current = setTimeout(() => setNotice(current => current?.tone === "success" ? null : current), 2000);
     } catch (cause) {
       if (!isAbortError(cause, controller.signal)) setNotice({ message: errorMessage(cause), tone: "error" });
     } finally {
@@ -170,7 +181,12 @@ export function CarouselViewer({ api, output }: ViewerProps) {
     // Grid cells would give a stale count, and the bar would visibly shrink when Strip mounts.
     if (layout === "strip") setVisible(shown);
   }
-  useLayoutEffect(onScroll, [layout]);
+  useLayoutEffect(() => {
+    // A grid slide opened the strip: start the strip at that slide.
+    if (jump.current !== null) (strip.current?.children[jump.current] as HTMLElement | undefined)?.scrollIntoView({ inline: "start", block: "nearest" });
+    jump.current = null;
+    onScroll();
+  }, [layout]);
   function step(direction: number) {
     const node = strip.current;
     const first = node?.firstElementChild as HTMLElement | null;
@@ -182,16 +198,16 @@ export function CarouselViewer({ api, output }: ViewerProps) {
       { value: "strip", label: <><Icon name="columns" size={14} /><span className="sr-only">Strip</span></> },
     ]} />
   );
+  const stripLayout = layout === "strip";
   const toolbar = <>
     {layoutToggle("max-md:hidden")}
     <CarouselFormatPicker value={format} onChange={setFormat} />
     <Button size="compact" variant="outline" disabled={busy || !assets.length} onClick={() => void downloadAll()}
       className="border-primary/40 bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint active:bg-primary-tint touch:h-11 max-md:flex-1 max-md:border-transparent max-md:bg-primary max-md:text-primary-foreground max-md:hover:border-transparent max-md:hover:bg-primary-hover max-md:active:bg-primary-pressed">
-      <Icon name="download" />{busy ? "Preparing" : "Download all"}
+      <Icon name="download" />{busy ? "Preparing" : format === "pdf" ? "Download PDF" : `Download ${assets.length} ${format.toUpperCase()}s`}
     </Button>
-    <Button variant="outline" size="icon" className="md:hidden max-md:size-11" disabled={busy} aria-label={`Download slide ${current + 1}`} onClick={() => void downloadAll(current)}><Icon name="download" /></Button>
+    {stripLayout && <Button variant="outline" className="h-11 md:hidden" disabled={busy} aria-label={`Download slide ${current + 1}`} onClick={() => void downloadAll(current)}><Icon name="download" />Slide {current + 1}</Button>}
   </>;
-  const stripLayout = layout === "strip";
   const last = Math.min(assets.length, current + visible);
   const currentSize = assets[current] && sizes[assets[current].id];
   return (
@@ -202,7 +218,8 @@ export function CarouselViewer({ api, output }: ViewerProps) {
       )}>
         {assets.map((asset, index) => (
           <Slide key={asset.id} api={api} asset={asset} index={index} total={assets.length} expiresAt={output.expiresAt} format={format} setNotice={setNotice}
-            size={sizes[asset.id]} onSize={size => setSizes(current => ({ ...current, [asset.id]: size }))}
+            size={sizes[asset.id]} onSize={size => setSizes(current => ({ ...current, [asset.id]: size }))} cache={cache}
+            onOpen={stripLayout ? undefined : () => { jump.current = index; setLayout("strip"); }}
             className={stripLayout ? "w-[82%] shrink-0 snap-start md:w-[320px]" : undefined} />
         ))}
       </div>

@@ -41,15 +41,17 @@ export function DraftCard({ title, meta, state = "default", className, ...props 
   meta: ReactNode;
   state?: DraftCardState;
 }) {
+  // A generating draft is a status row, not something to click.
+  const Row = (state === "generating" ? "div" : "button") as "button";
   return (
-    <button
-      type="button"
+    <Row
+      {...(state === "generating" ? { role: "status" } : { type: "button" })}
       aria-current={state === "selected" ? "true" : undefined}
       aria-busy={state === "generating" || undefined}
       className={cn(
         "flex w-full cursor-pointer flex-col items-start gap-1 rounded-md border border-solid border-transparent px-3 py-2 text-left font-[inherit] outline-none transition-[background-color,border-color,color,box-shadow,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:active:scale-[0.99] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring",
         state === "selected" && "border-border-soft bg-surface",
-        state === "generating" && "border-border-soft bg-subtle",
+        state === "generating" && "cursor-default border-border-soft bg-subtle motion-safe:active:scale-100",
         state === "default" && "bg-transparent hover:bg-subtle",
         className,
       )}
@@ -64,7 +66,7 @@ export function DraftCard({ title, meta, state = "default", className, ...props 
         {state === "generating" && <Icon name="loader" size={12} className="animate-spin motion-reduce:animate-none" />}
         {meta}
       </span>
-    </button>
+    </Row>
   );
 }
 

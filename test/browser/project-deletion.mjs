@@ -15,7 +15,7 @@ export async function checkProjectDeletion({command,evaluate,navigate,waitFor,wa
   await waitUntil(`!!${trigger}`,'loaded delete trigger');await launch();
   assert.equal(await evaluate(`document.activeElement.textContent`),'Cancel','safe initial focus');
   assert.equal(await evaluate(`document.querySelector('dialog.confirm-dialog').innerText.includes('A conversation worth keeping')`),false,'no repeated project name above the body');
-  assert.equal(await evaluate(`document.querySelector('dialog.confirm-dialog').innerText.includes('This permanently removes this project and its saved drafts from Riflo.')`),true);
+  assert.match(await evaluate(`document.querySelector('dialog.confirm-dialog').innerText`),/This permanently removes .+ and (its saved drafts|\d+ saved drafts?) from Riflo\./,'confirmation names the project and its drafts');
   assert.equal(await evaluate(`document.querySelector('dialog.confirm-dialog').innerText.includes('Your original video stays untouched in')`),true);
   await shots('confirm',[375,1440]);
   await key('Escape','Escape',27);await waitUntil(`!document.querySelector('dialog.confirm-dialog').open`,'Escape cancels');

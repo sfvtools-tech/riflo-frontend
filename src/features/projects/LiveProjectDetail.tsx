@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { InlineNoticeBanner } from "@/components/ui/inline-notice";
 import { Sheet } from "@/components/ui/sheet";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { ProjectDetailsCards, DeleteZone } from "./ProjectSettings";
@@ -115,7 +116,7 @@ export function LiveProjectDetail({
   return (
     // Restoring with saved drafts moves to a floating pill; the band only shows when there is nothing to read.
     <div ref={motion} className="project-workspace-page flex min-h-svh flex-col [&:has(.output-workspace)_.source-restoring]:hidden">
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-0 border-b border-solid border-border-soft bg-paper/95 px-6 backdrop-blur max-md:gap-2 max-md:px-4 lg:px-7">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-0 border-b border-solid border-border-soft bg-paper/95 px-6 backdrop-blur max-md:gap-2.5 max-md:px-4 lg:px-7">
         <Button asChild variant="ghost" size="icon-sm" className="lg:hidden max-md:size-9 max-md:rounded-md md:w-auto md:gap-1.5 md:bg-subtle md:px-2.5"><a href="/projects" aria-label="Back to projects"><Icon name="arrow-left" /><span aria-hidden="true" className="max-md:hidden">Projects</span></a></Button>
         <span aria-hidden="true" className="hidden text-text-subtle md:max-lg:inline">/</span>
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-ui text-muted-foreground max-lg:hidden">
@@ -123,8 +124,12 @@ export function LiveProjectDetail({
         </nav>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="flex min-w-0 flex-col">
-            <h1 className="project-title m-0 truncate font-sans text-heading-md font-semibold text-ink max-lg:text-body max-lg:font-medium">{project?.source.name ?? <><span className="lg:sr-only">Loading project…</span><SkeletonBlock className="h-4 w-[276px] rounded-sm max-lg:hidden" /></>}</h1>
-            <p className="m-0 truncate text-caption text-muted-foreground lg:hidden">{project ? [badge?.label, origin, duration].filter(Boolean).join(" · ") : "Please wait"}</p>
+            <h1 title={project?.source.name} className="project-title m-0 truncate font-sans text-heading-md font-semibold text-ink max-lg:text-body max-lg:font-medium">{project?.source.name ?? <><span className="sr-only">Loading project…</span><SkeletonBlock className="h-4 w-[276px] rounded-sm max-lg:w-40" /></>}</h1>
+            {/* Below 1024px the badge is hidden, so its status leads this line in its tone. */}
+            {project ? <p className="m-0 truncate text-caption text-muted-foreground lg:hidden">
+              {badge && <span className={badge.tone === "danger" ? "text-destructive" : "text-warning"}>{badge.label}{(origin || duration) && " · "}</span>}
+              {[origin, duration].filter(Boolean).join(" · ")}
+            </p> : <SkeletonBlock className="mt-1 h-3 w-24 rounded-xs lg:hidden" />}
           </div>
           {badge && <StatusBadge tone={badge.tone} className="gap-1.5 max-lg:hidden"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{badge.label}</StatusBadge>}
         </div>
@@ -137,12 +142,9 @@ export function LiveProjectDetail({
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {error && project && (
-            <div className="inline-notice mx-6 mt-4 max-md:mx-4" role="alert">
-              <p>{error}</p>
-              <Button variant="outline" size="sm" onClick={() => setAttempt(attempt + 1)}>
-                Refresh project
-              </Button>
-            </div>
+            <InlineNoticeBanner tone="danger" className="mx-6 mt-4 max-md:mx-4" action={<Button variant="outline" size="sm" onClick={() => setAttempt(attempt + 1)}>Refresh project</Button>}>
+              {error}
+            </InlineNoticeBanner>
           )}
           {!project && <PageSkeleton kind="project" />}
           {project && project.status !== "source_expired" && <div className={cn("project-source-summary project-source-footer mb-0 block px-6 max-md:px-3 [&:has(.source-activity-ready_.source-activity-copy:empty)]:hidden", restoring && "source-restoring")}>

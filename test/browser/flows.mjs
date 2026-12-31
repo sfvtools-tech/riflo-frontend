@@ -994,8 +994,8 @@ loadingChecks: try {
   const tabs=`document.querySelectorAll('.output-workspace [role=tab]')`;
   const tab=name=>evaluate(`[...${tabs}].find(tab=>tab.firstChild.textContent===${JSON.stringify(name)}).click()`);
   await click('Download TXT');
-  for(let attempt=0;attempt<100&&!(await readdir(join(artifacts,'downloads'))).includes('x_posts.txt');attempt++)await sleep(50);
-  await tab('Carousel');await waitFor('Download all');
+  for(let attempt=0;attempt<100&&!(await readdir(join(artifacts,'downloads'))).includes('x-post.txt');attempt++)await sleep(50);
+  await tab('Carousel');await waitFor('Download PDF');
   await waitUntil(`${viewer}.querySelector('figure img')?.naturalWidth===1`,'private PNG decoded');
   assert.match(await evaluate(`${viewer}.querySelector('figure img').src`),/^blob:/);
   await tab('Clip');await waitUntil(`!!${viewer}.querySelector('a[download="clip1.mp4"]')`,'clip download ready');
@@ -1280,9 +1280,9 @@ loadingChecks: try {
   expired=true;await navigate('/usage');await waitFor('Your access has expired');
   await navigate('/projects/test_project');await waitFor('Your access has expired');await waitFor('Saved content');await waitFor('literal only');
   assert.ok(downloads.some(path=>path.endsWith('/text/download'))&&downloads.some(path=>path.includes('slide1'))&&downloads.some(path=>path.includes('clip1')));
-  const fixtureDownload=join(artifacts,'downloads','x_posts.txt');
+  const fixtureDownload=join(artifacts,'downloads','x-post.txt');
   for(let attempt=0;attempt<100;attempt++) {
-    if((await readdir(join(artifacts,'downloads'))).includes('x_posts.txt'))break;
+    if((await readdir(join(artifacts,'downloads'))).includes('x-post.txt'))break;
     await sleep(50);
   }
   assert.equal(await readFile(fixtureDownload,'utf8'),outputs[0].text,'Browser downloads must stay in the test artifact directory');

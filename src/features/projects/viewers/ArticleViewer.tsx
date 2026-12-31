@@ -33,14 +33,14 @@ export function Blocks({ blocks, className }: { blocks: Block[]; className?: str
 /** AR-1: centred editorial reading sheet. */
 export function ArticleViewer({ api, projectId, output }: ViewerProps) {
   const { name } = useAuthor();
-  const { notice, busy, copy, download } = useTextActions(api, projectId, output);
+  const { notice, busy, copy, download, copiedKey } = useTextActions(api, projectId, output);
   const blocks = parseBlocks(output.text);
   const [title, rest] = blocks[0]?.kind === "h1" ? [blocks[0].text, blocks.slice(1)] : [null, blocks];
   const meta = `${wordCount(output.text)} words · ~${readMinutes(output.text)} min read`;
   return (
     <ViewerFrame label="Article" meta={meta} notice={notice} wide center={false}
       actions={<>
-        <ActionButton primary icon="copy" label="Copy article" onClick={() => void copy(output.text)} />
+        <ActionButton primary icon="copy" label="Copy article" copied={copiedKey === "main"} onClick={() => void copy(output.text)} />
         <ActionButton icon="download" label={busy ? "Downloading" : "Download TXT"} disabled={busy} onClick={() => void download()} />
       </>}>
       <article className={`${card} mx-auto w-full max-w-[680px] p-7 max-md:px-4 max-md:py-5`} aria-label="Article preview">

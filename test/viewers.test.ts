@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyClipResume, buildPdf, clipErrorRecovery, firstLine, parseBlocks, parseNewsletter, wordCount } from '../src/features/projects/viewers/export.ts';
+import { applyClipResume, buildPdf, clipErrorRecovery, firstLine, parseBlocks, parseNewsletter, slideFileName, textFileName, wordCount } from '../src/features/projects/viewers/export.ts';
 
 test('buildPdf writes a parseable xref that points at every object', () => {
   const jpeg = new Uint8Array([0xff, 0xd8, 0x00, 0x01, 0xff, 0xd9]);
@@ -55,4 +55,11 @@ test('clip error recovery refreshes once per load and resumes at the saved time'
   const clamped = { duration: 30, currentTime: 0 };
   assert.deepEqual(applyClipResume(state, clamped), { time: 30, play: false });
   assert.equal(clamped.currentTime, 30);
+});
+
+test('downloads use human file names', () => {
+  assert.equal(textFileName('blogs'), 'article.txt');
+  assert.equal(textFileName('linkedin_posts'), 'linkedin-post.txt');
+  assert.equal(slideFileName(0, 'png'), 'carousel-slide-01.png');
+  assert.equal(slideFileName(11, 'pdf'), 'carousel-slide-12.pdf');
 });

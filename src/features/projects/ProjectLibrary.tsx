@@ -24,6 +24,7 @@ import {
   type Project,
 } from "./project-response";
 import { ImportVideo } from "./ImportVideo";
+import { deletedProjectKey } from "./DeleteProject";
 import { useSession } from "../../shared/auth/session";
 import { observeOperation } from "./observe-operation";
 import { pendingImport, readSessionStorage } from "./pending-import";
@@ -75,6 +76,14 @@ export function ProjectLibrary({
   const [submitting, setSubmitting] = useState(false);
   const [focusImport, setFocusImport] = useState(false);
   const [query, setQuery] = useState("");
+  // One-shot confirmation after DeleteProject navigates here; cleared after a moment.
+  const [deleted, setDeleted] = useState(() => readSessionStorage()?.getItem(deletedProjectKey) ?? null);
+  useEffect(() => {
+    try { readSessionStorage()?.removeItem(deletedProjectKey); } catch { /* Feedback only. */ }
+    if (!deleted) return;
+    const timer = setTimeout(() => setDeleted(null), 5000);
+    return () => clearTimeout(timer);
+  }, [deleted]);
   // The clear button outlives an emptied query until its fade/scale exit has played.
   const clearShown = useExitPresence(!!query, "control");
   const searchInput = useRef<HTMLInputElement>(null);
@@ -183,6 +192,7 @@ export function ProjectLibrary({
         {/* Empty and failed libraries carry their own centred action (Figma 105:3122, 251:7104). */}
         {(hasPendingImport || !(emptyLibrary || loadFailed)) && launcher(hasPendingImport ? undefined : "max-lg:hidden")}
       </div>
+      {deleted && <p role="status" className="mb-5 flex items-center gap-2 text-ui text-muted-foreground"><Icon name="check" className="text-success" />Project deleted · <span className="min-w-0 truncate">{deleted}</span></p>}
       {/* Inactive subscriptions already get the workspace AccessBanner; only say what it doesn't. */}
       {capabilities && !canImport && !checkingAccess && (intakeAvailable(capabilities) || capabilities.subscription.active) && (
         <InlineNoticeBanner className="mb-5">

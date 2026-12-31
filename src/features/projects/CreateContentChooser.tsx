@@ -170,11 +170,11 @@ export function CreateContentChooser({ children, footer, title, subtitle, credit
         <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
           <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="m-0 truncate font-sans text-heading-md font-semibold outline-none">{title}</h2>
           {subtitle && <p className="m-0 text-ui text-muted-foreground max-md:hidden">{subtitle}</p>}
-          {/* Mobile Step 1 stacks credits under the title; Step 2 keeps Back · Title · credits on one row. */}
-          {credits && !onBack && <p className="m-0 font-mono text-mono font-medium text-text-subtle sm:hidden">{credits}</p>}
+          {/* Mobile stacks credits under the title on both steps, keeping Close in the header row. */}
+          {credits && <p className="m-0 font-mono text-mono font-medium text-text-subtle sm:hidden">{credits}</p>}
         </div>
-        {credits && <p className={cn("m-0 shrink-0 pt-1.5 font-mono text-mono font-medium text-text-subtle", !onBack && "max-sm:hidden")}>{credits}</p>}
-        <Button variant="ghost" size="icon-sm" className={cn("shrink-0", onBack && "max-sm:hidden")} aria-label="Close creation" onClick={() => onOpenChange(false)}><Icon name="close" className="max-sm:size-[18px]" /></Button>
+        {credits && <p className="m-0 shrink-0 pt-1.5 font-mono text-mono font-medium text-text-subtle max-sm:hidden">{credits}</p>}
+        <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close creation" onClick={() => onOpenChange(false)}><Icon name="close" className="max-sm:size-[18px]" /></Button>
       </header>
       {onBack && <hr aria-hidden="true" className="mx-6 mt-0 mb-5 h-0 shrink-0 border-0 border-t border-solid border-border-soft max-sm:hidden" />}
       <div ref={body} className={cn("create-content-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 max-sm:px-[18px] max-sm:pb-5", footer && "pb-5")} onClickCapture={event => {

@@ -264,6 +264,12 @@ export function parseTimeInput(raw: string): number {
 // Exact times come from a moment or saved clip; editing that field clears them.
 export type SourceDraft = { focus: string; start: string; end: string; exactStart?: number; exactEnd?: number };
 
+/** Which Step 2 field a buildControls error belongs to, so it renders inline there. */
+export type ControlErrorField = 'focus' | 'window';
+const fieldError = (field: ControlErrorField, message: string) => Object.assign(new Error(message), { field });
+export const controlErrorField = (cause: unknown): ControlErrorField | undefined =>
+  cause instanceof Error && 'field' in cause ? cause.field as ControlErrorField : undefined;
+
 export function buildControls(
   format: Format,
   edits: GenerationDefaults,
@@ -285,30 +291,35 @@ export function buildControls(
     ...(source.focus.trim() ? { focus: source.focus.trim() } : {}),
     ...(formatEdits ? { formats: { [format]: formatEdits } } : {}),
   };
+  try {
+    readControls(controls.focus ? { focus: controls.focus } : {}, undefined, limits);
+  } catch {
+    throw fieldError('focus', `Keep the focus${limits?.focusMaxCharacters ? ` under ${limits.focusMaxCharacters} characters` : ''} and remove special characters.`);
+  }
   const start = source.start.trim();
   const end = source.end.trim();
   if (start !== '' || end !== '') {
     if (!start || !end) {
-      throw new Error('Enter both source window times.');
+      throw fieldError('window', 'Enter both source window times.');
     }
     const startSeconds = source.exactStart ?? parseTimeInput(start);
     const endSeconds = source.exactEnd ?? parseTimeInput(end);
     if (!Number.isFinite(startSeconds) || !Number.isFinite(endSeconds)) {
-      throw new Error('Enter times as mm:ss (e.g. 1:30) or seconds.');
+      throw fieldError('window', 'Enter times as mm:ss (e.g. 1:30) or seconds.');
     }
     controls.sourceWindow = { startSeconds, endSeconds };
     if (duration === null || controls.sourceWindow.endSeconds > duration) {
-      throw new Error('The source window must fit within the original video.');
+      throw fieldError('window', 'The source window must fit within the original video.');
     }
   }
   const minWindow = limits?.minVideoWindowSeconds ?? defaultMinVideoWindowSeconds;
   try {
     readControls(controls, { [format]: 1 }, limits);
   } catch {
-    throw new Error(
+    throw fieldError('window',
       format === 'short_videos'
-        ? `Check the focus and source window. Video windows must span at least ${minWindow === 10 ? 'ten' : minWindow} seconds.`
-        : 'Check the focus and source window. End time must be after start time.',
+        ? `Video windows must span at least ${minWindow === 10 ? 'ten' : minWindow} seconds.`
+        : 'End time must be after start time.',
     );
   }
   return controls;

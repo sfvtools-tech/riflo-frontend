@@ -29,6 +29,7 @@ export function ProjectDetailsCards({ api, project, children }: { api: StudioApi
         {project.sourceUrl && <a className={`inline-flex items-center gap-1 text-label font-medium text-primary underline decoration-transparent underline-offset-3 transition-colors duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:decoration-current ${tapArea}`} href={project.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Open original video (opens in a new tab)">Open original <Icon name="external" size={12} /></a>}
       </div>
       <dl className="mt-1.5 mb-0">
+        <Row label="File">{project.source.name}</Row>
         <Row label="Origin">{sourceLabel(project.source)}</Row>
         {project.source.durationSeconds !== null && <Row label="Duration"><span className="font-mono text-mono">{videoDuration(project.source.durationSeconds)}</span></Row>}
         {project.source.bytes !== null && <Row label="File size"><span className="font-mono text-mono">{videoSize(project.source.bytes)}</span></Row>}

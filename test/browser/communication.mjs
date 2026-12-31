@@ -27,13 +27,14 @@ export async function checkCommunication({command,evaluate,navigate,reloadDocume
   const readyGeometry=await rowGeometry();
   // Holding the actual request before headers makes the sending-state assertion independent of timing.
   await evaluate(`${createAction}.click()`);
-  await waitUntil(`!document.querySelector('.create-content-dialog').open&&[...document.querySelectorAll('[role=status]')].some(element=>element.textContent.includes('Starting'))`,'sending feedback');
+  // The chooser stays open with a pending submit until the request is accepted.
+  await waitUntil(`document.querySelector('.create-content-dialog').open&&!!document.querySelector('.create-content-dialog button[type=submit]')?.textContent.includes('Starting')`,'sending feedback');
   assert.deepEqual(await rowGeometry(),readyGeometry,'Sending preserves workspace geometry');
   while(!getRegression().heldRequestId)await sleep(20);
   getRegression().active=true;getRegression().queued=true;
   const {streamReply}=await import('./stream-fixture.mjs');
   await command('Fetch.continueRequest',{requestId:getRegression().heldRequestId,url:streamReply(post,eventFrame('accepted',operation,{refresh:true,status:'queued',ready:0,failed:0,terminal:false}),true)});
-  await waitFor('Waiting to start');
+  await waitFor('Waiting to start');await waitUntil(`!document.querySelector('.create-content-dialog').open`,'accepted request closes the chooser');
   assert.deepEqual(await rowGeometry(),readyGeometry,'Queued progress preserves workspace geometry');
   assert.equal(await evaluate(`[...document.querySelectorAll('[role=status]')].some(element=>element.textContent.includes('Waiting to start')&&element.getAttribute('aria-live')!=='off')`),true,'Queued progress has an accessible live status');
   assert.equal(streamEvidence.findLast(item=>item.path===post).closed,false,'Queued UI renders before the POST stream closes');

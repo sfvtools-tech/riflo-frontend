@@ -68,13 +68,13 @@ function Reactions() {
 /** X-P2 single post and X-T1 thread gutter. Deliberately no character counts. */
 export function XViewer({ api, projectId, output }: ViewerProps) {
   const thread = outputThread(output);
-  const { notice, busy, copy, download } = useTextActions(api, projectId, output);
+  const { notice, busy, copy, download, copiedKey } = useTextActions(api, projectId, output);
   const menu = [
     { label: thread ? "Copy thread" : "Copy post", onSelect: () => void copy(output.text) },
     { label: "Download TXT", onSelect: () => void download() },
   ];
   const actions = <>
-    <ActionButton primary icon="copy" label={thread ? "Copy thread" : "Copy post"} onClick={() => void copy(output.text)} />
+    <ActionButton primary icon="copy" label={thread ? "Copy thread" : "Copy post"} copied={copiedKey === "main"} onClick={() => void copy(output.text)} />
     <ActionButton icon="download" label={busy ? "Downloading" : "Download TXT"} disabled={busy} onClick={() => void download()} />
   </>;
   if (!thread) {
@@ -107,15 +107,14 @@ export function XViewer({ api, projectId, output }: ViewerProps) {
                 </div>
                 <div className={cn("min-w-0 flex-1", !last && "pb-5")}>
                   {/* Numbered posts already lead with "n/m"; otherwise the header carries it. */}
-                  <PostHeader suffix={thread.numbering === "include" ? "now" : `${index + 1}/${total}`} extra={<>
-                    <Button variant="ghost" size="icon-sm" className="touch:size-11 @lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}><Icon name="copy" size={14} /></Button>
-                    <MoreMenu items={menu} />
-                  </>} />
+                  <PostHeader suffix={thread.numbering === "include" ? "now" : `${index + 1}/${total}`} extra={
+                    <Button variant="ghost" size="icon-sm" className="touch:size-11 @lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`, `post-${index}`)}><Icon name={copiedKey === `post-${index}` ? "check" : "copy"} size={14} /></Button>
+                  } />
                   <p className="mt-1 mb-0 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere] [hanging-punctuation:first]">{text}</p>
                   <Reactions />
                 </div>
-                <Button variant="outline" size="compact" className="absolute top-0 left-[calc(100%+30px)] @max-lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`)}>
-                  <Icon name="copy" />Copy
+                <Button variant="outline" size="compact" className="absolute top-0 left-[calc(100%+30px)] @max-lg:hidden" aria-label={`Copy post ${index + 1}`} onClick={() => void copy(text, `Post ${index + 1} copied`, `post-${index}`)}>
+                  {copiedKey === `post-${index}` ? <><Icon name="check" />Copied</> : <><Icon name="copy" />Copy</>}
                 </Button>
               </li>
             );
