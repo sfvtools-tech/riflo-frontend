@@ -11,16 +11,19 @@ test('editing a palette slot keeps saved colours beyond the three visible slots'
 });
 
 test('brand preview mirrors the rendered contrast fallbacks', () => {
-  assert.deepEqual(previewPalette(), { background: '#10262D', ink: '#F8F6F2', accent: '#E8995F' });
-  assert.deepEqual(previewPalette(['#000000', '#ffffff', '#ffcc00']), { background: '#000000', ink: '#ffffff', accent: '#ffcc00' });
+  assert.deepEqual(previewPalette(), { background: '#10262D', ink: '#F8F6F2', accent: '#E8995F', adjusted: false });
+  assert.deepEqual(previewPalette(['#000000', '#ffffff', '#ffcc00']), { background: '#000000', ink: '#ffffff', accent: '#ffcc00', adjusted: false });
   // Low-contrast secondary and accent fall back to the legible ink.
-  assert.deepEqual(previewPalette(['#111827', '#1f2937', '#111111']), { background: '#111827', ink: '#f9fafb', accent: '#f9fafb' });
-  assert.deepEqual(previewPalette(['#f9fafb', '#eeeeee']), { background: '#f9fafb', ink: '#111827', accent: '#111827' });
+  assert.deepEqual(previewPalette(['#111827', '#1f2937', '#111111']), { background: '#111827', ink: '#f9fafb', accent: '#f9fafb', adjusted: true });
+  assert.deepEqual(previewPalette(['#f9fafb', '#eeeeee']), { background: '#f9fafb', ink: '#111827', accent: '#111827', adjusted: true });
   // On mid-grey neither #f9fafb nor #111827 reaches 4.5, so pure black or white is used.
-  assert.deepEqual(previewPalette(['#767676']), { background: '#767676', ink: '#000000', accent: '#000000' });
-  // Accent enforces 4.5:1 AA text contrast and skips non-hex entries first.
-  assert.deepEqual(previewPalette(['bad', '#111827', '#f9fafb', '#6366f1']), { background: '#111827', ink: '#f9fafb', accent: '#f9fafb' });
-  assert.deepEqual(previewPalette(['bad', '#111827', '#f9fafb', '#818cf8']), { background: '#111827', ink: '#f9fafb', accent: '#818cf8' });
+  assert.deepEqual(previewPalette(['#767676']), { background: '#767676', ink: '#000000', accent: '#000000', adjusted: true });
+  // Accent enforces 4.5:1 AA text contrast.
+  assert.deepEqual(previewPalette(['#111827', '#f9fafb', '#6366f1']), { background: '#111827', ink: '#f9fafb', accent: '#f9fafb', adjusted: true });
+  assert.deepEqual(previewPalette(['#111827', '#f9fafb', '#818cf8']), { background: '#111827', ink: '#f9fafb', accent: '#818cf8', adjusted: false });
+  // A half-typed slot falls back in place instead of shifting the others (Secondary never becomes the background).
+  assert.deepEqual(previewPalette(['#11182', '#f9fafb', '#818cf8']), { background: '#10262D', ink: '#f9fafb', accent: '#818cf8', adjusted: false });
+  assert.deepEqual(previewPalette(['#000000', 'bad', '#ffcc00']), { background: '#000000', ink: '#F8F6F2', accent: '#ffcc00', adjusted: false });
 });
 
 test('brand responses preserve hidden visual preferences and reject unexpected values', () => {

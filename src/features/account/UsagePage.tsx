@@ -12,7 +12,7 @@ import { requestImport } from "../../app/navigation";
 import type { Capabilities } from "./account-response";
 import { accessMessage } from "./access-message";
 import { planNames } from "./lifecycle-response";
-import { formatMeta, isFormat } from "../projects/generation-response";
+import { formatMeta, formats, isFormat } from "../projects/generation-response";
 import { allowanceAmount, usageLabels, readUsage, type Usage } from "./usage-response";
 
 // Bar share of an allowance; anything used stays visible as at least a sliver.
@@ -44,22 +44,25 @@ function UsageMetricCard({ label, metric, period }: { label: string; metric: str
   const id = `allowance-${metric}`;
   const limit = period.limits[metric];
   const reserved = period.reserved[metric];
+  const remaining = period.remaining[metric];
+  // Same direction and low threshold as the sidebar credits meter: the bar fills with what is left.
+  const low = remaining <= Math.max(1, limit * 0.2);
   return <article className="flex flex-col gap-3 rounded-lg border border-solid border-border-soft bg-surface p-4 md:gap-[18px] md:px-6 md:py-[22px]" aria-labelledby={id}>
     <div className="flex items-center justify-between gap-3">
       <h3 id={id} className="m-0 flex items-center gap-1.5 font-sans text-body-sm font-medium tracking-normal text-ink md:gap-2 md:text-body"><Icon name={metricIcon(metric)} className="text-muted-foreground max-md:size-[15px]" />{label}</h3>
       <span className="font-mono text-mono slashed-zero text-text-subtle">{allowanceAmount(metric, limit)}{unit(metric)}</span>
     </div>
     <p className="m-0 flex items-end gap-[7px]">
-      <strong className="font-sans text-[22px] leading-7 font-semibold tracking-[-0.015em] text-ink tabular-nums md:font-display md:text-hero md:font-normal">{allowanceAmount(metric, period.remaining[metric])}</strong>
+      <strong className={cn("font-sans text-[22px] leading-7 font-semibold tracking-[-0.015em] tabular-nums md:font-display md:text-hero md:font-normal", low ? "text-warning" : "text-ink")}>{allowanceAmount(metric, remaining)}</strong>
       <span className="text-body-sm font-medium text-muted-foreground md:pb-[3px] md:text-body md:font-normal">left</span>
     </p>
-    {/* Both segments stay mounted so allowance refreshes glide; the 2px divider is a margin that folds with the reserved segment. */}
+    {/* Left fills first, in-progress follows as its own slice, the empty track is what was used. Both segments stay mounted so refreshes glide; the 2px divider is a margin that folds with the reserved segment. */}
     <div className="flex h-[7px] overflow-hidden rounded-full bg-subtle md:h-[9px]" aria-hidden="true">
-      <span className={cn(meterClass, "bg-primary")} style={{ width: share(period.consumed[metric], limit) }} />
+      <span className={cn(meterClass, low ? "bg-warning" : "bg-primary")} style={{ width: share(remaining, limit) }} />
       <span className={cn(meterClass, "bg-editorial")} style={{ width: share(reserved, limit), marginLeft: reserved > 0 ? 2 : 0 }} />
     </div>
     <p className="m-0 flex flex-wrap gap-x-3.5 gap-y-1 text-label text-muted-foreground tabular-nums md:gap-x-[18px]">
-      <span className="inline-flex items-center gap-[5px] md:gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary md:size-[7px]" />{allowanceAmount(metric, period.consumed[metric])} used</span>
+      <span className="inline-flex items-center gap-[5px] md:gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full border border-solid border-border bg-subtle md:size-[7px]" />{allowanceAmount(metric, period.consumed[metric])} used</span>
       {reserved > 0 && <span className="inline-flex items-center gap-[5px] md:gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-editorial md:size-[7px]" />{allowanceAmount(metric, reserved)} in progress</span>}
     </p>
   </article>;
@@ -124,6 +127,12 @@ export function UsagePage({
   const planName = paid?.plan ? planNames[paid.plan] : "Paid plan";
   const daysLeft = period?.expiresAt ? Math.ceil((Date.parse(period.expiresAt) - Date.now()) / 86_400_000) : 0;
   const endedAt = lifecycle?.trial.expiresAt ?? capabilities.subscription.expiresAt;
+  // Scheduled paid plans and plan switches the lifecycle already reports.
+  const planNote = [
+    paid?.state === "scheduled" && paid.plan && paid.startsAt && `${planNames[paid.plan]} starts ${formatShortDate(paid.startsAt)}`,
+    paid?.nextPlan && paid.nextPlan !== paid.plan && `Switches to ${planNames[paid.nextPlan]} at renewal`,
+  ].filter(Boolean).join(" · ");
+  const creditCosts = capabilities.accounting?.creditCosts;
 
   let content: ReactNode;
   if (!active && access?.label === "Trial not started") {
@@ -153,9 +162,9 @@ export function UsagePage({
       ) : kind === "paid" && period ? (
         <PlanCard className={neutralCard} title={planName}
           badge={<span className="rounded-full border border-solid border-border-soft bg-paper px-2 py-0.5 text-caption font-medium text-success">Active</span>}
-          detail={`Renews ${formatDate(period.expiresAt!)} · ${allowanceAmount("sourceSeconds", period.limits.sourceSeconds)} video & ${period.limits.creationCredits.toLocaleString()} credits / month`} />
+          detail={[`Renews ${formatDate(period.expiresAt!)} · ${allowanceAmount("sourceSeconds", period.limits.sourceSeconds)} video & ${period.limits.creationCredits.toLocaleString()} credits / month`, planNote].filter(Boolean).join(" · ")} />
       ) : (
-        <PlanCard className={neutralCard} title={kind === "trial" ? "Free trial" : "Current period"} detail={range}
+        <PlanCard className={neutralCard} title={kind === "trial" ? "Free trial" : "Current period"} detail={[range, planNote].filter(Boolean).join(" · ")}
           badge={daysLeft > 0 && <>
             <span aria-hidden="true" className="text-text-subtle max-md:hidden">·</span>
             <span className="max-md:rounded-full max-md:bg-primary-tint max-md:px-[7px] max-md:py-0.5 max-md:text-caption max-md:font-medium max-md:text-primary md:text-body-sm md:font-medium md:text-primary">{daysLeft} {daysLeft === 1 ? "day" : "days"} left</span>
@@ -164,6 +173,10 @@ export function UsagePage({
       {period && <div className="grid gap-3.5 sm:grid-cols-2 md:gap-6" aria-label="Allowance breakdown" role="group">
         {usageLabels(period).map(([key, label]) => <UsageMetricCard key={key} label={label} metric={key} period={period} />)}
       </div>}
+      {creditCosts && <p className="m-0 flex flex-wrap gap-x-3.5 gap-y-1 text-label text-muted-foreground tabular-nums md:gap-x-[18px]">
+        <span className="font-medium text-ink">Credit costs</span>
+        {formats.map(([format]) => <span key={format}>{formatMeta[format].singularLabel} · {creditCosts[format]}</span>)}
+      </p>}
     </div>;
   }
   return (

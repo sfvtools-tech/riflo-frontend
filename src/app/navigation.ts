@@ -8,15 +8,18 @@ const unsavedPrompt = (description: string): DiscardPrompt => ({ title: "Discard
 let confirmDiscard: (prompt: DiscardPrompt) => Promise<boolean> = () => Promise.resolve(true);
 let shown = window.location.href;
 
+/** Runs `action` now, or after the user confirms discarding the mounted unsaved edits. */
+export function confirmIfUnsaved(action: () => void) {
+  if (!unsaved) return action();
+  void confirmDiscard(unsavedPrompt(unsaved)).then(ok => { if (ok) { unsaved = null; action(); } });
+}
+
 export function navigate(path: string, replace = false) {
   const url = new URL(path, window.location.href);
   if (url.origin !== window.location.origin) {
     throw new Error("Navigation must stay within Riflo.");
   }
-  if (unsaved && url.href !== window.location.href) {
-    void confirmDiscard(unsavedPrompt(unsaved)).then(ok => { if (ok) { unsaved = null; navigate(path, replace); } });
-    return;
-  }
+  if (unsaved && url.href !== window.location.href) return confirmIfUnsaved(() => navigate(path, replace));
   window.history[replace ? "replaceState" : "pushState"](null, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
@@ -42,9 +45,10 @@ export function useLocation() {
     const changed = () => {
       const target = window.location.href;
       if (unsaved && target !== shown) {
-        // Browser back/forward already moved; restore the dirty page until the user decides.
+        // Browser back/forward already moved; restore the dirty page until the user decides,
+        // then step back onto the real entry instead of rewriting this one into a duplicate.
         window.history.pushState(null, "", shown);
-        navigate(target, true);
+        confirmIfUnsaved(() => window.history.back());
         return;
       }
       shown = target;
@@ -101,10 +105,7 @@ export function useDiscardPrompt() {
 // "New project" in the shell opens the import panel on /projects, even when the library mounts later.
 let importRequested = false;
 export function requestImport() {
-  if (unsaved) {
-    void confirmDiscard(unsavedPrompt(unsaved)).then(ok => { if (ok) { unsaved = null; requestImport(); } });
-    return;
-  }
+  if (unsaved) return confirmIfUnsaved(requestImport);
   importRequested = true;
   navigate("/projects", window.location.pathname === "/projects");
   window.dispatchEvent(new Event("riflo:import"));

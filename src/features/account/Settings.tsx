@@ -10,22 +10,27 @@ import { useEffect, useRef, useState } from "react";
 import { indicatorClass, useActiveIndicator, useContentMotion, useExitPresence } from "../../shared/ui/motion";
 import { cn } from "@/lib/utils";
 import { initials } from "../../shared/lib/format";
+import { confirmIfUnsaved } from "../../app/navigation";
 
 const sections = [
-  { key: "general", path: "/settings", label: "Personal" },
+  { key: "general", path: "/settings", label: "General" },
   { key: "brand", path: "/settings/brand", label: "Brand" },
   { key: "usage", path: "/usage", label: "Usage" },
 ] as const;
 export type SettingsSection = typeof sections[number]["key"];
 
-// Settings hub: Personal, Brand and Usage share one persistent frame, tab row and header; only the content below them re-enters.
+// Settings hub: General, Brand and Usage share one persistent frame, tab row and header; only the content below them re-enters.
 export function SettingsFrame({ section, notice, children }: { section: SettingsSection; notice?: ReactNode; children: ReactNode }) {
   const frame = useRef<HTMLElement>(null);
   const content = useContentMotion<HTMLDivElement>(section);
   const tabs = useActiveIndicator<HTMLElement>(section);
   const previous = useRef(section);
   useEffect(() => {
-    if (previous.current !== section) frame.current?.focus({ preventScroll: true });
+    if (previous.current !== section) {
+      // Tabs swap content in place; start each section at its top instead of mid-page.
+      window.scrollTo(0, 0);
+      frame.current?.focus({ preventScroll: true });
+    }
     previous.current = section;
   }, [section]);
   return <section ref={frame} tabIndex={-1} aria-label={section === "general" ? "General settings" : section === "brand" ? "Brand settings" : "Usage"} className={cn("w-full outline-none transition-[max-width] duration-[var(--motion-content-t)] ease-[var(--ease-in-out)] motion-reduce:transition-none", section === "general" ? "max-w-[760px]" : section === "brand" ? "max-w-[1080px]" : "max-w-[920px]")}>
@@ -82,7 +87,7 @@ export function Settings({ api, identity, email, photoURL, logout, busy, error }
         <h2 id="session-heading" className="m-0 font-sans text-body font-medium tracking-normal text-ink">Session</h2>
         <p className="mt-0.5 mb-0 text-ui text-muted-foreground">Signed in on this browser</p>
       </div>
-      <Button variant="outline" size="compact" className="h-[38px] px-3.5 text-ui max-md:h-11 max-md:w-full max-md:rounded-md max-md:border-border max-md:bg-surface max-md:text-body-sm max-md:font-medium max-md:text-destructive" onClick={logout} disabled={busy} aria-busy={busy}><Icon name="log-out" size={15} className="size-[15px] md:hidden" />{busy ? "Signing out..." : "Sign out"}</Button>
+      <Button variant="outline" size="compact" className="h-[38px] px-3.5 text-ui max-md:h-11 max-md:w-full max-md:rounded-md max-md:border-border max-md:bg-surface max-md:text-body-sm max-md:font-medium max-md:text-destructive" onClick={() => logout && confirmIfUnsaved(() => void logout())} disabled={busy} aria-busy={busy}><Icon name="log-out" size={15} className="size-[15px] md:hidden" />{busy ? "Signing out..." : "Sign out"}</Button>
       {errorShown && <InlineNoticeBanner tone="danger" data-unfold className="basis-full [--notice-collapse:-1rem]" {...(!error && { role: undefined, "aria-hidden": true, "data-closing": "true" })}>{error || lastError}</InlineNoticeBanner>}
     </section>
   </div>;

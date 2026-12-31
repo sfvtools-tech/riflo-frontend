@@ -78,7 +78,7 @@ export async function checkGenerationControls({command,evaluate,navigate,reloadD
   await shots('controls-settings');
   fixture.settingsSaveFails=true;
   await edit('defaults-blogs-length','short');await click('Save defaults');
-  await waitFor('Generation defaults are temporarily unavailable.');
+  await waitFor("Couldn't save your generation defaults. Your edits are still here.");
   assert.equal(await evaluate(`document.getElementById('defaults-blogs-length').value`),'short','Failed save preserves draft');
   fixture.settingsSaveFails=false;
   await click('Discard');

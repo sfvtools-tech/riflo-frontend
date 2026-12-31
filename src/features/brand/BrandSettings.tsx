@@ -34,9 +34,9 @@ const spellingOptions = [
   ["UK English", "UK English (colour)"],
 ] as const;
 const paletteSlots = [
-  { index: 0, id: "primary", label: "Primary · 60%", share: "60%", hint: "Background canvas", fallback: paletteFallbacks[0] },
-  { index: 1, id: "secondary", label: "Secondary · 30%", share: "30%", hint: "Text & surface", fallback: paletteFallbacks[1] },
-  { index: 2, id: "accent", label: "Accent · 10%", share: "10%", hint: "Highlights & captions", fallback: paletteFallbacks[2] },
+  { index: 0, id: "primary", label: "Primary · 60%", short: "Background · 60%", hint: "Background canvas", fallback: paletteFallbacks[0] },
+  { index: 1, id: "secondary", label: "Secondary · 30%", short: "Text · 30%", hint: "Text & surface", fallback: paletteFallbacks[1] },
+  { index: 2, id: "accent", label: "Accent · 10%", short: "Accent · 10%", hint: "Highlights & captions", fallback: paletteFallbacks[2] },
 ] as const;
 
 export function LanguageFields({ language, spelling, options, onChange, prefix, disabled = false, compact = false, inheritValue, saved, controlClassName }: {
@@ -188,10 +188,13 @@ export function BrandSettings({ api }: { api: StudioApi }) {
     setDraft(current => ({ ...current, colours: withPaletteSlot(current.colours, index, value) }));
     setColourError(""); setNotice(""); setSaveError("");
   };
+  // On blur: an emptied slot restores its fallback, and a bare 6-digit hex gains its "#".
   const restoreEmptyPaletteSlot = (index: number) => {
     setDraft(current => {
-      if (!current.colours || current.colours[index]?.trim() !== "") return current;
-      return { ...current, colours: withPaletteSlot(current.colours, index, paletteSlots[index]!.fallback) };
+      const value = current.colours?.[index]?.trim();
+      if (value === "") return { ...current, colours: withPaletteSlot(current.colours, index, paletteSlots[index]!.fallback) };
+      if (value && hexColourPattern.test(`#${value}`)) return { ...current, colours: withPaletteSlot(current.colours, index, `#${value}`) };
+      return current;
     });
   };
   const clearPalette = () => {
@@ -202,6 +205,7 @@ export function BrandSettings({ api }: { api: StudioApi }) {
     });
     setColourError(""); setNotice(""); setSaveError("");
   };
+  const avoidLimit = options?.limits.avoidPhrases as { count: number; length: number } | undefined;
   const maximum = (field: string) => typeof options?.limits[field] === "number" ? options.limits[field] as number : undefined;
   function field(key: "name" | "description" | "audience" | "voice" | "writingExample", label: string, hint?: string, rows = 1) {
     const id = `brand-${key}`;
@@ -257,20 +261,29 @@ export function BrandSettings({ api }: { api: StudioApi }) {
     setSaveError(""); setPhraseError(""); setColourError(""); setNotice("");
   };
   const resetShown = useExitPresence(paletteColours.length > 0, "control");
+  // A confirmed save holds a visible "Saved" in the bar for ~2s before it folds.
+  const done = notice === "Saved";
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setNotice(""), 2000);
+    return () => clearTimeout(timer);
+  }, [done]);
   // The save bar and save-error banner hold their last frame while they animate out instead of snapping away.
-  const barOpen = dirty || busy;
+  const barOpen = dirty || busy || done;
   const barShown = useExitPresence(barOpen, "content");
-  const [lastBar, setLastBar] = useState({ dirty, busy });
-  if (barOpen && (lastBar.dirty !== dirty || lastBar.busy !== busy)) setLastBar({ dirty, busy });
-  const bar = barOpen ? { dirty, busy } : lastBar;
+  const [lastBar, setLastBar] = useState({ dirty, busy, done });
+  if (barOpen && (lastBar.dirty !== dirty || lastBar.busy !== busy || lastBar.done !== done)) setLastBar({ dirty, busy, done });
+  const bar = barOpen ? { dirty, busy, done } : lastBar;
   const saveErrorShown = useExitPresence(!!saveError, "content");
-  const { background: bg, ink, accent } = previewPalette(paletteColours);
+  const [lastSaveError, setLastSaveError] = useState(saveError);
+  if (saveError && saveError !== lastSaveError) setLastSaveError(saveError);
+  const { background: bg, ink, accent, adjusted } = previewPalette(paletteColours);
   const fontFamily = selectedFont ? `"${selectedFont}", var(--font-sans)` : undefined;
   const brandName = draft.name?.trim() || "Your brand";
   return <div className="brand-page min-w-0">
     {loading ? <BrandSettingsSkeleton /> : <>
       {error && <InlineNoticeBanner tone="danger" className="mb-5" action={(!loaded || refreshState === "failed") && <Button variant="outline" size="compact" onClick={() => setRetry(value => value + 1)}>Try again</Button>}>{error}</InlineNoticeBanner>}
-      {saveErrorShown && <InlineNoticeBanner id="brand-save-error" tone="danger" data-unfold className="mb-5 min-h-0" {...(!saveError && { role: undefined, "aria-hidden": true, "data-closing": "true", inert: true })} action={<Button variant="destructive-subtle" size="compact" className="bg-surface" disabled={locked} onClick={() => formRef.current?.requestSubmit()}>Try again</Button>}><span className="text-body-sm font-medium text-destructive"><span className="max-md:hidden">Couldn't save your brand settings. Your edits are still here.</span><span className="md:hidden">Couldn't save brand settings. Edits are kept.</span></span></InlineNoticeBanner>}
+      {saveErrorShown && <InlineNoticeBanner id="brand-save-error" tone="danger" data-unfold className="mb-5 min-h-0" {...(!saveError && { role: undefined, "aria-hidden": true, "data-closing": "true", inert: true })} action={<Button variant="destructive-subtle" size="compact" className="bg-surface" disabled={locked} onClick={() => formRef.current?.requestSubmit()}>Try again</Button>}><span className="text-body-sm font-medium text-destructive">{saveError || lastSaveError}</span></InlineNoticeBanner>}
       {loaded && <div className="grid items-start gap-6 max-md:gap-3.5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-7">
       <aside aria-labelledby="brand-preview-heading" className="flex min-w-0 flex-col gap-2.5 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
         <h2 id="brand-preview-heading" className="m-0 font-sans text-ui font-medium tracking-normal text-muted-foreground max-md:sr-only">Live preview</h2>
@@ -282,7 +295,7 @@ export function BrandSettings({ api }: { api: StudioApi }) {
             </div>
             <p className="m-0 text-[20px] leading-[25px] font-normal md:text-[22px] md:leading-[27px]" style={{ fontFamily }}>Three alignment lines beat ten animations</p>
             <p className="m-0 text-label opacity-[0.78] max-md:hidden">Start from what you actually said in your video, styled in your own palette.</p>
-            <span className="m-0 w-fit rounded-sm bg-black/75 px-2.5 py-[5px] text-label font-medium text-white md:hidden">"Fix the alignment first."</span>
+            <span className="m-0 w-fit rounded-sm border border-solid px-2.5 py-[5px] text-label font-medium transition-[background-color,color,border-color] duration-[var(--motion-content-t)] ease-[var(--ease-hover)] motion-reduce:transition-none md:hidden" style={{ backgroundColor: bg, color: ink, borderColor: accent, fontFamily }}>"Fix the alignment first."</span>
             <div className="flex h-1.5 overflow-hidden rounded-full border border-solid border-white/14 max-md:hidden" aria-hidden="true"><span className="w-3/5 transition-[background-color] duration-[var(--motion-content-t)] ease-[var(--ease-hover)] motion-reduce:transition-none" style={{ backgroundColor: bg }} /><span className="w-[30%] transition-[background-color] duration-[var(--motion-content-t)] ease-[var(--ease-hover)] motion-reduce:transition-none" style={{ backgroundColor: ink }} /><span className="w-[10%] transition-[background-color] duration-[var(--motion-content-t)] ease-[var(--ease-hover)] motion-reduce:transition-none" style={{ backgroundColor: accent }} /></div>
             <p className="m-0 truncate font-mono text-mono max-md:hidden transition-[background-color,color] duration-[var(--motion-content-t)] ease-[var(--ease-hover)] motion-reduce:transition-none" style={{ color: accent }}>{selectedFont || "Noto Sans"} · {bg.toUpperCase()} / {ink.toUpperCase()} / {accent.toUpperCase()}</p>
           </div>
@@ -290,6 +303,7 @@ export function BrandSettings({ api }: { api: StudioApi }) {
             <span className="flex items-center gap-1.5 text-label text-muted-foreground"><Icon name="play" size={14} />Clip caption style</span>
             <span className="w-fit rounded-sm px-3.5 py-2 text-[16px] leading-[22px] transition-[background-color,color] duration-[var(--motion-content-t)] ease-[var(--ease-hover)] motion-reduce:transition-none" style={{ backgroundColor: bg, color: ink, fontFamily }}>"Fix the alignment first."</span>
           </div>
+          {adjusted && <p className="m-0 flex items-center gap-1.5 text-label text-muted-foreground"><Icon name="circle-alert" size={14} />Contrast adjusted for readability</p>}
         </div>
       </aside>
       <form ref={formRef} className="flex min-w-0 flex-col gap-6 max-md:gap-3.5 lg:col-start-1 lg:row-start-1" onSubmit={event => void submit(event)}>
@@ -313,10 +327,11 @@ export function BrandSettings({ api }: { api: StudioApi }) {
                 const invalid = Boolean(colourError && !hexColourPattern.test(raw.trim()));
                 const describedBy = `brand-colour-${slot.id}-hint${invalid ? " brand-colour-error" : ""}`;
                 return <Field key={slot.id} className="gap-1.5">
-                  <FieldLabel htmlFor={`brand-colour-${slot.id}`} className="max-md:sr-only max-md:w-px!">{slot.label}</FieldLabel>
-                  {/* Mobile (Figma 504:1701): compact tile, swatch beside a stacked share caption over the hex. */}
+                  <FieldLabel htmlFor={`brand-colour-${slot.id}`}><span className="max-md:hidden">{slot.label}</span><span className="md:hidden">{slot.short}</span></FieldLabel>
+                  {/* Mobile (Figma 504:1701): compact tile, swatch beside the hex. */}
                   <div className={cn("flex min-w-0 items-center gap-1.5 rounded-sm border border-solid bg-paper transition-[border-color,box-shadow,background-color] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 motion-reduce:transition-none max-md:rounded-md max-md:p-2 md:h-10 md:gap-2 md:px-2.5", invalid ? "border-destructive" : "border-border hover:not-focus-within:border-border-hover max-md:border-border-soft")}>
-                    <label className={cn(tapArea, "flex shrink-0")}><input
+                    {/* No tap-area bleed: it would overlap the hex input and open the native picker on tap. */}
+                    <label className="flex shrink-0"><input
                       type="color"
                       aria-label={`${slot.label} colour picker`}
                       value={pickerValue}
@@ -324,7 +339,7 @@ export function BrandSettings({ api }: { api: StudioApi }) {
                       onChange={event => setPaletteColour(slot.index, event.target.value)}
                       className="size-4 shrink-0 cursor-pointer appearance-none transition-[transform,scale,border-color] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] hover:scale-105 active:scale-95 disabled:hover:scale-100 motion-reduce:transition-none rounded-xs md:size-[22px] border border-solid border-border bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-50 [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
                     /></label>
-                    <span className="flex min-w-0 flex-1 flex-col"><span aria-hidden="true" className="text-caption font-medium text-text-subtle md:hidden">{slot.share}</span><input
+                    <span className="flex min-w-0 flex-1 flex-col"><input
                       ref={element => { colourRefs.current[slot.index] = element; }}
                       id={`brand-colour-${slot.id}`}
                       type="text"
@@ -337,7 +352,7 @@ export function BrandSettings({ api }: { api: StudioApi }) {
                       aria-describedby={describedBy}
                       onChange={event => setPaletteColour(slot.index, event.target.value)}
                       onBlur={() => restoreEmptyPaletteSlot(slot.index)}
-                      className="h-full w-full min-w-0 border-0 bg-transparent p-0 font-mono text-mono font-medium text-ink uppercase outline-none disabled:opacity-50"
+                      className="relative z-10 h-full w-full min-w-0 border-0 bg-transparent p-0 font-mono text-mono font-medium text-ink uppercase outline-none disabled:opacity-50 max-md:text-base"
                     /></span>
                   </div>
                   {/* Field stretches children to w-full; restore sr-only's 1px width so the hidden hint cannot widen the mobile page. */}
@@ -355,12 +370,16 @@ export function BrandSettings({ api }: { api: StudioApi }) {
             <div className="flex flex-wrap items-center gap-1.5 md:gap-2" aria-label="Writing style suggestions" role="group">
               <span className="mr-0.5 text-label text-text-subtle max-md:hidden">Try:</span>
               {voiceSuggestions.map(({ label, value }) => {
-                const added = (draft.voice ?? "").includes(value);
-                const next = draft.voice?.trim() ? `${draft.voice.trim()}. ${value}` : value;
-                return <button type="button" key={value} data-added={added || undefined} disabled={locked || added || next.length > (maximum("voice") ?? 0)} onClick={() => set("voice", next)}
+                const voice = draft.voice?.trim() ?? "";
+                const added = voice.includes(value);
+                // Toggle: an added chip removes its phrase (tidying the joining periods); otherwise append after one period.
+                const next = added
+                  ? voice.replace(value, "").replace(/\.\s*\./g, ".").replace(/^[\s.]+|[\s.]+$/g, "")
+                  : voice ? `${voice.replace(/\.+$/, "")}. ${value}` : value;
+                return <button type="button" key={value} data-added={added || undefined} aria-pressed={added} disabled={locked || (!added && next.length > (maximum("voice") ?? 0))} onClick={() => set("voice", next)}
                   className={cn("relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-solid px-2.5 font-[inherit] text-label outline-none transition-[color,background-color,border-color,scale] duration-[var(--motion-control-t)] ease-[var(--ease-hover)] motion-safe:enabled:active:scale-[var(--press-scale)] motion-reduce:transition-none after:absolute after:inset-x-0 after:-inset-y-[9px] after:content-[''] focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
                     added ? "border-primary bg-primary-tint text-primary" : "border-border bg-paper text-muted-foreground max-md:border-border-soft hover:border-border-hover hover:text-ink disabled:text-text-disabled")}>
-                  {added && <Icon name="check" size={12} />}{label}{added && <span className="sr-only"> added</span>}
+                  {added && <Icon name="check" size={12} />}{label}
                 </button>;
               })}
             </div>
@@ -370,17 +389,19 @@ export function BrandSettings({ api }: { api: StudioApi }) {
         <Group id="brand-context-heading" title="Brand context & references">
           <div className="grid items-start gap-4 sm:grid-cols-2 sm:gap-5">
             {field("name", "Brand or creator name")}
-            <Field data-invalid={phraseError ? true : undefined}><FieldLabel htmlFor="brand-avoid">Words to avoid</FieldLabel><Input ref={avoidRef} id="brand-avoid" className={cn(control, "max-md:h-10 md:h-[42px]")} placeholder="delve, game-changer, unlock" value={phrases} aria-invalid={phraseError ? true : undefined} aria-describedby={phraseError ? "brand-avoid-error" : undefined} disabled={locked} onChange={event => { setPhrases(event.target.value); setNotice(""); setSaveError(""); setPhraseError(""); }} />{phraseError && <FieldError id="brand-avoid-error">{phraseError}</FieldError>}</Field>
+            <Field data-invalid={phraseError ? true : undefined}><FieldLabel htmlFor="brand-avoid">Words to avoid</FieldLabel><Input ref={avoidRef} id="brand-avoid" className={cn(control, "max-md:h-10 md:h-[42px]")} placeholder="delve, game-changer, unlock" value={phrases} aria-invalid={phraseError ? true : undefined} aria-describedby={phraseError ? "brand-avoid-hint brand-avoid-error" : "brand-avoid-hint"} disabled={locked} onChange={event => { setPhrases(event.target.value); setNotice(""); setSaveError(""); setPhraseError(""); }} /><FieldDescription id="brand-avoid-hint">Separate with commas{avoidLimit ? ` · up to ${avoidLimit.count}` : ""}.</FieldDescription>{phraseError && <FieldError id="brand-avoid-error">{phraseError}</FieldError>}</Field>
           </div>
           {field("description", "What you do", undefined, 2)}
           {field("writingExample", "Writing sample", "Paste a short example of your writing. Only its style is used.", 2)}
         </Group>
         <span role="status" className="sr-only">{busy ? "" : refreshState === "checking" ? "Checking saved preferences..." : dirty ? "" : notice}</span>
         {barShown && <div data-motion="float" data-closing={!barOpen || undefined} inert={!barOpen || undefined} aria-hidden={!barOpen || undefined} className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-md border border-solid border-border bg-surface py-[10px] pr-4 pl-5 max-md:bottom-0 max-md:-mx-4 max-md:-mb-8 max-md:h-[78px] max-md:gap-2 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pt-3 max-md:pb-[max(20px,env(safe-area-inset-bottom))]">
-          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
-          <span className="min-w-0 flex-1 text-body-sm font-medium text-ink max-md:text-ui"><span className="max-md:hidden">You have unsaved changes</span><span className="md:hidden">Unsaved changes</span></span>
-          <Button type="button" variant="ghost" size="compact" className="h-[38px] px-3.5 text-body-sm max-md:h-[34px] max-md:px-2 max-md:text-ui" disabled={bar.busy} onClick={discard}>Discard</Button>
-          <Button type="submit" size="compact" className="h-[38px] px-4 text-body-sm max-md:h-[34px] max-md:px-3 max-md:text-ui" disabled={locked || !bar.dirty || refreshState !== "ready"} aria-busy={bar.busy}>{bar.busy ? "Saving..." : "Save changes"}</Button>
+          {bar.done && !bar.dirty && !bar.busy ? <span className="flex min-h-[38px] min-w-0 flex-1 items-center gap-2 text-body-sm font-medium text-success max-md:min-h-[34px] max-md:text-ui"><Icon name="check" size={16} />Saved</span> : <>
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
+            <span className="min-w-0 flex-1 text-body-sm font-medium text-ink max-md:text-ui"><span className="max-md:hidden">You have unsaved changes</span><span className="md:hidden">Unsaved changes</span></span>
+            <Button type="button" variant="ghost" size="compact" className="h-[38px] px-3.5 text-body-sm max-md:h-[34px] max-md:px-2 max-md:text-ui" disabled={bar.busy} onClick={discard}>Discard</Button>
+            <Button type="submit" size="compact" className="h-[38px] px-4 text-body-sm max-md:h-[34px] max-md:px-3 max-md:text-ui" disabled={locked || !bar.dirty || refreshState !== "ready"} aria-busy={bar.busy}>{bar.busy ? "Saving..." : "Save changes"}</Button>
+          </>}
         </div>}
       </form>
       </div>}
